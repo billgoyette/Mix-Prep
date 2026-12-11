@@ -288,12 +288,18 @@ def _assign_fat_eq(r):
                 hit["why"] += "; " + c["why"]
         # opposite-sign move at the same spot: keep the higher-priority one only
     used, placed, overflow = set(), [], []
-    for c in merged:
-        opts = [b for b in (1, 2, 3, 4) if b not in used and FC_BANDS[b][0] <= c["freq"] <= FC_BANDS[b][1]]
+
+    def fits(c, b):
         if c.get("shelf"):
-            opts = [b for b in opts if b == (1 if c["freq"] < 1000 else 4)] or opts
-        # prefer the band whose range centre is nearest in log frequency
-        opts.sort(key=lambda b: abs(math.log(c["freq"] / math.sqrt(FC_BANDS[b][0] * FC_BANDS[b][1]))))
+            return b == (1 if c["freq"] < 1000 else 4)
+        return FC_BANDS[b][0] <= c["freq"] <= FC_BANDS[b][1]
+    merged.sort(key=lambda c: -c.get("prio", 50))
+    for k, c in enumerate(merged):
+        opts = [b for b in (1, 2, 3, 4) if b not in used and fits(c, b)]
+        rest = merged[k + 1:]
+        # take the band the remaining moves need least, then the one centred nearest in log frequency
+        opts.sort(key=lambda b: (sum(1 for o in rest if fits(o, b)),
+                                 abs(math.log(c["freq"] / math.sqrt(FC_BANDS[b][0] * FC_BANDS[b][1])))))
         if opts:
             b = opts[0]
             used.add(b)
@@ -329,7 +335,7 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
         if frozenset((a.name, b.name)) in pair_names:
             continue  # handled as a mic pair
         if c.get("kind") == "kick_bass":
-            if c["score"] > 0.35 and a.name == duck_kick:
+            if c["score"] > 0.35 and a.name == duck_kick and not rb.get("helper_bass"):
                 bpm = st.get("_bpm")
                 rel = round(clamp(note_ms(bpm, 0.25) * 0.6, 50, 120)) if bpm else 80
                 thr = round(clamp(a.m["level_p98"] - 10, -50, -6), 1)
@@ -598,6 +604,21 @@ def _levels(recs, tracks, st, pairs):
             r["_fader"] = each - t.m["lufs"] - comp_gain(r)
             r["level_why"] = f"Each backing vocal ~{VOCAL_REF_LUFS - each:.0f} dB under the lead, spread left/right"
 
+    # 2b) several bass parts (not mic pairs): one main bass owns the low end, the rest are helpers
+    paired = set(pair_of)
+    basses = [(r, t) for r, t in zip(recs, tracks) if t.role == "bass" and t.name not in paired]
+    if len(basses) >= 2:
+        main = max(basses, key=lambda rt: (rt[1].m["active_pct"], rt[1].m["mean_power_db"]))
+        for r, t in basses:
+            if t is main[1]:
+                r["level_why"] += "; main bass (owns the low end)"
+                continue
+            r["_fader"] -= 4.0
+            r["helper_bass"] = True
+            r["eq_candidates"].append(dict(freq=120, gain=-4.0, q=0.7, shelf=True, prio=72, locked=True,
+                                           why=f"Helper bass: lows left to {main[1].name}"))
+            r["level_why"] += f"; helper bass ~4 dB under {main[1].name}"
+
     # 3) drum kit as one instrument (hit levels = loudest 300 ms moments)
     def hit(names):
         return _pow_sum([by[n][1].m["level_p98"] + by[n][0]["_fader"] for n in names])
@@ -797,6 +818,13 @@ def build_plan(result, settings):
     recs = [plan_track(t, ctx) for t in tracks]
     for r, t in zip(recs, tracks):
         r["priority"] = prio_label(t)
+    _pn = {p["primary"] for p in pairs} | {p["secondary"] for p in pairs}
+    _bs = [(r, t) for r, t in zip(recs, tracks) if t.role == "bass" and t.name not in _pn]
+    if len(_bs) >= 2:
+        _main = max(_bs, key=lambda rt: (rt[1].m["active_pct"], rt[1].m["mean_power_db"]))
+        for r, t in _bs:
+            if t is not _main[1]:
+                r["helper_bass"] = True
     _kick_bass_eq(recs, tracks)
     conflicts = apply_conflicts(recs, tracks, result["conflicts"], st, pair_names)
     _levels(recs, tracks, st, pairs)
@@ -883,9 +911,12 @@ def default_places(entries, style):
         if cands:
             key = max(cands, key=lambda i: entries[i].get("rms_db", -99))
             break
+    no_kit = not any(e["role"] in ("kick", "snare", "drums") for e in entries)
     for i, e in enumerate(entries):
         if e["role"] in FRONT_ROLES or i == key:
             out.append("Front")
+        elif e["role"] == "percussion" and no_kit:
+            out.append("Normal")      # with no kick/snare the percussion is the rhythm section
         elif e["role"] in BACK_ROLES:
             out.append("Back")
         else:

@@ -145,6 +145,35 @@ def fit(tracks, recs, st, prio_label):
         trim(i, -1.0, "supporting parts together were covering the core in the moments they all play")
         actions.append(f"Core kept on top: {names[i]} lowered (supporting parts together were as loud as the core)")
 
+    # 2b) low-end budget: only kick and bass own 40-150 Hz; cello, low keys, toms... stay well under them there
+    LOWB = (BAND_CENTERS >= 40) & (BAND_CENTERS <= 150)
+    owners = [i for i, t in enumerate(tracks) if t.role in ("kick", "bass", "drums") and not recs[i].get("helper_bass")]
+    others = [i for i, t in enumerate(tracks) if i not in owners and t.role not in ("toms",)]
+    if owners and others:
+        own = np.sum([lin[i][LOWB].sum(axis=0) * gain(i) for i in owners], axis=0)
+        on = own > np.percentile(own, 40)
+        shelf = {}
+        for _ in range(8):
+            def low_of(i):
+                cut = 10 ** (shelf.get(i, 0.0) / 10)
+                return lin[i][LOWB].sum(axis=0) * gain(i) * cut
+            oth = np.sum([low_of(i) for i in others], axis=0)
+            if on.sum() < 10:
+                break
+            p90 = float(np.percentile(_db(oth[on]) - _db(own[on]), 90))
+            if p90 <= -6.0:
+                break
+            share = {i: float(np.mean(low_of(i)[on] / (oth[on] + 1e-30))) for i in others}
+            cands = [i for i in sorted(share, key=lambda i: -share[i]) if share[i] > 0.1 and shelf.get(i, 0) > -6]
+            if not cands:
+                break
+            shelf[cands[0]] = shelf.get(cands[0], 0) - 2.0
+        for i, g in shelf.items():
+            recs[i]["eq_candidates"].append(dict(freq=150, gain=g, q=0.7, shelf=True, prio=71, locked=True,
+                                                 why="Low-end budget: kick and bass own 40-150 Hz in the moments "
+                                                     "they play together"))
+            actions.append(f"Low end kept for kick/bass: {names[i]} gets a {g:.0f} dB low shelf at 150 Hz")
+
     # 3) moments to check: sudden jumps in the whole mix (starts after stops, stacks entering, big hits)
     total = np.sum([lin[i][BODY].sum(axis=0) * gain(i) for i in range(len(tracks))], axis=0)
     w = max(int(0.3 / dt), 1)
