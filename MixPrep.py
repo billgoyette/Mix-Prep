@@ -93,11 +93,26 @@ def gui():
         v = tk.StringVar(value=DEFAULTS[key])
         ttk.Combobox(sets, textvariable=v, values=opts, state="readonly", width=18).grid(row=r_, column=c_ * 2 + 1, sticky="w", padx=(0, 18))
         vars_[key] = v
+    # Mix style follows the musical style unless you pick one; show which target will actually be used
+    from mixprep.mixbalance import AUTO
+    eff = tk.StringVar()
+
+    def show_target(*_):
+        ms = vars_["mix_style"].get()
+        eff.set("target: " + (AUTO.get(vars_["style"].get(), "Natural / Americana") if ms.startswith("Auto") else ms))
+
+    def style_changed(*_):
+        vars_["mix_style"].set("Auto (from style)")   # a new musical style resets the tonal target to match it
+        show_target()
+    vars_["style"].trace_add("write", style_changed)
+    vars_["mix_style"].trace_add("write", show_target)
+    show_target()
     r_ = (len(FIELDS) + 1) // 2
+    ttk.Label(sets, textvariable=eff, foreground="#2f6f9f").grid(row=r_, column=3, sticky="w")
     bpm = tk.StringVar()
     ttk.Label(sets, text="Tempo (BPM)").grid(row=r_, column=0, sticky="w", pady=3)
     ttk.Entry(sets, textvariable=bpm, width=8).grid(row=r_, column=1, sticky="w")
-    ttk.Label(sets, text="blank = estimate", foreground="#777").grid(row=r_, column=2, columnspan=2, sticky="w")
+    ttk.Label(sets, text="blank = estimate", foreground="#777").grid(row=r_, column=2, sticky="w")
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
