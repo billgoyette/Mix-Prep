@@ -49,6 +49,16 @@ are quiet the whole mix is shifted down together so no fader goes above +6 (bala
   reduction). A limiter is suggested only for loudness previews — bypass it when exporting for mastering.
   Mix Prep also flags a reverb sitting on Main, since ReverbA/B sends now handle the space.
 
+## Fit in time (new in 0.11)
+The core (lead vocal and everything placed Front) is the bed; every other part has to fit around it in
+every moment, not just on average. Mix Prep walks the song in ~40 ms slices and:
+- keeps **backing-vocal stacks** ~6 dB under the lead in the moments they sing together (the whole group
+  moves together, so the stack's own balance stays);
+- keeps the **lead vocal's 1-4 kHz** clear of the supporting parts that play with it, and the **core** on top
+  of the supporting parts (trimming the biggest contributors in those moments, Back parts first);
+- lists **moments to check**: sudden jumps at starts after stops, stacks entering, big hits - with the time
+  and the tracks responsible.
+
 ## Track list defaults (new in 0.10)
 - **Role:** from the file name; when the name doesn't say, from the sound (kick, bass, snare, hats, toms,
   vocal, pad, guitar, piano…) — those rows are marked "by sound — check". **▶** previews a track (Windows).

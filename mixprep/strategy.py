@@ -800,6 +800,8 @@ def build_plan(result, settings):
     _kick_bass_eq(recs, tracks)
     conflicts = apply_conflicts(recs, tracks, result["conflicts"], st, pair_names)
     _levels(recs, tracks, st, pairs)
+    from .timefit import fit as fit_in_time
+    time_fit = fit_in_time(tracks, recs, st, prio_label)
     mix_balance = balance(tracks, recs, st, prio, pairs)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
@@ -853,7 +855,7 @@ def build_plan(result, settings):
         r.pop("eq_overflow", None)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
-    return dict(settings=st, bpm=bpm, mix_balance=mix_balance, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 

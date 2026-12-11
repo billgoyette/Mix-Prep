@@ -93,6 +93,16 @@ def _text(plan):
             L.append(f"  {a}")
     if plan.get("fader_shift"):
         L.append(f"  All faders shifted {plan['fader_shift']:+.1f} dB together (keeps the balance; turn up the bus/master)")
+    tf = plan.get("time_fit")
+    if tf:
+        L.append("")
+        L.append("FIT IN TIME (how the parts add up moment by moment)")
+        for a in tf["actions"] or ["Everything fits around the core - no changes needed"]:
+            L.append(f"  {a}")
+        if tf["moments"]:
+            L.append("  Moments to check (sudden jumps at starts/stops/entries):")
+            for m in tf["moments"]:
+                L.append(f"    {m['time']}  +{m['jump_db']} dB  ({m['tracks']})")
     mo = plan.get("mono")
     if mo:
         L.append("")
@@ -203,6 +213,30 @@ def _balance_html(plan):
     return (f"<h2>Mix balance</h2><p class=meta>Predicted tonal balance of the whole mix (blue) against the "
             f"<b>{_e(mb['style'])}</b> target (dashed), octave bands relative to 1 kHz, after Mix Prep's moves.</p>"
             f"{svg}<ul>{acts}</ul>{shift}")
+
+
+def _timefit_html(plan):
+    tf = plan.get("time_fit")
+    if not tf:
+        return ""
+    acts = "".join(f"<li>{_e(a)}</li>" for a in tf["actions"]) or "<li>Everything fits around the core - no changes needed</li>"
+    mom = "".join(f"<tr><td>{_e(m['time'])}</td><td class=n>+{m['jump_db']} dB</td><td>{_e(m['tracks'])}</td></tr>"
+                  for m in tf["moments"])
+    st = tf.get("stats", {})
+    facts = []
+    if st.get("max_bgv_at_once"):
+        facts.append(f"Up to {st['max_bgv_at_once']} backing vocals sing at once (at {st.get('max_bgv_time', '?')})")
+    if "lead_clear_db" in st:
+        facts.append(f"Lead vocal's 1-4 kHz stays about {st['lead_clear_db']:.0f} dB clear of the supporting parts")
+    if "core_clear_db" in st:
+        facts.append(f"Core parts stay about {st['core_clear_db']:.0f} dB above the supporting parts")
+    return ("<h2>Fit in time</h2><p class=meta>The core (lead vocal and everything placed Front) is the bed; every other "
+            "part has to fit around it in every moment, not just on average.</p>"
+            + (f"<p>{_e('. '.join(facts))}.</p>" if facts else "")
+            + f"<ul>{acts}</ul>"
+            + (f"<h4>Moments to check</h4><p class=meta>Sudden jumps in the whole mix - a start after a stop, a stack "
+               f"entering, a big hit. Listen to these spots.</p><table><tr><th>Time</th><th class=n>Jump</th>"
+               f"<th>Biggest contributors</th></tr>{mom}</table>" if mom else ""))
 
 
 def _mono_master_html(plan):
@@ -322,6 +356,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {''.join(rows)}</table>
 
 {_balance_html(plan)}
+{_timefit_html(plan)}
 {_mono_master_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}
