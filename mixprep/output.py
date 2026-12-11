@@ -93,6 +93,18 @@ def _text(plan):
             L.append(f"  {a}")
     if plan.get("fader_shift"):
         L.append(f"  All faders shifted {plan['fader_shift']:+.1f} dB together (keeps the balance; turn up the bus/master)")
+    mo = plan.get("mono")
+    if mo:
+        L.append("")
+        L.append(f"MONO CHECK: {mo['summary']}")
+        for i in mo["issues"]:
+            L.append(f"  {i}")
+    ms = plan.get("master")
+    if ms:
+        L.append("")
+        L.append("MASTER BUS (Main)")
+        L.append(f"  {ms['text']}")
+        L.append(f"  {ms['limiter']}")
     sr = plan.get("song_result")
     if sr:
         L.append("")
@@ -191,6 +203,22 @@ def _balance_html(plan):
     return (f"<h2>Mix balance</h2><p class=meta>Predicted tonal balance of the whole mix (blue) against the "
             f"<b>{_e(mb['style'])}</b> target (dashed), octave bands relative to 1 kHz, after Mix Prep's moves.</p>"
             f"{svg}<ul>{acts}</ul>{shift}")
+
+
+def _mono_master_html(plan):
+    out = ""
+    mo = plan.get("mono")
+    if mo:
+        items = "".join(f"<li>{_e(i)}</li>" for i in mo["issues"])
+        out += (f"<h2>Mono check</h2><p><b>{_e(mo['summary'])}</b></p>"
+                "<p class=meta>Predicted level change of each part when the mix is folded to mono (phones, "
+                "club and store speakers, some car systems). Centered parts don't change; hard-panned parts drop "
+                "about 3 dB; stereo tracks with out-of-phase content can drop much more.</p>"
+                + (f"<ul>{items}</ul>" if items else ""))
+    ms = plan.get("master")
+    if ms:
+        out += (f"<h2>Master bus (Main)</h2><ul><li>{_e(ms['text'])}</li><li>{_e(ms['limiter'])}</li></ul>")
+    return out
 
 
 def _song_html(plan):
@@ -294,6 +322,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {''.join(rows)}</table>
 
 {_balance_html(plan)}
+{_mono_master_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}
 <h2>FX channels to create</h2>

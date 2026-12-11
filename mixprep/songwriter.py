@@ -316,6 +316,28 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
         report["sidechains"].append(f"{label} -> {friendly.split(' · ')[0]} ({friendly.split(' · ')[-1].replace('/SC', '')})")
 
     xml = _apply_fx(xml, files, plan, report)
+    # Main bus: glue compressor if there is a Compressor insert; flag a reverb sitting on the whole mix
+    ms = plan.get("master")
+    mains = [c for c in _channels(xml, "AudioOutputChannel") if c[2].strip().lower() == "main"]
+    if ms and mains:
+        start, end, label = mains[0]
+        block = xml[start:end]
+        slots = _inserts(block)
+        comps = [s_ for s_ in slots if s_["cls"] == "Compressor"]
+        if comps:
+            s_ = comps[0]
+            files[s_["preset_path"]] = json.dumps(compressor.build_data(ms["comp"]), indent="\t").encode("utf-8")
+            body = block[s_["start"]:s_["end"]]
+            body = re.sub(r'<Attributes x:id="Presets" pname="[^"]*" dirty="\d"(?:/>|>\s*<Attributes x:id="url"[^>]*/>\s*</Attributes>)',
+                          '<Attributes x:id="Presets" pname="MP Main glue" dirty="1"/>', body, count=1)
+            block = block[:s_["start"]] + body + block[s_["end"]:]
+            xml = xml[:start] + block + xml[end:]
+            report["fx"].append("Main: glue Compressor set")
+        else:
+            report["missing"].append("Main has no Compressor insert - add one and rerun to get the glue compressor set")
+        if any(s_["cls"] in ("Mixverb", "Room Reverb", "Open Air") for s_ in slots):
+            report["missing"].append("Main has a reverb insert: with ReverbA/B as sends it puts reverb on the kick "
+                                     "and bass too - consider removing it")
     report["unmatched_tracks"] = [r["name"] for r in plan["tracks"] if _norm(r["name"]) not in seen]
     files[MIXER] = (b"\xef\xbb\xbf" if bom else b"") + xml.encode("utf-8")
     files.update(edits_presets)

@@ -22,9 +22,16 @@ MIX_STYLES = {
     "Classic (70s/80s)": [5.0, 5.0, 4.0, 2.5, 0.0, -2.0, -4.5, -7.5, -12.0],
     # full lows and pads, smooth bright top
     "Worship": [7.0, 5.5, 3.0, 1.5, 0.0, -1.5, -3.0, -5.0, -8.5],
+    # warm lows, present mids, softer and less hyped top than mainstream pop
+    "Indie Pop": [6.0, 5.0, 3.0, 1.5, 0.0, -1.0, -3.0, -6.0, -10.5],
+    # acoustic-led: lighter lows, natural mids, gentle top
+    "Folk": [3.5, 4.0, 3.0, 1.5, 0.0, -1.5, -3.5, -6.0, -10.0],
+    # warm and roomy, low-mid body, rolled-off intimate top
+    "Modern Alt Folk": [4.5, 4.5, 3.5, 2.0, 0.0, -1.5, -4.0, -7.0, -11.5],
 }
-AUTO = {"Country": "Modern Nashville", "Folk": "Natural / Americana", "Americana": "Natural / Americana",
-        "Praise & Worship": "Worship", "Pop": "Modern Pop", "Rock": "Classic (70s/80s)", "Ballad": "Natural / Americana"}
+AUTO = {"Country": "Modern Nashville", "Folk": "Folk", "Americana": "Natural / Americana",
+        "Praise & Worship": "Worship", "Pop": "Modern Pop", "Rock": "Classic (70s/80s)", "Ballad": "Natural / Americana",
+        "Indie Pop": "Indie Pop", "Alt Folk": "Modern Alt Folk"}
 MIX_STYLE_CHOICES = ["Auto (from style)"] + list(MIX_STYLES)
 
 # Third-octave bands 25 Hz..16 kHz; each third-octave band is ~1/3 of an octave's power (-4.8 dB)

@@ -28,7 +28,7 @@ Style · Dynamics · Feel · Vocal position · Panning strategy · Depth/ambienc
 Mix Prep predicts the tonal balance of the whole mix from the stems at their planned faders and
 compares it with a **Mix style** target: **Modern Nashville** (mid-forward, bright, controlled lows),
 **Modern Pop** (big lows, scooped mids), **Natural / Americana**, **Classic (70s/80s)** (warmer, softer top)
-or **Worship** — or *Auto*, picked from the musical style. Where several parts pile up in the same
+**Worship**, **Indie Pop**, **Folk** or **Modern Alt Folk** — or *Auto*, picked from the musical style. Where several parts pile up in the same
 range (e.g. five keyboard parts at 250-400 Hz) it cuts the supporting parts there, never the lead vocal
 and never the kick/bass low end; if the top end runs dark it adds gentle air on vocal, overheads and
 acoustic. Since 0.7.1 this is a closed loop: it keeps adjusting octave by octave (low shelves on kick/bass,
@@ -38,6 +38,16 @@ curve against the target and every move it made.
 Panning: Auto = center, unless a part has a partner (two guitars, two keys, toms, BGVs) or an L/R name.
 Also in 0.7: about 1 dB less compression per compressor on Balanced, brighter reverbs, and when stems
 are quiet the whole mix is shifted down together so no fader goes above +6 (balance unchanged).
+
+## Mono check and master bus (new in 0.8)
+- **Mono check:** predicts how much each part's level changes when the mix is folded to mono (constant-power
+  pan law): centered parts hold, hard-panned parts drop ~3 dB, stereo tracks whose sides partly cancel drop
+  more. The report lists anything that falls apart in mono and what to do (narrow it, check polarity,
+  keep its lows mono, pull hard pans in to 70-80).
+- **Master bus:** put a **Compressor** on Main in your template and Mix Prep sets it as a gentle glue
+  (≈2:1, soft knee, 30 ms attack, tempo-timed release, sidechain low cut 100 Hz, aiming for 1-2 dB of
+  reduction). A limiter is suggested only for loudness previews — bypass it when exporting for mastering.
+  Mix Prep also flags a reverb sitting on Main, since ReverbA/B sends now handle the space.
 
 ## Track list (new in 0.4)
 After you pick the folder, every file is listed with its guessed **role**, **pan** (Auto or a fixed position)

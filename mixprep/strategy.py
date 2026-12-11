@@ -6,7 +6,7 @@ import numpy as np
 from .mixbalance import MIX_STYLE_CHOICES, balance
 from .roles import ROLES
 
-STYLES = ["Country", "Folk", "Americana", "Praise & Worship", "Pop", "Rock", "Ballad"]
+STYLES = ["Country", "Folk", "Alt Folk", "Americana", "Praise & Worship", "Pop", "Indie Pop", "Rock", "Ballad"]
 DYNAMICS = ["Natural", "Balanced", "Controlled", "Punchy"]
 FEELS = ["Laid-back", "Steady", "Driving"]
 VOCALS = ["Upfront", "Balanced", "Blended"]
@@ -538,13 +538,15 @@ def _levels(recs, tracks, st, pairs):
             rel -= 0.5
         elif st["vocal"] == "Blended" and t.role != "lead_vocal":
             rel += 2.0
-        if style in ("Country", "Folk", "Americana") and t.role in ("acoustic", "steel", "fiddle", "mandolin", "banjo", "dobro"):
+        if style in ("Country", "Folk", "Alt Folk", "Americana") and t.role in ("acoustic", "steel", "fiddle", "mandolin", "banjo", "dobro"):
             rel += 1.0
         if style == "Rock" and t.role in ("electric", "lead_guitar", "kick", "snare", "drums"):
             rel += 1.5
         if style == "Praise & Worship" and t.role in ("pad", "piano", "strings", "choir"):
             rel += 1.5
         if style == "Pop" and t.role in ("kick", "bass"):
+            rel += 1.0
+        if style in ("Indie Pop", "Alt Folk") and t.role in ("pad", "piano", "organ", "strings", "electric"):
             rel += 1.0
         if t.name in pair_of:
             side, p = pair_of[t.name]
@@ -694,6 +696,50 @@ def _pans(recs, tracks, st, pairs):
         r["pan_value"] = round(0.5 + r["pan"] / 200.0, 3)   # Studio Pro scripting scale 0..1
 
 
+def mono_check(recs, tracks):
+    """How each part's level changes when the mix is folded to mono (constant-power pan law)."""
+    rows, issues = [], []
+    for r, t in zip(recs, tracks):
+        if t.is_stereo:
+            ch, low = t.m.get("mono_loss_db", 0.0), t.m.get("mono_loss_low_db", 0.0)
+        else:
+            th = (r["pan"] + 100) / 200 * math.pi / 2
+            ch = 10 * math.log10(max(2 * ((math.cos(th) + math.sin(th)) / 2) ** 2, 1e-9))
+            low = ch
+        r["mono_change_db"] = round(ch, 1)
+        rows.append((r["name"], round(ch, 1)))
+        if t.is_stereo and ch < -4.0:
+            issues.append(f"{r['name']}: drops {ch:.1f} dB in mono - its two sides partly cancel. Narrow its "
+                          f"width, or check that one side isn't polarity-flipped or delayed")
+        elif t.is_stereo and low < -2.0 and t.role in ("bass", "kick", "pad", "organ", "piano", "strings"):
+            issues.append(f"{r['name']}: low end drops {low:.1f} dB in mono - keep its lows (below ~150 Hz) mono")
+        elif not t.is_stereo and ch <= -2.5 and prio(t) >= 60:
+            issues.append(f"{r['name']}: panned {r['pan_text']}, sits {abs(ch):.1f} dB lower in mono than centered parts. "
+                          f"Normal for a hard-panned part; if it vanishes in mono, pull it in to 70-80")
+    worst = min((c for _, c in rows), default=0.0)
+    summary = ("Clean: every part keeps its level within 2 dB when folded to mono" if worst > -2.0 else
+               "Mostly clean: panned parts drop a little in mono (expected)" if worst > -3.5 and not any("cancel" in i for i in issues)
+               else "Check: some parts lose level in mono (see below)")
+    return dict(summary=summary, issues=issues, changes=rows)
+
+
+def master_bus(recs, tracks, st, bpm):
+    """Gentle glue compressor for Main, plus limiter advice."""
+    est = 10 * math.log10(sum(10 ** ((t.m["lufs"] + r["fader_db"]) / 10) for r, t in zip(recs, tracks))) - 1.5
+    ratio = {"Natural": 1.5, "Balanced": 2.0, "Controlled": 3.0, "Punchy": 2.0}[st["dynamics"]]
+    attack = 30.0 if st["dynamics"] != "Punchy" else 30.0
+    release = clamp(note_ms(bpm, 0.5), 100, 400) if bpm else 200.0
+    thr = round(clamp(est + 2.0, -40, -6), 1)
+    comp = dict(threshold=thr, ratio=ratio, knee=6.0, attack_ms=attack, release_ms=round(release),
+                makeup=1.0, mix=1.0, sc_filter=True, sc_low=100.0, sc_high=20000.0)
+    text = (f"Compressor on Main: threshold {thr} dB, {ratio}:1, soft knee, attack {attack:.0f} ms, release "
+            f"{release:.0f} ms (timed to the song), sidechain low cut 100 Hz so the kick doesn't pump it, makeup +1 dB. "
+            f"Aim for 1-2 dB of gain reduction on the loudest parts - adjust the threshold by the meter.")
+    lim = ("Limiter (optional) after it, ceiling -1 dB, only for loudness previews; bypass it when you export "
+           "the mix for mastering so the mastering stage gets the headroom")
+    return dict(comp=comp, text=text, limiter=lim, est_lufs=round(est, 1))
+
+
 def build_plan(result, settings):
     st = dict(DEFAULTS)
     st.update({k: v for k, v in settings.items() if v not in (None, "")})
@@ -753,6 +799,8 @@ def build_plan(result, settings):
         r.setdefault("ducking", [])
     _pans(recs, tracks, st, pairs)
     _pair_stages(recs, pairs)
+    mono = mono_check(recs, tracks)
+    master = master_bus(recs, tracks, st, bpm)
     for r in recs:
         r["stages"].append(dict(stage="Pan", plugin="Channel pan", setting=r["pan_text"], why=r["pan_note"]))
         r["stages"].append(dict(stage="Level", plugin="Fader", setting=f"{r['fader_db']:+.1f} dB",
@@ -761,6 +809,6 @@ def build_plan(result, settings):
         r.pop("eq_overflow", None)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
-    return dict(settings=st, bpm=bpm, mix_balance=mix_balance, fader_shift=fader_shift, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, mix_balance=mix_balance, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])

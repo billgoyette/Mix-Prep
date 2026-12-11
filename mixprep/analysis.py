@@ -189,7 +189,13 @@ def analyse_track(path, role=None):
         denom = np.sqrt(np.sum(L ** 2) * np.sum(R ** 2)) + 1e-12
         t.m["correlation"] = float(np.sum(L * R) / denom)
         t.m["balance_db"] = float(db((np.sum(L ** 2) + 1e-12) / (np.sum(R ** 2) + 1e-12)))
+        # level change when folded to mono: 0 dB identical channels, -3 dB unrelated, far lower if out of phase
+        t.m["mono_loss_db"] = float(db(np.sum((L + R) ** 2) / (2 * np.sum(L ** 2 + R ** 2) + 1e-12)))
+        bl, al = signal.butter(2, 250 / (sr / 2))
+        lL, lR = signal.lfilter(bl, al, L), signal.lfilter(bl, al, R)
+        t.m["mono_loss_low_db"] = float(db(np.sum((lL + lR) ** 2) / (2 * np.sum(lL ** 2 + lR ** 2) + 1e-12)))
     else:
+        t.m["mono_loss_db"] = t.m["mono_loss_low_db"] = 0.0
         t.m["width_db"], t.m["correlation"], t.m["balance_db"] = -99.0, 1.0, 0.0
     t.is_stereo = t.m["width_db"] > -30
 
