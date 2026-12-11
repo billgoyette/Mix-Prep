@@ -244,7 +244,10 @@ def plan_track(t, ctx):
                 - np.percentile(bd[(BAND_CENTERS >= 800) & (BAND_CENTERS < 2000)].sum(axis=0), 50)
             k = int(np.argmax(spread))
             harsh = float(spread[k] - max(ref, 0) * 0.5)
-            if harsh > 6 or (t.role == "overheads" and z["uppermid"] > z["mid"] + 3):
+            if harsh > 6 or t.role in ("overheads", "hats"):
+                if t.role in ("overheads", "hats") and harsh <= 6:
+                    k = int(np.argmax(np.percentile(bd[sel], 97, axis=1)))   # loudest cymbal band on hits
+                    harsh = 7.5
                 fc = float(BAND_CENTERS[sel[k]])
                 r["dynamic_eq"].insert(0, dict(freq=round(fc), range_db=-round(clamp(harsh * 0.4, 3, 6), 1), q=2.0,
                                                key="self", why=f"Cymbal harshness at {fmt_hz(fc)} flares on hard hits"))

@@ -136,7 +136,7 @@ def balance(tracks, recs, st, prio):
     log = {}
     done = set()
     trims = {}
-    for _ in range(40):
+    for _ in range(90):
         diff, total, per = _octave_diff(tracks, recs, tgt)
         diff = diff - diff[OCT.index(1000)]          # 1 kHz is the anchor
         ad = np.abs(diff)
@@ -169,6 +169,13 @@ def balance(tracks, recs, st, prio):
                 stp = max(step, -1.0) if t.role in NEVER_CUT else step
                 if _adjust(recs[i], fr, stp, 0.7 if shelf else (1.0 if f <= 125 else 0.9), shelf, why):
                     moved.append(t.name)
+                elif f < 1000 and shares[i] >= 0.08 and trims.get(i, 0) > -3 and t.role not in NEVER_CUT \
+                        and not (f > 125 and (t.role in LOW_OWNERS or prio(t) >= 85)):
+                    # its EQ at this spot is used up: bring the whole part down 1 dB
+                    recs[i]["fader_db"] = round(recs[i]["fader_db"] - 1.0, 1)
+                    trims[i] = trims.get(i, 0) - 1
+                    recs[i]["notes"].append(f"Fader lowered 1 dB for the mix build-up around {f} Hz (EQ there already at its limit)")
+                    moved.append(t.name + " (fader)")
                 if len(moved) >= (3 if f > 125 else 2):
                     break
         else:       # too little energy: lift the parts that carry this range

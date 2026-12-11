@@ -365,6 +365,13 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             report["fx"].append("Main: glue Compressor set")
         else:
             report["missing"].append("Main has no Compressor insert - add one and rerun to get the glue compressor set")
+        lims = [s_ for s_ in slots if s_["cls"] == "Limiter"]
+        if lims and lims[0]["preset_path"] in files:
+            old = files[lims[0]["preset_path"]].decode("utf-8-sig")
+            new = _set_xml_attrs(old, dict(ceiling="-1", highqual="1"))
+            files[lims[0]["preset_path"]] = b"\xef\xbb\xbf" + new.encode("utf-8")
+            report["fx"].append("Main: Limiter ceiling -1 dB, True Peak on (threshold left as you set it; "
+                                "bypass it when exporting for mastering)")
         if any(s_["cls"] in ("Mixverb", "Room Reverb", "Open Air") for s_ in slots):
             report["missing"].append("Main has a reverb insert: with ReverbA/B as sends it puts reverb on the kick "
                                      "and bass too - consider removing it")
