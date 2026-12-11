@@ -231,6 +231,23 @@ def plan_track(t, ctx):
         elif not r["dynamic_eq"] and res["peak_excess_db"] >= 9 and res["steady"] < 0.35:
             r["dynamic_eq"].append(dict(freq=res["freq"], range_db=-round(clamp(res["peak_excess_db"] * 0.5, 2, 6), 1), q=4.0,
                                         key="self", why=f"Ring at {fmt_hz(res['freq'])} that comes and goes"))
+    # cymbal harshness: a 2.5-8 kHz band that flares on hard hits -> dynamic EQ (only dips on the loud ones)
+    if t.role in ("overheads", "hats", "room", "percussion"):
+        from .analysis import BAND_CENTERS
+        sel = np.where((BAND_CENTERS >= 2500) & (BAND_CENTERS <= 8000))[0]
+        act = t.frame_active[:t.band_db.shape[1]]
+        if act.any() and len(sel):
+            bd = t.band_db[:, act]
+            spread = np.percentile(bd[sel], 97, axis=1) - np.percentile(bd[sel], 50, axis=1)
+            # compare with the band's neighbours so a generally bright track isn't flagged
+            ref = np.percentile(bd[(BAND_CENTERS >= 800) & (BAND_CENTERS < 2000)].sum(axis=0), 97) \
+                - np.percentile(bd[(BAND_CENTERS >= 800) & (BAND_CENTERS < 2000)].sum(axis=0), 50)
+            k = int(np.argmax(spread))
+            harsh = float(spread[k] - max(ref, 0) * 0.5)
+            if harsh > 6 or (t.role == "overheads" and z["uppermid"] > z["mid"] + 3):
+                fc = float(BAND_CENTERS[sel[k]])
+                r["dynamic_eq"].insert(0, dict(freq=round(fc), range_db=-round(clamp(harsh * 0.4, 3, 6), 1), q=2.0,
+                                               key="self", why=f"Cymbal harshness at {fmt_hz(fc)} flares on hard hits"))
     # tone shaping by role/style/settings
     vf = st["vocal"]
     if t.role == "lead_vocal":

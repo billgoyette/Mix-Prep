@@ -174,13 +174,21 @@ def balance(tracks, recs, st, prio):
         else:       # too little energy: lift the parts that carry this range
             roles = AIR_ROLES if f >= 8000 else PRESENCE_ROLES if f >= 2000 else LOW_OWNERS if f <= 125 else ()
             cands = [i for i in np.argsort(-shares) if tracks[i].role in roles]
-            for i in cands[:4]:
+            for i in cands[:5]:
+                if f >= 8000 and tracks[i].role in ("overheads", "hats") and any(
+                        c.get("shelf") and c["freq"] >= 5000 and c["gain"] >= 2.0 for c in recs[i]["eq_candidates"]):
+                    continue   # cymbals are bright already: at most +2 dB of air on overheads / hats
                 shelf = f >= 8000
                 fr = 10000 if f >= 8000 else f
                 why = (f"Mix short of {f if f < 1000 else str(f // 1000) + 'k'}{' Hz' if f < 1000 else 'Hz'} "
                        f"vs the {name} target")
-                if _adjust(recs[i], fr, step, 0.7 if shelf else 1.0, shelf, why):
+                stp = min(step, 2.0 - next((c["gain"] for c in recs[i]["eq_candidates"] if c.get("shelf")
+                                            and c["freq"] >= 5000), 0.0)) if (f >= 8000 and tracks[i].role in
+                                                                              ("overheads", "hats")) else step
+                if stp > 0.1 and _adjust(recs[i], fr, stp, 0.7 if shelf else 1.0, shelf, why):
                     moved.append(tracks[i].name)
+                if len(moved) >= 4:
+                    break
         if not moved and d > 0 and f < 1000:
             # EQ is used up on these parts: pull the biggest contributor down a little
             # (kick/bass for 63-125 Hz, supporting parts above that)
