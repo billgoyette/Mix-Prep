@@ -366,7 +366,11 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
         if persistent:
             rl["eq_candidates"].append(dict(freq=c["center"], gain=amt, q=1.4, prio=60,
                                             why=f"Make room for {win.name} at {fmt_hz(c['center'])} (complementary)"))
-            if win.role in ("lead_vocal", "lead_guitar", "bass", "kick") and st["vocal"] != "Blended":
+            if win.role in ("lead_vocal", "lead_guitar", "bass", "kick") and st["vocal"] != "Blended" \
+                    and (c["center"] >= 500 or win.role in ("bass", "kick")) \
+                    and not any("Complement" in e.get("why", "") and abs(math.log2(e["freq"] / c["center"])) < 0.34
+                                for e in rw["eq_candidates"]):
+                # one small lift per spot (not one per conflicting part), and never in a vocal's low-mid mud zone
                 rw["eq_candidates"].append(dict(freq=c["center"], gain=1.0, q=1.4, prio=30,
                                                 why=f"Complement to the cut on {lose.name}"))
             action = f"Static complementary EQ: {lose.name} {amt} dB @ {fmt_hz(c['center'])}"

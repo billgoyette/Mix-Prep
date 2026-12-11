@@ -104,6 +104,9 @@ PROTECT_BODY = ("snare", "toms")          # their body lives around 100-250 Hz
 NEVER_CUT = ("lead_vocal",)
 AIR_ROLES = ("lead_vocal", "overheads", "acoustic", "bgv", "hats", "snare", "mandolin", "piano", "percussion")
 PRESENCE_ROLES = ("lead_vocal", "acoustic", "snare", "electric", "bgv")
+# when the usual parts are already at their limit, these may carry some of the top end too
+TOP_HELPERS = ("piano", "electric", "mandolin", "keys", "strings", "organ", "shaker", "tambourine", "percussion",
+               "acoustic", "bgv", "snare", "overheads", "hats")
 MAX_CUT, MAX_BOOST = -6.0, 4.5
 
 
@@ -193,7 +196,10 @@ def balance(tracks, recs, st, prio, pairs=()):
         else:       # too little energy: lift the parts that carry this range
             roles = AIR_ROLES if f >= 8000 else PRESENCE_ROLES if f >= 2000 else LOW_OWNERS if f <= 125 else ()
             cands = [i for i in np.argsort(-shares) if tracks[i].role in roles]
-            for i in cands[:5]:
+            if f >= 2000:
+                cands += [i for i in np.argsort(-shares) if tracks[i].role in TOP_HELPERS and i not in cands
+                          and shares[i] >= 0.02]
+            for i in cands:
                 if f >= 8000 and tracks[i].role in ("overheads", "hats") and any(
                         c.get("shelf") and c["freq"] >= 5000 and c["gain"] >= 2.0 for c in recs[i]["eq_candidates"]):
                     continue   # cymbals are bright already: at most +2 dB of air on overheads / hats
@@ -207,6 +213,20 @@ def balance(tracks, recs, st, prio, pairs=()):
                 if stp > 0.1 and _adjust(recs[i], fr, stp, 0.7 if shelf else 1.0, shelf, why):
                     moved.append(tracks[i].name)
                 if len(moved) >= 4:
+                    break
+        if not moved and d > 0 and f >= 160:
+            # many small contributors (big arrangements): a little off each supporting part that adds here
+            for i in [i for i in np.argsort(-shares) if shares[i] >= 0.02]:
+                t = tracks[i]
+                if t.role in NEVER_CUT or t.role in LOW_OWNERS or (f == 250 and t.role in PROTECT_BODY) \
+                        or prio(t) >= 85:
+                    continue
+                shelf = f >= 8000
+                why = (f"Mix too heavy at {f if f < 1000 else str(f // 1000) + 'k'}"
+                       f"{' Hz' if f < 1000 else 'Hz'} vs the {name} target (shared out over the parts that add there)")
+                if _adjust(recs[i], 9000 if shelf else f, -1.0, 0.7 if shelf else 0.9, shelf, why):
+                    moved.append(t.name)
+                if len(moved) >= 8:
                     break
         if not moved and d > 0 and f < 1000:
             # EQ is used up on these parts: pull the biggest contributor down a little
@@ -239,4 +259,14 @@ def balance(tracks, recs, st, prio, pairs=()):
         sel = (BAND_CENTERS >= c / 2 ** 0.5) & (BAND_CENTERS < c * 2 ** 0.5)
         oct_rel.append(round(float(_db((10 ** (rel[sel] / 10)).sum())), 1))
         oct_tgt.append(round(float(_db((10 ** (tgt[sel] / 10)).sum())), 1))
+    short = []
+    anchor = oct_rel[OCT.index(1000)] - oct_tgt[OCT.index(1000)]
+    for c, a, b in zip(OCT, oct_rel, oct_tgt):
+        g = (a - b) - anchor
+        if abs(g) >= 1.5:
+            lab = f"{c} Hz" if c < 1000 else f"{c // 1000} kHz"
+            short.append(f"{lab} still {abs(g):.1f} dB {'over' if g > 0 else 'under'} the target")
+    if short:
+        actions.append("Not reached with track EQ and faders alone (the moves hit their limits): " + "; ".join(short)
+                       + ". Check by ear; a gentle EQ on the busses or Main can close the rest.")
     return dict(style=name, octaves=OCT, predicted=oct_rel, target=oct_tgt, actions=actions)
