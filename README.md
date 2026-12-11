@@ -19,7 +19,7 @@ Style · Dynamics · Feel · Vocal position · Panning strategy · Depth/ambienc
    (Mixverb on the reverbs, Beat Delay on the delays). No sends needed - Mix Prep adds them. Save.
 2. In Mix Prep, pick the **.song** file — the Media folder is found for you. Check the track list, analyze.
 3. Mix Prep writes **`<Song> (Mix Prep).song`** beside your song: every channel's Fat Channel, Pro EQ and
-   Compressor settings, fader, pan, mic-pair polarity flips, sidechains (e.g. Kick → Bass duck), the
+   Compressor settings, fader, pan, mic-pair polarity flips and track delays (Inspector "Delay"), sidechains (e.g. Kick → Bass duck), the
    reverb/delay settings (size, damping, pre-delay, tempo-synced delay times) and every track's sends are set.
    Each channel's one Compressor either ducks (sidechained) or glues (Comp 2); unused slots are set neutral. **Your original song is never changed.**
    Reports and preset files go in `Song folder\Mix Prep\`, never inside Media.

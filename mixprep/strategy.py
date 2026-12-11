@@ -401,18 +401,22 @@ def _pair_stages(recs, pairs):
                 r["pair"] = dict(partner=other, advice=txt)
                 r["stages"].insert(0, dict(stage="Phase / time (pair)", plugin=f"With {other}", setting=txt, why=""))
             continue
-        if p["polarity"] < 0 and abs(p["lag_ms"]) >= 0.3 and p["corr_zero"] >= -0.1:
-            fixes.append(f"Invert polarity on {p['secondary']} AND apply the delay below - do both together, "
-                         f"flipping alone makes it worse")
-        elif p["polarity"] < 0:
-            fixes.append(f"Invert polarity on {p['secondary']} (set in the Mix Prep song)")
         lag = p["lag_ms"]
         gain_needed = abs(p["corr_best"]) - abs(p["corr_zero"])
+        p["apply_delay"], p["apply_flip"] = None, False
         if abs(lag) >= 0.05 and (gain_needed >= 0.05 or p["polarity"] < 0) and (p["low_gain_db"] >= 0.5 or abs(lag) >= 0.3):
             early = p["primary"] if lag > 0 else p["secondary"]
-            fixes.append(f"Delay {early} by {abs(lag):.2f} ms ({abs(p['lag_samples'])} samples) - Track Delay in the Inspector")
+            p["apply_delay"] = (early, round(abs(lag), 3))
+        if p["polarity"] < 0:
+            p["apply_flip"] = bool(p["apply_delay"]) or abs(lag) < 0.3 or p["corr_zero"] < -0.1
+            if p["apply_flip"]:
+                fixes.append(f"Invert polarity on {p['secondary']}")
+        if p["apply_delay"]:
+            early, ms = p["apply_delay"]
+            fixes.append(f"Delay {early} by {ms:.2f} ms ({abs(p['lag_samples'])} samples), the mic the sound reaches first")
         if fixes:
-            txt = "; ".join(fixes) + f". Low end of the pair gains about {p['low_gain_db']:+.1f} dB"
+            txt = ("; ".join(fixes) + f". Low end of the pair gains about {p['low_gain_db']:+.1f} dB"
+                   + " (both set in the Mix Prep song)")
         else:
             txt = "No fix needed - they already combine about as well as they can"
         why = (f"Correlation {p['corr_zero']:+.2f} as recorded, {p['corr_best']:+.2f} at best alignment "
