@@ -601,9 +601,12 @@ def _levels(recs, tracks, st, pairs):
     # 5) front/back and limits
     for r, t in zip(recs, tracks):
         pl = prio_label(t)
-        r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
-        if pl != "Normal":
-            r["level_why"] += f"; {pl.lower()} in the mix"
+        if t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront":
+            r["level_why"] += "; Front not added on top of the Upfront vocal setting (already forward)"
+        else:
+            r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
+            if pl != "Normal":
+                r["level_why"] += f"; {pl.lower()} in the mix"
         g = r.pop("_fader")
         r["fader_db"] = round(clamp(g, -30, 15), 1)
         if abs(g) > 12:
