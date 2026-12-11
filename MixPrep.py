@@ -142,6 +142,15 @@ if __name__ == "__main__":
     if sys.stdout is None or sys.stderr is None:  # windowed .exe has no console
         sys.stdout = sys.stderr = open(os.devnull, "w")
     if len(sys.argv) > 1:
-        cli(sys.argv[1:])
+        try:
+            cli(sys.argv[1:])
+        except SystemExit:
+            raise
+        except Exception:
+            import traceback
+            log = os.path.join(os.path.expanduser("~"), "MixPrep-error.log")
+            with open(log, "w", encoding="utf-8") as fh:
+                traceback.print_exc(file=fh)
+            sys.exit(1)
     else:
         gui()

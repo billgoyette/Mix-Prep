@@ -66,6 +66,10 @@ def integrated_lufs(x, sr):
 
 
 # ---------------------------------------------------------------- per track
+class SilentTrack(Exception):
+    pass
+
+
 class Track:
     def __init__(self, path):
         self.path = path
@@ -96,6 +100,8 @@ def analyse_track(path, analysis_sr_hop=None):
 
     # level basics
     peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    if peak < 10 ** (-80 / 20) or len(x) < sr:
+        raise SilentTrack(t.name)
     t.m["peak_db"] = float(20 * np.log10(max(peak, 1e-9)))
     t.m["lufs"], _ = integrated_lufs(x, sr)
 
@@ -159,6 +165,7 @@ def analyse_track(path, analysis_sr_hop=None):
 
     # lowest useful content -> HPF suggestion
     cum = np.cumsum(ltas) / tot
+    cum[-1] = 1.0
     t.m["low_1pct_hz"] = float(f[np.searchsorted(cum, 0.01)])
     t.m["low_3pct_hz"] = float(f[np.searchsorted(cum, 0.03)])
     t.m["fundamental_hz"] = _lowest_strong_peak(f, t.ltas_db)
@@ -391,15 +398,22 @@ def find_conflicts(tracks, sections):
 
 
 def analyse_folder(folder, files, progress=None):
-    tracks = []
+    tracks, skipped = [], []
     for k, p in enumerate(files):
         if progress:
             progress(f"Analyzing {os.path.basename(p)} ({k + 1}/{len(files)})", (k + 0.5) / (len(files) + 2))
-        tracks.append(analyse_track(p))
+        try:
+            tracks.append(analyse_track(p))
+        except SilentTrack:
+            skipped.append(dict(file=os.path.basename(p), reason="silent or under 1 second"))
+        except Exception as e:  # unreadable file: report it, keep going
+            skipped.append(dict(file=os.path.basename(p), reason=str(e)))
+    if not tracks:
+        raise RuntimeError("None of the files could be analyzed: " + "; ".join(f"{x['file']} ({x['reason']})" for x in skipped))
     if progress:
         progress("Comparing tracks against each other", len(files) / (len(files) + 2))
     sections, act_map, block_s = find_sections(tracks)
     conflicts = find_conflicts(tracks, sections)
     bpm = estimate_tempo(tracks)
     return dict(tracks=tracks, sections=sections, activity=act_map, block_s=block_s,
-                conflicts=conflicts, bpm_estimate=bpm)
+                conflicts=conflicts, bpm_estimate=bpm, skipped=skipped)

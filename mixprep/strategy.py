@@ -530,5 +530,5 @@ def build_plan(result, settings):
         r.pop("eq_overflow", None)
     st.pop("_bpm", None)
     return dict(settings=st, bpm=bpm, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
-                tracks=recs, conflicts=conflicts, sections=result["sections"],
+                tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])

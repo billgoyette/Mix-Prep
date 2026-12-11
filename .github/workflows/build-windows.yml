@@ -6,9 +6,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,10 +34,11 @@ jobs:
           MixPrep.py
       - name: Test the .exe on generated stems
         shell: pwsh
+        timeout-minutes: 6
         run: |
-          python tests/make_stems.py "$env:RUNNER_TEMP\stems" 20
+          python tests/make_stems.py "$env:RUNNER_TEMP\stems" 30
           $p = Start-Process -FilePath dist\MixPrep.exe -ArgumentList @('--folder', "$env:RUNNER_TEMP\stems") -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "MixPrep.exe exited with $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) { Get-Content "$HOME\MixPrep-error.log" -ErrorAction SilentlyContinue; throw "MixPrep.exe exited with $($p.ExitCode)" }
           $out = "$env:RUNNER_TEMP\stems\Mix Prep"
           foreach ($f in @("Mix Script.html", "Mix Script.txt", "mixscript.json")) {
             if (-not (Test-Path "$out\$f")) { throw "missing $f" }

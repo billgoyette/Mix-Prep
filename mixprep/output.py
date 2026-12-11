@@ -79,6 +79,8 @@ def _text(plan):
     L.append(f"Style {st['style']} | Dynamics {st['dynamics']} | Feel {st['feel']} | Vocal {st['vocal']} | "
              f"Panning {st['panning']} | Space {st['space']} | Delay {st['delay']}")
     L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
+    for sk in plan.get("skipped", []):
+        L.append(f"SKIPPED: {sk['file']} - {sk['reason']}")
     L.append("")
     L.append("FX CHANNELS")
     for fx in plan["fx_channels"]:
@@ -200,6 +202,7 @@ a{{color:var(--acc)}} code{{font-size:12px}} .inserts{{font-size:13px;margin:4px
 <p class=meta>A starting point from the analysis, meant to be adjusted by ear. Chain order per track: HPF → Comp 1 → EQ → Comp 2 →
 Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate, Comp 1 and EQ are in each track's Fat Channel preset.</p>
 
+{''.join('<p class=meta><b>Skipped:</b> ' + _e(sk['file']) + ' – ' + _e(sk['reason']) + '</p>' for sk in plan.get('skipped', []))}
 <h2>Song map</h2>
 <p class=meta>Sections where the arrangement changes: {_e(secs)} (★ = fullest section, likely chorus)</p>
 {_timeline_svg(plan)}
