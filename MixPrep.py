@@ -38,49 +38,114 @@ def cli(argv):
     print("Report:", report)
 
 
+PAN_CHOICES = ["Auto", "L100", "L75", "L50", "L35", "L20", "C", "R20", "R35", "R50", "R75", "R100"]
+
+
+def pan_to_int(txt):
+    if txt in ("", "Auto"):
+        return "Auto"
+    if txt == "C":
+        return 0
+    return -int(txt[1:]) if txt[0] == "L" else int(txt[1:])
+
+
 def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
+    from mixprep.audio_io import list_audio_files
+    from mixprep.roles import LABEL_TO_ROLE, ROLES, guess_role, side_hint
+    from mixprep.strategy import PRIORITY_CHOICES
+
     root = tk.Tk()
     root.title(f"Mix Prep {__version__}")
-    root.minsize(560, 520)
-    frm = ttk.Frame(root, padding=16)
+    root.geometry("760x820")
+    root.minsize(640, 600)
+    frm = ttk.Frame(root, padding=14)
     frm.pack(fill="both", expand=True)
     frm.columnconfigure(1, weight=1)
 
     ttk.Label(frm, text="Mix Prep", font=("Segoe UI", 16, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
-    ttk.Label(frm, text="Point to a folder of edited, normalized stems. Mix Prep compares them and writes a "
-                        "starting-point mix script plus a Fat Channel preset per track.",
-              wraplength=520, foreground="#555").grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 12))
+    ttk.Label(frm, text="Pick the folder of edited, normalized stems, check each track's role, pan and place in the mix, "
+                        "then analyze. Mix Prep writes a mix script and Fat Channel, Compressor and Pro EQ presets.",
+              wraplength=700, foreground="#555").grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
 
     folder = tk.StringVar()
     ttk.Label(frm, text="Stems folder").grid(row=2, column=0, sticky="w", pady=4)
     ttk.Entry(frm, textvariable=folder).grid(row=2, column=1, sticky="ew", padx=6)
-    ttk.Button(frm, text="Browse…", command=lambda: folder.set(filedialog.askdirectory() or folder.get())).grid(row=2, column=2)
 
+    # ---- settings
+    sets = ttk.LabelFrame(frm, text="Mix settings", padding=8)
+    sets.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(8, 4))
     vars_ = {}
     for i, (key, label, opts) in enumerate(FIELDS):
-        ttk.Label(frm, text=label).grid(row=3 + i, column=0, sticky="w", pady=4)
+        r_, c_ = divmod(i, 2)
+        ttk.Label(sets, text=label).grid(row=r_, column=c_ * 2, sticky="w", padx=(0, 6), pady=3)
         v = tk.StringVar(value=DEFAULTS[key])
-        ttk.Combobox(frm, textvariable=v, values=opts, state="readonly", width=24).grid(row=3 + i, column=1, sticky="w", padx=6)
+        ttk.Combobox(sets, textvariable=v, values=opts, state="readonly", width=18).grid(row=r_, column=c_ * 2 + 1, sticky="w", padx=(0, 18))
         vars_[key] = v
-    r0 = 3 + len(FIELDS)
+    r_ = (len(FIELDS) + 1) // 2
     bpm = tk.StringVar()
-    ttk.Label(frm, text="Tempo (BPM)").grid(row=r0, column=0, sticky="w", pady=4)
-    ttk.Entry(frm, textvariable=bpm, width=10).grid(row=r0, column=1, sticky="w", padx=6)
-    ttk.Label(frm, text="blank = estimate from the drums", foreground="#777").grid(row=r0, column=1, sticky="e")
+    ttk.Label(sets, text="Tempo (BPM)").grid(row=r_, column=0, sticky="w", pady=3)
+    ttk.Entry(sets, textvariable=bpm, width=8).grid(row=r_, column=1, sticky="w")
+    ttk.Label(sets, text="blank = estimate", foreground="#777").grid(row=r_, column=2, columnspan=2, sticky="w")
+
+    # ---- track list
+    tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
+    tl.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(8, 4))
+    frm.rowconfigure(4, weight=1)
+    canvas = tk.Canvas(tl, highlightthickness=0, height=300)
+    sb = ttk.Scrollbar(tl, orient="vertical", command=canvas.yview)
+    inner = ttk.Frame(canvas)
+    inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.create_window((0, 0), window=inner, anchor="nw")
+    canvas.configure(yscrollcommand=sb.set)
+    canvas.pack(side="left", fill="both", expand=True)
+    sb.pack(side="right", fill="y")
+    canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
+    role_labels = [v["label"] for v in ROLES.values()]
+    rows = []
+
+    def scan(path):
+        for w in inner.winfo_children():
+            w.destroy()
+        rows.clear()
+        if not path or not os.path.isdir(path):
+            return
+        files = list_audio_files(path)
+        for j, h in enumerate(("Use", "File", "Role", "Pan", "Place")):
+            ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
+        for i, fp in enumerate(files, start=1):
+            name = os.path.basename(fp)
+            use = tk.BooleanVar(value=True)
+            role = tk.StringVar(value=ROLES[guess_role(os.path.splitext(name)[0])]["label"])
+            pan = tk.StringVar(value="Auto")
+            place = tk.StringVar(value="Normal")
+            ttk.Checkbutton(inner, variable=use).grid(row=i, column=0, padx=4)
+            ttk.Label(inner, text=name[:38]).grid(row=i, column=1, sticky="w", padx=4)
+            ttk.Combobox(inner, textvariable=role, values=role_labels, state="readonly", width=17).grid(row=i, column=2, padx=4, pady=1)
+            ttk.Combobox(inner, textvariable=pan, values=PAN_CHOICES, state="readonly", width=6).grid(row=i, column=3, padx=4)
+            ttk.Combobox(inner, textvariable=place, values=PRIORITY_CHOICES, state="readonly", width=8).grid(row=i, column=4, padx=4)
+            rows.append((name, use, role, pan, place))
+        status.set(f"{len(files)} audio files found. Check the roles, then analyze." if files else "No audio files in that folder.")
+
+    def browse():
+        d = filedialog.askdirectory()
+        if d:
+            folder.set(d)
+            scan(d)
+    ttk.Button(frm, text="Browse…", command=browse).grid(row=2, column=2)
 
     prog = ttk.Progressbar(frm, maximum=1.0)
-    prog.grid(row=r0 + 1, column=0, columnspan=3, sticky="ew", pady=(16, 4))
-    status = tk.StringVar(value="Ready.")
-    ttk.Label(frm, textvariable=status, wraplength=520).grid(row=r0 + 2, column=0, columnspan=3, sticky="w")
+    prog.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 4))
+    status = tk.StringVar(value="Pick a stems folder.")
+    ttk.Label(frm, textvariable=status, wraplength=700).grid(row=6, column=0, columnspan=3, sticky="w")
     q = queue.Queue()
     state = {"report": None, "out": None}
 
-    def work(settings, path):
+    def work(settings, path, overrides):
         try:
-            out, report, _ = run(path, settings, lambda m, f: q.put(("p", m, f)))
+            out, report, _ = run(path, settings, lambda m, f: q.put(("p", m, f)), overrides)
             q.put(("done", out, report))
         except Exception as e:  # surface any error in the window
             q.put(("err", str(e), None))
@@ -113,19 +178,24 @@ def gui():
         if not path or not os.path.isdir(path):
             messagebox.showwarning("Mix Prep", "Choose the folder with your stems first.")
             return
+        if not rows:
+            scan(path)
         settings = {k: v.get() for k, v in vars_.items()}
         try:
             settings["bpm"] = float(bpm.get()) if bpm.get().strip() else None
         except ValueError:
             messagebox.showwarning("Mix Prep", "Tempo should be a number, or blank.")
             return
+        overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
+                                pan=pan_to_int(pan.get()), priority=place.get())
+                     for name, use, role, pan, place in rows}
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
-        threading.Thread(target=work, args=(settings, path), daemon=True).start()
+        threading.Thread(target=work, args=(settings, path, overrides), daemon=True).start()
 
     btns = ttk.Frame(frm)
-    btns.grid(row=r0 + 3, column=0, columnspan=3, sticky="e", pady=(12, 0))
+    btns.grid(row=7, column=0, columnspan=3, sticky="e", pady=(10, 0))
     folder_btn = ttk.Button(btns, text="Open output folder", state="disabled",
                             command=lambda: os.startfile(state["out"]) if hasattr(os, "startfile") else None)
     folder_btn.pack(side="left", padx=4)
@@ -134,6 +204,7 @@ def gui():
     open_btn.pack(side="left", padx=4)
     go = ttk.Button(btns, text="Analyze and write script", command=start)
     go.pack(side="left", padx=4)
+    folder.trace_add("write", lambda *a: None)
     root.after(150, poll)
     root.mainloop()
 

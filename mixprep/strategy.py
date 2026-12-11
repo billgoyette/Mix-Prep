@@ -38,6 +38,25 @@ def note_ms(bpm, frac):
     return 60000.0 / bpm * frac
 
 
+PRIORITY_CHOICES = ["Front", "Normal", "Back"]
+_PRIO_OFF = {"Front": 20, "Normal": 0, "Back": -20}
+_LEVEL_OFF = {"Front": 3.0, "Normal": 0.0, "Back": -3.0}
+_VERB_OFF = {"Front": -2, "Normal": 0, "Back": 3}
+
+
+def prio_label(t):
+    return (getattr(t, "override", {}) or {}).get("priority") or "Normal"
+
+
+def prio(t):
+    return t.info["priority"] + _PRIO_OFF.get(prio_label(t), 0)
+
+
+def _pow_sum(dbs):
+    dbs = [d for d in dbs if d is not None]
+    return 10 * math.log10(sum(10 ** (d / 10) for d in dbs)) if dbs else -120.0
+
+
 # ------------------------------------------------------------------ global
 def build_fx_channels(st, bpm):
     space = st["space"]
@@ -72,11 +91,17 @@ def build_fx_channels(st, bpm):
 
 # ------------------------------------------------------------------ per track
 def _hpf(t):
+    """Kick and bass own the low end; everything else gets as much low cut as its character allows."""
     lo, hi = t.info["hpf"]
-    content = t.m["low_3pct_hz"] * 0.7
-    f = clamp(content, lo, hi)
-    if t.role in ("bass", "kick", "drums") and t.m["fundamental_hz"] > 0:
-        f = min(f, t.m["fundamental_hz"] * 0.7)
+    if t.role in ("bass", "kick", "drums"):
+        f = clamp(t.m["low_3pct_hz"] * 0.7, lo, hi)
+        if t.m["fundamental_hz"] > 0:
+            f = min(f, t.m["fundamental_hz"] * 0.7)
+    else:
+        f = clamp(t.m["low_3pct_hz"] * 0.9, lo, hi)
+        if t.m["fundamental_hz"] > 0 and t.info["family"] != "drums" or t.role == "toms":
+            # never cut into the lowest note: keeps the instrument's character
+            f = min(f, max(t.m["fundamental_hz"] * 0.8, 60 if t.role != "toms" else 40))
     return round(max(f, 20) / 5) * 5
 
 
@@ -181,7 +206,8 @@ def plan_track(t, ctx):
         r["eq_candidates"].append(dict(freq=380, gain=-3, q=1.4, prio=65, why="Boxy kick resonance region"))
     tonal = t.role in ("lead_vocal", "bgv", "bass", "steel", "lead_guitar", "fiddle", "harmonica", "choir", "strings", "pad", "organ")
     static_n = 0
-    for res in t.resonances:
+    drums = t.info["family"] == "drums"
+    for res in ([] if drums else t.resonances):   # drum rings are part of the sound: leave them
         if res["excess_db"] < 6:
             continue
         need = 0.8 if tonal else 0.5
@@ -190,7 +216,7 @@ def plan_track(t, ctx):
             r["eq_candidates"].append(dict(freq=res["freq"], gain=-round(clamp(res["excess_db"] * 0.3, 2, 4), 1), q=4.0,
                                            prio=80, why=f"Steady ringing peak at {fmt_hz(res['freq'])} "
                                                         f"(+{res['excess_db']:.1f} dB over neighbors)"))
-        elif len(r["dynamic_eq"]) < 2:
+        elif not r["dynamic_eq"] and res["peak_excess_db"] >= 9 and res["steady"] < 0.35:
             r["dynamic_eq"].append(dict(freq=res["freq"], range_db=-round(clamp(res["peak_excess_db"] * 0.5, 2, 6), 1), q=4.0,
                                         key="self", why=f"Ring at {fmt_hz(res['freq'])} that comes and goes"))
     # tone shaping by role/style/settings
@@ -206,7 +232,7 @@ def plan_track(t, ctx):
     if t.role == "bass" and z["mid"] < -20:
         r["eq_candidates"].append(dict(freq=800, gain=2.0, q=1.0, prio=45,
                                        why="Bass definition so it reads on small speakers"))
-    if t.role in ("mandolin", "banjo", "acoustic", "dobro") and z["uppermid"] > z["mid"] + 2:
+    if t.role in ("mandolin", "banjo", "acoustic", "dobro") and z["uppermid"] > z["mid"] + 4 and not r["dynamic_eq"]:
         r["dynamic_eq"].append(dict(freq=3000, range_db=-3.0, q=1.2, key="self",
                                     why="Pick harshness in 2-5 kHz rises above the mids on hard strums"))
     if t.role in ("electric", "lead_guitar") and z["uppermid"] > z["mid"] + 1:
@@ -258,14 +284,18 @@ def _assign_fat_eq(r):
     r["stages"].sort(key=lambda s: order.get(s["stage"], 9))
 
 
-def apply_conflicts(recs, tracks, conflicts, st):
+def apply_conflicts(recs, tracks, conflicts, st, pair_names):
     by_name = {r["name"]: r for r in recs}
     shown = []
+    kicks = [t for t in tracks if t.role in ("kick", "drums")]
+    duck_kick = max(kicks, key=lambda t: t.m["low_hit_db"]).name if kicks else None
     for c in conflicts:
         a, b = tracks[c["ai"]], tracks[c["bi"]]
         ra, rb = by_name[a.name], by_name[b.name]
+        if frozenset((a.name, b.name)) in pair_names:
+            continue  # handled as a mic pair
         if c.get("kind") == "kick_bass":
-            if c["score"] > 0.35:
+            if c["score"] > 0.35 and a.name == duck_kick:
                 bpm = st.get("_bpm")
                 rel = round(clamp(note_ms(bpm, 0.25) * 0.6, 50, 120)) if bpm else 80
                 thr = round(clamp(a.m["level_p98"] - 10, -50, -6), 1)
@@ -282,14 +312,16 @@ def apply_conflicts(recs, tracks, conflicts, st):
             continue
         if {a.role, b.role} in ({"kick", "bass"}, {"drums", "bass"}):
             continue
-        win, lose = (a, b) if a.info["priority"] >= b.info["priority"] else (b, a)
+        win, lose = (a, b) if prio(a) >= prio(b) else (b, a)
         rw, rl = by_name[win.name], by_name[lose.name]
         persistent = c["overlap"] > 0.5 and c["score"] > 0.5
         amt = -round(clamp(1.5 + (c["score"] - 0.35) * 6, 1.5, 4.0), 1)
         if lose.role == win.role:
-            # two of the same part: separate with panning, not EQ
-            shown.append(dict(c, action=f"Same role - separate by panning {win.name} / {lose.name} opposite"))
-            rl["pan_away_from"] = win.name
+            if win.is_stereo or lose.is_stereo or win.info["pan"] == "center":
+                shown.append(dict(c, action="Same part type - level and EQ already set; no extra move"))
+            else:
+                shown.append(dict(c, action=f"Same part type - kept on opposite sides ({win.name} / {lose.name})"))
+                rl["pan_away_from"] = win.name
             continue
         if persistent:
             rl["eq_candidates"].append(dict(freq=c["center"], gain=amt, q=1.4, prio=60,
@@ -316,6 +348,62 @@ def apply_conflicts(recs, tracks, conflicts, st):
             action = "Minor/occasional overlap - leave it, or handle with panning"
         shown.append(dict(c, action=action))
     return shown
+
+
+def _kick_bass_eq(recs, tracks):
+    """Kick gets its thump, bass steps aside there and keeps its definition higher up."""
+    by_name = {r["name"]: r for r in recs}
+    kicks = [t for t in tracks if t.role == "kick"]
+    basses = [t for t in tracks if t.role == "bass"]
+    if not kicks or not basses:
+        return
+    k = max(kicks, key=lambda t: t.m["low_hit_db"])
+    fk = k.m["low_peak_hz"] or 60.0
+    fk = clamp(fk, 45, 100)
+    by_name[k.name]["eq_candidates"].append(dict(freq=round(fk), gain=1.5, q=1.4, prio=50,
+                                                 why=f"Kick owns {fmt_hz(fk)} (bass is dipped there)"))
+    for b in basses:
+        fb = b.m["low_peak_hz"] or 80.0
+        if abs(math.log2(max(fb, 1) / fk)) < 0.25:
+            fb = fk * 1.5   # bass weight sits just above the kick
+        by_name[b.name]["eq_candidates"].append(dict(freq=round(fk), gain=-2.0, q=1.4, prio=58,
+                                                     why=f"Leave room for the kick at {fmt_hz(fk)}"))
+        by_name[b.name]["eq_candidates"].append(dict(freq=round(fb), gain=1.0, q=1.2, prio=35,
+                                                     why=f"Bass weight at {fmt_hz(fb)}, beside the kick"))
+
+
+def _pair_stages(recs, pairs):
+    by_name = {r["name"]: r for r in recs}
+    for p in pairs:
+        a, b = by_name.get(p["primary"]), by_name.get(p["secondary"])
+        if not a or not b:
+            continue
+        fixes = []
+        if abs(p["corr_best"]) < 0.3:
+            txt = (f"The two mics share little in common (best correlation {p['corr_best']:+.2f}), so trust your ears: "
+                   f"flip polarity on {p['secondary']} and keep whichever way sounds fuller")
+            p["advice"] = txt
+            for r, other in ((a, p["secondary"]), (b, p["primary"])):
+                r["pair"] = dict(partner=other, advice=txt)
+                r["stages"].insert(0, dict(stage="Phase / time (pair)", plugin=f"With {other}", setting=txt, why=""))
+            continue
+        if p["polarity"] < 0:
+            fixes.append(f"Invert polarity on {p['secondary']} (Mixtool: Invert Left + Right)")
+        lag = p["lag_ms"]
+        gain_needed = abs(p["corr_best"]) - abs(p["corr_zero"])
+        if abs(lag) >= 0.05 and (gain_needed >= 0.05 or p["polarity"] < 0) and (p["low_gain_db"] >= 0.5 or abs(lag) >= 0.3):
+            early = p["primary"] if lag > 0 else p["secondary"]
+            fixes.append(f"Delay {early} by {abs(lag):.2f} ms ({abs(p['lag_samples'])} samples) - Track Delay in the Inspector")
+        if fixes:
+            txt = "; ".join(fixes) + f". Low end of the pair gains about {p['low_gain_db']:+.1f} dB"
+        else:
+            txt = "No fix needed - they already combine about as well as they can"
+        why = (f"Correlation {p['corr_zero']:+.2f} as recorded, {p['corr_best']:+.2f} at best alignment "
+               f"({lag:+.2f} ms, polarity {'inverted' if p['polarity'] < 0 else 'normal'})")
+        p["advice"] = txt
+        for r, other in ((a, p["secondary"]), (b, p["primary"])):
+            r["pair"] = dict(partner=other, advice=txt)
+            r["stages"].insert(0, dict(stage="Phase / time (pair)", plugin=f"With {other}", setting=txt, why=why))
 
 
 def _transient_stage(r, t, st):
@@ -390,6 +478,7 @@ def _sends(t, st):
             lvl -= 3
         if st["vocal"] == "Upfront" and t.role != "lead_vocal":
             lvl += 1
+        lvl += _VERB_OFF.get(prio_label(t), 0)
         target = "Verb A (vocal plate)" if t.info["family"] == "vocal" or t.role == "snare" else "Verb B (room/hall)"
         sends.append(dict(fx=target, level_db=round(lvl)))
     wd = t.info["delay"]
@@ -406,9 +495,26 @@ def _sends(t, st):
     return sends
 
 
-def _levels(recs, tracks, st):
-    lead = [t for t in tracks if t.role == "lead_vocal"]
+def _levels(recs, tracks, st, pairs):
+    """Starting faders.
+
+    Vocals: lead at the reference, backing vocals as a group about 6 dB under it.
+    Drums as one kit: kick and snare hits balanced, toms matched to the snare,
+    overheads as the cymbal blend and the room under the overheads.
+    Bass matched to the kick in the low band. Everything else by role and style.
+    Mic pairs are treated as one instrument.
+    """
     style = st["style"]
+    by = {t.name: (r, t) for r, t in zip(recs, tracks)}
+    pair_of = {}
+    for p in pairs:
+        pair_of[p["primary"]] = ("primary", p)
+        pair_of[p["secondary"]] = ("secondary", p)
+
+    def comp_gain(r):
+        return r["fat"]["comp"]["gain"] * 0.5 if "comp" in r["fat"] else 0.0
+
+    # 1) role/style/settings targets in LUFS, then faders
     for r, t in zip(recs, tracks):
         rel = t.info["level"]
         if st["vocal"] == "Upfront" and t.role != "lead_vocal":
@@ -423,65 +529,124 @@ def _levels(recs, tracks, st):
             rel += 1.5
         if style == "Pop" and t.role in ("kick", "bass"):
             rel += 1.0
-        if not lead:
-            rel += 0  # levels then relative to an imagined vocal at the reference
+        if t.name in pair_of:
+            side, p = pair_of[t.name]
+            if p["role"] == "snare":
+                rel += -1.0 if side == "primary" else -8.0     # bottom ~7 dB under top
+            else:
+                rel += -3.0                                    # two equal halves of one instrument
         target = VOCAL_REF_LUFS + rel
-        gain = target - t.m["lufs"]
-        if "comp" in r["fat"]:
-            gain -= r["fat"]["comp"]["gain"] * 0.5
         r["target_lufs"] = round(target, 1)
-        r["fader_db"] = round(clamp(gain, -30, 15), 1)
-        if abs(gain) > 12:
-            r["notes"].append(f"Needs {gain:+.0f} dB: set this at the input gain/clip gain, keep the fader near 0")
+        r["_fader"] = target - t.m["lufs"] - comp_gain(r)
+        r["level_why"] = f"Measured {t.m['lufs']:.1f} LUFS -> target {target:.1f} LUFS"
+
+    # 2) backing vocals: the group sits about 6 dB under the lead
+    gap = {"Upfront": 6.0, "Balanced": 4.5, "Blended": 3.0}[st["vocal"]]
+    bgvs = [(r, t) for r, t in zip(recs, tracks) if t.role == "bgv"]
+    if bgvs:
+        each = VOCAL_REF_LUFS - gap - 10 * math.log10(len(bgvs))
+        for r, t in bgvs:
+            r["target_lufs"] = round(each, 1)
+            r["_fader"] = each - t.m["lufs"] - comp_gain(r)
+            r["level_why"] = (f"Backing vocals together ~{gap:.0f} dB under the lead "
+                              f"({len(bgvs)} parts, each {each:.1f} LUFS)")
+
+    # 3) drum kit as one instrument (hit levels = loudest 300 ms moments)
+    def hit(names):
+        return _pow_sum([by[n][1].m["level_p98"] + by[n][0]["_fader"] for n in names])
+    snares = [t.name for t in tracks if t.role == "snare"]
+    kicks = [t.name for t in tracks if t.role == "kick"]
+    if snares and kicks:
+        delta = hit(snares) - hit(kicks)
+        for n in kicks:
+            by[n][0]["_fader"] += delta
+            by[n][0]["level_why"] = "Kick hits balanced with the snare hits"
+    if snares:
+        sh = hit(snares)
+        for r, t in zip(recs, tracks):
+            if t.role == "toms":
+                r["_fader"] = sh - 1.0 - t.m["level_p98"]
+                r["level_why"] = "Tom hits matched to the snare (1 dB under)"
+    ohs = [(r, t) for r, t in zip(recs, tracks) if t.role == "overheads"]
+    oh_level = _pow_sum([t.m["lufs"] + r["_fader"] for r, t in ohs]) if ohs else None
+    for r, t in zip(recs, tracks):
+        if t.role == "overheads":
+            r["level_why"] = "Overheads set the cymbal level, blended under the close mics"
+        if t.role == "room" and oh_level is not None:
+            cap = oh_level - 5.0 - t.m["lufs"]
+            if r["_fader"] > cap:
+                r["_fader"] = cap
+            r["level_why"] = "Room blended about 5 dB under the overheads"
+
+    # 4) bass matched to the kick in the 40-125 Hz band (within 4 dB of its role level)
+    if kicks:
+        k_low = _pow_sum([by[n][1].m["low_hit_db"] + by[n][0]["_fader"] for n in kicks])
+        for r, t in zip(recs, tracks):
+            if t.role == "bass":
+                want = k_low - 1.0 - t.m["low_hit_db"]
+                r["_fader"] = clamp(want, r["_fader"] - 4, r["_fader"] + 4)
+                r["level_why"] = "Bass low end matched to the kick (1 dB under), kick and bass deconflicted by EQ and ducking"
+
+    # 5) front/back and limits
+    for r, t in zip(recs, tracks):
+        pl = prio_label(t)
+        r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
+        if pl != "Normal":
+            r["level_why"] += f"; {pl.lower()} in the mix"
+        g = r.pop("_fader")
+        r["fader_db"] = round(clamp(g, -30, 15), 1)
+        if abs(g) > 12:
+            r["notes"].append(f"Needs {g:+.0f} dB: set this at the input gain/clip gain, keep the fader near 0")
 
 
-def _pans(recs, tracks, st):
+def _pans(recs, tracks, st, pairs):
     strat = st["panning"]
     side = {"Natural stage": 50, "Wide": 80, "LCR": 100, "Narrow": 30}[strat]
     free = {"Natural stage": 35, "Wide": 60, "LCR": 100, "Narrow": 20}[strat]
-    balance = 0.0
+    secondary = {p["secondary"]: p["primary"] for p in pairs}
+    balance = 0
     by_role = {}
     for r, t in zip(recs, tracks):
+        if t.is_stereo:
+            r["pan"], r["pan_note"] = 0, "Stereo track: centered, its own width does the spreading"
+            continue
+        if t.info["pan"] == "center":
+            r["pan"], r["pan_note"] = 0, "Anchor in the center"
+            continue
+        if t.name in secondary:
+            continue
         by_role.setdefault(t.role, []).append((r, t))
-    for r, t in zip(recs, tracks):
-        pz = t.info["pan"]
-        if pz == "center" or (pz == "wide" and t.is_stereo):
-            r["pan"] = 0
-            r["pan_note"] = "Stereo track: keep its width, pan centered" if t.is_stereo and pz == "wide" else "Anchor in the center"
-            continue
-    # pairs / groups of the same role
     for role, items in by_role.items():
-        pz = ROLES[role]["pan"]
-        if pz == "center":
-            continue
-        mono = [(r, t) for r, t in items if not (pz == "wide" and t.is_stereo)]
-        if not mono:
-            continue
-        amt = side if pz in ("side", "wide") else free
-        if len(mono) == 1:
-            r, t = mono[0]
+        amt = side if ROLES[role]["pan"] in ("side", "wide") else free
+        if len(items) == 1:
+            r, t = items[0]
             sign = -1 if t.side == "L" else 1 if t.side == "R" else (1 if balance <= 0 else -1)
             r["pan"] = sign * amt
-            r["pan_note"] = "Placed to balance the other parts" if not t.side else f"Named {t.side} side"
+            r["pan_note"] = f"Named {t.side} side" if t.side else "Placed to balance the other parts"
             balance += sign
         else:
-            n = len(mono)
-            for k, (r, t) in enumerate(mono):
-                if t.side:
-                    sign = -1 if t.side == "L" else 1
-                    pos = amt
-                else:
-                    sign = -1 if k % 2 == 0 else 1
-                    pos = amt if n <= 2 else amt * (1 - 0.35 * (k // 2))
+            n = len(items)
+            for k, (r, t) in enumerate(items):
+                sign = (-1 if t.side == "L" else 1) if t.side else (-1 if k % 2 == 0 else 1)
+                pos = amt if (t.side or n <= 2) else amt * (1 - 0.35 * (k // 2))
                 r["pan"] = sign * round(pos)
                 r["pan_note"] = f"Spread with the other {ROLES[role]['label'].lower()} parts"
-    # anything pointed away from a partner
     by_name = {r["name"]: r for r in recs}
     for r in recs:
         p = r.get("pan_away_from")
         if p and p in by_name and by_name[p].get("pan", 0) != 0 and r.get("pan", 0) == by_name[p].get("pan"):
             r["pan"] = -r["pan"]
             r["pan_note"] = f"Opposite {p} to separate them"
+    for name, prim in secondary.items():
+        if name in by_name and prim in by_name:
+            by_name[name]["pan"] = by_name[prim].get("pan", 0)
+            by_name[name]["pan_note"] = f"Same position as {prim} (one instrument)"
+    # user choices from the track list win
+    for r, t in zip(recs, tracks):
+        ov = (getattr(t, "override", {}) or {}).get("pan")
+        if ov not in (None, "", "Auto"):
+            r["pan"] = int(ov)
+            r["pan_note"] = "Set in the track list"
     for r in recs:
         r.setdefault("pan", 0)
         r.setdefault("pan_note", "")
@@ -497,8 +662,13 @@ def build_plan(result, settings):
     bpm_source = "entered" if st.get("bpm") else ("estimated" if bpm else "unknown")
     st["_bpm"] = bpm
     ctx = dict(settings=st, bpm=bpm)
+    pairs = result.get("pairs", [])
+    pair_names = {frozenset((p["primary"], p["secondary"])) for p in pairs}
     recs = [plan_track(t, ctx) for t in tracks]
-    conflicts = apply_conflicts(recs, tracks, result["conflicts"], st)
+    for r, t in zip(recs, tracks):
+        r["priority"] = prio_label(t)
+    _kick_bass_eq(recs, tracks)
+    conflicts = apply_conflicts(recs, tracks, result["conflicts"], st, pair_names)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
         c2 = _comp2_text(t, st, bpm)
@@ -520,15 +690,16 @@ def build_plan(result, settings):
         r["stages"].append(dict(stage="Reverb", plugin="Send" if rv else "-",
                                 setting=", ".join(f"{s['fx']} at {s['level_db']} dB" for s in rv) or "None", why=""))
         r.setdefault("ducking", [])
-    _levels(recs, tracks, st)
-    _pans(recs, tracks, st)
+    _levels(recs, tracks, st, pairs)
+    _pans(recs, tracks, st, pairs)
+    _pair_stages(recs, pairs)
     for r in recs:
         r["stages"].append(dict(stage="Pan", plugin="Channel pan", setting=r["pan_text"], why=r["pan_note"]))
         r["stages"].append(dict(stage="Level", plugin="Fader", setting=f"{r['fader_db']:+.1f} dB",
-                                why=f"Measured {r['measures']['lufs']:.1f} LUFS -> target {r['target_lufs']:.1f} LUFS"))
+                                why=r.pop("level_why", "")))
         r.pop("eq_candidates", None)
         r.pop("eq_overflow", None)
     st.pop("_bpm", None)
     return dict(settings=st, bpm=bpm, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
-                tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), sections=result["sections"],
+                tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])

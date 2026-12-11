@@ -81,6 +81,12 @@ def _text(plan):
     L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
     for sk in plan.get("skipped", []):
         L.append(f"SKIPPED: {sk['file']} - {sk['reason']}")
+    if plan.get("pairs"):
+        L.append("")
+        L.append("MIC PAIRS (one instrument each)")
+        for pr in plan["pairs"]:
+            L.append(f"  {pr['primary']} + {pr['secondary']}: {pr.get('advice', '')} "
+                     f"(correlation {pr['corr_zero']:+.2f} -> {pr['corr_best']:+.2f})")
     L.append("")
     L.append("FX CHANNELS")
     for fx in plan["fx_channels"]:
@@ -88,7 +94,8 @@ def _text(plan):
     L.append("")
     for r in plan["tracks"]:
         L.append("-" * 60)
-        L.append(f"{r['name']}  [{r['role_label']}]  bus: {r['bus']}  pan: {r['pan_text']}  fader: {r['fader_db']:+.1f} dB")
+        L.append(f"{r['name']}  [{r['role_label']}]  bus: {r['bus']}  pan: {r['pan_text']}  fader: {r['fader_db']:+.1f} dB"
+                 + (f"  ({r['priority'].lower()})" if r.get("priority", "Normal") != "Normal" else ""))
         L.append(f"  Inserts: " + " -> ".join([f"Fat Channel [{os.path.basename(r.get('fat_preset', ''))}]"]
                  + [f"{c['plugin']} [{c['preset']}]" + (f" sidechain: {c['sidechain']}" if c['sidechain'] else "")
                     for c in r.get("comp_presets", [])]))
@@ -138,6 +145,20 @@ def _timeline_svg(plan):
                 parts.append(f'<rect x="{lab + b * cw:.1f}" y="{y + 2}" width="{max(cw - 0.5, 0.5):.1f}" height="{rowh - 5}" fill="#4C78A8" opacity="0.8"/>')
     parts.append("</svg>")
     return "".join(parts)
+
+
+def _pairs_html(plan):
+    if not plan.get("pairs"):
+        return ""
+    rows = "".join(
+        f"<tr><td>{_e(p['primary'])} + {_e(p['secondary'])}</td><td class=n>{p['corr_zero']:+.2f}</td>"
+        f"<td class=n>{p['corr_best']:+.2f}</td><td class=n>{p['lag_ms']:+.2f} ms</td>"
+        f"<td>{'inverted' if p['polarity'] < 0 else 'normal'}</td><td>{_e(p.get('advice', ''))}</td></tr>"
+        for p in plan["pairs"])
+    return ("<h2>Mic pairs</h2><p class=meta>Two mics on one source, treated as one instrument. Correlation near +1 "
+            "means they add up fully; near 0 or negative means the low end cancels.</p>"
+            "<table><tr><th>Pair</th><th class=n>As recorded</th><th class=n>Best</th><th class=n>Offset</th>"
+            f"<th>Polarity</th><th>Fix</th></tr>{rows}</table>")
 
 
 def _html(plan):
@@ -211,6 +232,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 <table><tr><th>Track</th><th>Role</th><th>Bus</th><th class=n>LUFS</th><th class=n>Fader</th><th class=n>Pan</th><th>Sends (dB)</th></tr>
 {''.join(rows)}</table>
 
+{_pairs_html(plan)}
 <h2>FX channels to create</h2>
 <table class=chain>{fx}</table>
 

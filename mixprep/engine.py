@@ -5,11 +5,11 @@ from .output import write_all
 from .strategy import build_plan
 
 
-def run(folder, settings, progress=None):
+def run(folder, settings, progress=None, overrides=None):
     files = list_audio_files(folder)
     if not files:
         raise RuntimeError("No audio files found in that folder (WAV works best).")
-    result = analyse_folder(folder, files, progress)
+    result = analyse_folder(folder, files, progress, overrides)
     if progress:
         progress("Building the mix strategy", 0.95)
     plan = build_plan(result, settings)

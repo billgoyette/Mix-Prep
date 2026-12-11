@@ -12,6 +12,23 @@ starting-point mix script, plus a Fat Channel XT preset for each track that load
 ## Settings
 Style · Dynamics · Feel · Vocal position · Panning strategy · Depth/ambience · Delay use · Tempo (blank = estimate)
 
+## Track list (new in 0.4)
+After you pick the folder, every file is listed with its guessed **role**, **pan** (Auto or a fixed position)
+and **place** in the mix (Front / Normal / Back). Fix anything it guessed wrong — e.g. set "Whit 1" to
+Backing vocal — or untick a file to leave it out. Front = about +3 dB, wins frequency conflicts, a little
+less reverb; Back = about -3 dB, yields, a little more reverb.
+
+## How it balances (0.4)
+- **Mic pairs** (Kick In/Out, Snare Top/Bottom, Bass DI/Amp, Gtr DI/Cab…) are one instrument: it checks
+  polarity and time offset between them and tells you what to flip or delay, and how much low end you get back.
+- **Drum kit:** kick and snare hits balanced, toms matched to the snare, overheads set the cymbals,
+  room ~5 dB under the overheads.
+- **Low end:** only kick and bass live down low — kick gets its thump, bass is dipped there and ducked
+  from the kick; everything else gets as much high-pass as it can take without cutting its lowest note.
+- **Vocals:** backing vocals together ~6 dB under the lead, spread left/right.
+- **Stereo tracks** stay centered; their own width does the spreading.
+- **Dynamic EQ** only for real problems (esses, big ringing flare-ups), not small wiggles.
+
 ## Stems
 WAV works best (16/24/32-bit). Name tracks descriptively — the name decides the role:
 `Lead Vox`, `BGV 1`, `Kick`, `Snare`, `OH`, `Bass DI`, `Acoustic L`, `Mando`, `Banjo`, `Lap Steel`,

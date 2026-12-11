@@ -5,7 +5,7 @@ import numpy as np
 from scipy import signal
 
 from .audio_io import load_audio
-from .roles import ROLES, guess_role, side_hint
+from .roles import MULTI_MIC_ROLES, ROLES, guess_role, pair_word, side_hint
 
 FFT = 4096
 # Third-octave band centres 25 Hz .. 16 kHz
@@ -79,6 +79,7 @@ class Track:
         self.info = ROLES[self.role]
         self.m = {}          # scalar measurements
         self.issues = []     # (kind, dict) found by analysis
+        self.override = {}   # from the track list: role, pan, priority, skip
 
 
 def _band_matrix(freqs):
@@ -90,8 +91,10 @@ def _band_matrix(freqs):
     return W
 
 
-def analyse_track(path, analysis_sr_hop=None):
+def analyse_track(path, role=None):
     t = Track(path)
+    if role and role in ROLES:
+        t.role, t.info = role, ROLES[role]
     x, sr = load_audio(path)
     t.sr = sr
     t.channels = x.shape[1]
@@ -188,6 +191,13 @@ def analyse_track(path, analysis_sr_hop=None):
     else:
         t.m["width_db"], t.m["correlation"], t.m["balance_db"] = -99.0, 1.0, 0.0
     t.is_stereo = t.m["width_db"] > -30
+
+    # level of the 40-125 Hz band on the loudest moments (kick/bass matching)
+    lb = (BAND_CENTERS >= 40) & (BAND_CENTERS <= 125)
+    lowband = db(bands[lb].sum(axis=0) + 1e-20)
+    t.m["low_hit_db"] = float(np.percentile(lowband[act], 98)) if act.any() else -120.0
+    kb = (f >= 40) & (f <= 110)
+    t.m["low_peak_hz"] = float(f[kb][np.argmax(t.ltas_db[kb])]) if kb.any() else 0.0
 
     # onset envelope (for tempo and kick/bass timing)
     flux = np.maximum(np.diff(db(bands + 1e-12), axis=1), 0).sum(axis=0)
@@ -397,13 +407,88 @@ def find_conflicts(tracks, sections):
     return out
 
 
-def analyse_folder(folder, files, progress=None):
+def find_pairs(tracks):
+    """Multi-mic pairs: two kick or two snare tracks, or same-role tracks named in/out, top/bottom, DI/amp."""
+    pairs, used = [], set()
+    for role in ("kick", "snare"):
+        group = [t for t in tracks if t.role == role]
+        if len(group) == 2:
+            a, b = group
+            wa, wb = pair_word(a.name)[0], pair_word(b.name)[0]
+            if wa == "secondary" or wb == "primary":
+                a, b = b, a
+            pairs.append((a, b))
+            used.update({a.name, b.name})
+    for i, a in enumerate(tracks):
+        for b in tracks[i + 1:]:
+            if a.name in used or b.name in used or a.role != b.role or a.role not in MULTI_MIC_ROLES:
+                continue
+            (wa, base_a), (wb, base_b) = pair_word(a.name), pair_word(b.name)
+            if wa and wb and wa != wb and base_a == base_b:
+                pairs.append((a, b) if wa == "primary" else (b, a))
+                used.update({a.name, b.name})
+    return pairs
+
+
+def phase_check(a, b, max_ms=10.0, seconds=30.0):
+    """Polarity and time offset between two mics of one source.
+
+    Returns lag in samples (positive: b arrives later than a), polarity (+1/-1),
+    correlation at zero lag and at the best lag, and how much the pair's low end
+    (40-250 Hz) gains when the fix is applied.
+    """
+    xa, sra = load_audio(a.path)
+    xb, srb = load_audio(b.path)
+    if sra != srb:
+        return None
+    sr = sra
+    ma, mb = xa.mean(axis=1), xb.mean(axis=1)
+    n = min(len(ma), len(mb))
+    ma, mb = ma[:n], mb[:n]
+    # loudest window of the primary
+    win = int(min(seconds, n / sr) * sr)
+    hop = max(sr // 2, 1)
+    e = np.array([np.sum(ma[i:i + win] ** 2) for i in range(0, max(n - win, 1), hop)])
+    st = int(np.argmax(e)) * hop
+    sa, sb = ma[st:st + win], mb[st:st + win]
+    bb, aa = signal.butter(2, [40 / (sr / 2), 4000 / (sr / 2)], "band")
+    fa, fb = signal.filtfilt(bb, aa, sa), signal.filtfilt(bb, aa, sb)
+    L = int(max_ms / 1000 * sr)
+    nfft = 1 << int(np.ceil(np.log2(len(fa) * 2)))
+    xc = np.fft.irfft(np.conj(np.fft.rfft(fa, nfft)) * np.fft.rfft(fb, nfft), nfft)
+    xc = np.concatenate([xc[-L:], xc[:L + 1]])            # lags -L..L
+    norm = np.sqrt(np.sum(fa ** 2) * np.sum(fb ** 2)) + 1e-12
+    xc = xc / norm
+    lags = np.arange(-L, L + 1)
+    k = int(np.argmax(np.abs(xc)))
+    lag, best = int(lags[k]), float(xc[k])
+    r0 = float(xc[L])
+    pol = -1 if best < 0 else 1
+    # low-end gain of the sum after the fix
+    bl, al = signal.butter(2, [40 / (sr / 2), 250 / (sr / 2)], "band")
+    la, lb_ = signal.filtfilt(bl, al, sa), signal.filtfilt(bl, al, sb)
+    before = np.sum((la + lb_) ** 2)
+    lb_fix = np.roll(lb_, -lag) * pol
+    after = np.sum((la + lb_fix) ** 2)
+    return dict(primary=a.name, secondary=b.name, role=a.role, lag_samples=lag, lag_ms=round(lag / sr * 1000, 3),
+                polarity=pol, corr_zero=round(r0, 2), corr_best=round(best, 2),
+                low_gain_db=round(float(10 * np.log10((after + 1e-20) / (before + 1e-20))), 1), sr=sr)
+
+
+def analyse_folder(folder, files, progress=None, overrides=None):
+    overrides = overrides or {}
     tracks, skipped = [], []
     for k, p in enumerate(files):
         if progress:
             progress(f"Analyzing {os.path.basename(p)} ({k + 1}/{len(files)})", (k + 0.5) / (len(files) + 2))
         try:
-            tracks.append(analyse_track(p))
+            ov = overrides.get(os.path.basename(p), {})
+            if ov.get("skip"):
+                skipped.append(dict(file=os.path.basename(p), reason="unticked in the track list"))
+                continue
+            t = analyse_track(p, ov.get("role"))
+            t.override = ov
+            tracks.append(t)
         except SilentTrack:
             skipped.append(dict(file=os.path.basename(p), reason="silent or under 1 second"))
         except Exception as e:  # unreadable file: report it, keep going
@@ -412,8 +497,18 @@ def analyse_folder(folder, files, progress=None):
         raise RuntimeError("None of the files could be analyzed: " + "; ".join(f"{x['file']} ({x['reason']})" for x in skipped))
     if progress:
         progress("Comparing tracks against each other", len(files) / (len(files) + 2))
+    pairs = []
+    for a, b in find_pairs(tracks):
+        if progress:
+            progress(f"Checking phase: {a.name} + {b.name}", len(files) / (len(files) + 2))
+        try:
+            r = phase_check(a, b)
+        except Exception:
+            r = None
+        if r:
+            pairs.append(r)
     sections, act_map, block_s = find_sections(tracks)
     conflicts = find_conflicts(tracks, sections)
     bpm = estimate_tempo(tracks)
     return dict(tracks=tracks, sections=sections, activity=act_map, block_s=block_s,
-                conflicts=conflicts, bpm_estimate=bpm, skipped=skipped)
+                conflicts=conflicts, bpm_estimate=bpm, skipped=skipped, pairs=pairs)
