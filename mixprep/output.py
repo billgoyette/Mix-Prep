@@ -100,7 +100,7 @@ def _text(plan):
     L.append("")
     L.append("FX CHANNELS")
     for fx in plan["fx_channels"]:
-        L.append(f"  {fx['name']}: {fx['plugin']} - {fx['settings']}")
+        L.append(f"  {fx['name']} ({fx['use']}): {fx['plugin']} - {fx['settings']}")
     L.append("")
     for r in plan["tracks"]:
         L.append("-" * 60)
@@ -220,7 +220,7 @@ def _html(plan):
         f"<tr><td>{_e(c['a'])}</td><td>{_e(c['b'])}</td><td class=n>{c['center']:.0f} Hz</td>"
         f"<td class=n>{c['score'] * 100:.0f}%</td><td>{_e(', '.join(c.get('sections', [])) or 'all')}</td>"
         f"<td>{_e(c['action'])}</td></tr>" for c in plan["conflicts"])
-    fx = "".join(f"<tr><th>{_e(f['name'])}</th><td>{_e(f['plugin'])}</td><td>{_e(f['settings'])}</td></tr>"
+    fx = "".join(f"<tr><th>{_e(f['name'])} <span class=why>({_e(f['use'])})</span></th><td>{_e(f['plugin'])}</td><td>{_e(f['settings'])}</td></tr>"
                  for f in plan["fx_channels"])
     secs = " → ".join(f"{s['label']} ({int(s['start'] // 60)}:{int(s['start'] % 60):02d})" for s in plan["sections"])
     return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8>

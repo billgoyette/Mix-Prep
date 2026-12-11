@@ -59,33 +59,33 @@ def _pow_sum(dbs):
 
 # ------------------------------------------------------------------ global
 def build_fx_channels(st, bpm):
+    """Always the same four FX channels: Reverb A, Reverb B, Delay A, Delay B."""
     space = st["space"]
     decay = {"Dry": 0.6, "Intimate": 0.9, "Room": 1.3, "Spacious": 1.9, "Big": 2.7}[space]
     if st["style"] in ("Praise & Worship", "Ballad"):
         decay *= 1.2
     pre = clamp(note_ms(bpm, 1 / 16) / 4, 10, 45) if bpm else 25
+    q = f" = {note_ms(bpm, 1):.0f} ms" if bpm else ""
+    dq = f" = {note_ms(bpm, 0.75):.0f} ms" if bpm else ""
+    d = st["delay"]
+    fb = {"Minimal": 15, "Slapback": 18, "Rhythmic": 25, "Ambient": 40}[d]
     fx = [
-        dict(name="Verb A (vocal plate)", plugin="Room Reverb or Open Air (plate IR)",
+        dict(name="Reverb A", use="vocal plate", plugin="Room Reverb or Open Air (plate IR)",
              settings=f"Decay {decay * 0.85:.1f} s, pre-delay {pre:.0f} ms, low cut 250 Hz, high cut 8 kHz, 100% wet"),
-        dict(name="Verb B (room/hall)", plugin="Room Reverb",
+        dict(name="Reverb B", use="room/hall", plugin="Room Reverb",
              settings=f"Decay {decay:.1f} s, pre-delay {pre * 0.6:.0f} ms, low cut 200 Hz, high cut 7 kHz, 100% wet"),
     ]
-    d = st["delay"]
-    if bpm:
-        q, dq, e = note_ms(bpm, 1), note_ms(bpm, 0.75), note_ms(bpm, 0.5)
-    else:
-        q = dq = e = None
     if d == "Slapback":
-        fx.append(dict(name="Delay A (slap)", plugin="Analog Delay",
+        fx.append(dict(name="Delay A", use="slapback", plugin="Analog Delay",
                        settings="Time 110 ms (90-130 to taste), feedback 0-10%, low cut 300 Hz, high cut 4 kHz, 100% wet"))
-    if d in ("Rhythmic", "Minimal", "Ambient", "Slapback"):
-        fb = {"Minimal": 15, "Slapback": 18, "Rhythmic": 25, "Ambient": 40}[d]
-        fx.append(dict(name="Delay B (1/4)", plugin="Analog Delay (tempo sync)",
-                       settings=f"1/4 note{f' = {q:.0f} ms' if q else ''}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet"))
-    if d in ("Rhythmic", "Ambient"):
-        fx.append(dict(name="Delay C (dotted 1/8)", plugin="Analog Delay (tempo sync)",
-                       settings=f"Dotted 1/8{f' = {dq:.0f} ms' if dq else ''}, feedback {20 if d == 'Rhythmic' else 35}%, "
-                                f"low cut 300 Hz, high cut 4.5 kHz, 100% wet; try it into Verb B"))
+        fx.append(dict(name="Delay B", use="1/4 note", plugin="Analog Delay (tempo sync)",
+                       settings=f"1/4 note{q}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet"))
+    else:
+        fx.append(dict(name="Delay A", use="1/4 note", plugin="Analog Delay (tempo sync)",
+                       settings=f"1/4 note{q}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet"))
+        fx.append(dict(name="Delay B", use="dotted 1/8", plugin="Analog Delay (tempo sync)",
+                       settings=f"Dotted 1/8{dq}, feedback {max(fb - 5, 10)}%, low cut 300 Hz, high cut 4.5 kHz, "
+                                f"100% wet; try it into Reverb B"))
     return fx
 
 
@@ -479,19 +479,22 @@ def _sends(t, st):
         if st["vocal"] == "Upfront" and t.role != "lead_vocal":
             lvl += 1
         lvl += _VERB_OFF.get(prio_label(t), 0)
-        target = "Verb A (vocal plate)" if t.info["family"] == "vocal" or t.role == "snare" else "Verb B (room/hall)"
+        target = "Reverb A" if t.info["family"] == "vocal" or t.role == "snare" else "Reverb B"
         sends.append(dict(fx=target, level_db=round(lvl)))
     wd = t.info["delay"]
     d = st["delay"]
     if wd > 0 and not (d == "Minimal" and t.role != "lead_vocal"):
         dbase = {"Minimal": -24, "Slapback": -18, "Rhythmic": -17, "Ambient": -15}[d]
         lvl = dbase + 20 * math.log10(wd)
-        if d == "Slapback" and t.role in ("lead_vocal", "electric", "lead_guitar", "steel"):
-            sends.append(dict(fx="Delay A (slap)", level_db=round(lvl)))
+        if d == "Slapback":
+            if t.role in ("lead_vocal", "electric", "lead_guitar", "steel"):
+                sends.append(dict(fx="Delay A", level_db=round(lvl)))
+            else:
+                sends.append(dict(fx="Delay B", level_db=round(lvl - 2)))
         elif d in ("Rhythmic", "Ambient") and t.role in ("lead_guitar", "steel", "electric", "piano", "dobro", "mandolin"):
-            sends.append(dict(fx="Delay C (dotted 1/8)", level_db=round(lvl)))
+            sends.append(dict(fx="Delay B", level_db=round(lvl)))
         else:
-            sends.append(dict(fx="Delay B (1/4)", level_db=round(lvl - 2)))
+            sends.append(dict(fx="Delay A", level_db=round(lvl - 2)))
     return sends
 
 
@@ -688,11 +691,30 @@ def build_plan(result, settings):
     conflicts = apply_conflicts(recs, tracks, result["conflicts"], st, pair_names)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
-        c2 = _comp2_text(t, st, bpm)
+        # one Compressor per channel: a duck wins over Comp 2 (Fat Channel already levels the track)
+        r.setdefault("ducking", [])
+        ducks = [d for d in r["ducking"] if d.get("comp")]
+        r["ducking"] = ducks[:1] + [d for d in r["ducking"] if not d.get("comp")]
+        c2 = None if ducks else _comp2_text(t, st, bpm)
         r["comp2"] = c2[2] if c2 else None
-        r["stages"].append(dict(stage="Comp 2", plugin=c2[0] if c2 else "-",
-                                setting=c2[1] if c2 else "Off", why="" if c2 else "Not needed for this role/dynamics"))
-        r["proeq"] = _proeq_plans(r, t, {x.name: x for x in tracks})
+        if ducks:
+            d = ducks[0]
+            r["stages"].append(dict(stage="Comp 2 / Duck", plugin=f"Compressor, sidechain from {d['source']}",
+                                    setting=d["setting"], why=d["why"] + " (this track's Compressor ducks instead of gluing)"))
+        else:
+            r["stages"].append(dict(stage="Comp 2 / Duck", plugin=c2[0] if c2 else "-",
+                                    setting=c2[1] if c2 else "Off", why="" if c2 else "Not needed for this role/dynamics"))
+        # one Pro EQ per channel: its own fixes first; a vocal-keyed EQ only when there is nothing to fix
+        plans = _proeq_plans(r, t, {x.name: x for x in tracks})
+        own = [p for p in plans if not p["sidechain"]]
+        keep = own[:1] or plans[:1]
+        dropped = [p for p in plans if p not in keep]
+        if dropped:
+            keep_keys = {p["sidechain"] for p in keep}
+            r["dynamic_eq"] = [d for d in r["dynamic_eq"] if d["key"] == "self" or d["key"] in keep_keys]
+            r["notes"].append("Keyed EQ from " + ", ".join(p["sidechain"] for p in dropped)
+                              + " left out: this channel's Pro EQ is busy with its own fixes")
+        r["proeq"] = keep
         tx = _transient_stage(r, t, st)
         r["stages"].append(dict(stage="Transient / Sibilance / Harshness",
                                 plugin="Pro EQ (dynamic) / Compressor" if tx else "-",
@@ -701,7 +723,7 @@ def build_plan(result, settings):
         r["stages"].append(dict(stage="Mod FX", plugin=m.split(",")[0] if m else "-", setting=m or "None", why=""))
         r["sends"] = _sends(t, st)
         dl = [s for s in r["sends"] if s["fx"].startswith("Delay")]
-        rv = [s for s in r["sends"] if s["fx"].startswith("Verb")]
+        rv = [s for s in r["sends"] if s["fx"].startswith("Reverb")]
         r["stages"].append(dict(stage="Delay", plugin="Send" if dl else "-",
                                 setting=", ".join(f"{s['fx']} at {s['level_db']} dB" for s in dl) or "None", why=""))
         r["stages"].append(dict(stage="Reverb", plugin="Send" if rv else "-",
