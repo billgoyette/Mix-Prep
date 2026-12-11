@@ -129,13 +129,37 @@ def gui():
     canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
     # Windows drop-downs change value on the mouse wheel; make the wheel scroll the list instead
     root.bind_class("TCombobox", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
-    role_labels = [v["label"] for v in ROLES.values()]
+    ORDER = ["lead_vocal", "bgv", "choir",
+             "kick", "snare", "toms", "hats", "overheads", "room", "drums", "percussion",
+             "bass",
+             "acoustic", "electric", "lead_guitar", "steel", "dobro", "mandolin", "banjo", "fiddle", "harmonica",
+             "piano", "organ", "pad", "strings",
+             "other"]
+    role_labels = [ROLES[k]["label"] for k in ORDER if k in ROLES] + \
+                  [v["label"] for k, v in ROLES.items() if k not in ORDER]
     rows = []
+    lasts = []
+
+    def stem(name):
+        import re as _re
+        base = _re.sub(r"\.[A-Za-z0-9]+$", "", name)
+        return _re.sub(r"[\s_\-]*\(?\d+\)?$", "", base).strip().lower()
+
+    def follow(idx, col, old, new):
+        """Rows below with the same name stem that still had the old value take the new one."""
+        if old == new:
+            return
+        st_ = stem(rows[idx][0])
+        for j in range(idx + 1, len(rows)):
+            if stem(rows[j][0]) == st_ and rows[j][col].get() == old:
+                rows[j][col].set(new)
+                lasts[j]["role" if col == 2 else "place"] = new
 
     def scan(path):
         for w in inner.winfo_children():
             w.destroy()
         rows.clear()
+        lasts.clear()
         if not path or not os.path.isdir(path):
             return
         files = list_audio_files(path)
@@ -152,9 +176,26 @@ def gui():
             place = tk.StringVar(value="Normal")
             ttk.Checkbutton(inner, variable=use).grid(row=i, column=0, padx=4)
             ttk.Label(inner, text=name[:38]).grid(row=i, column=1, sticky="w", padx=4)
-            ttk.Combobox(inner, textvariable=role, values=role_labels, state="readonly", width=17).grid(row=i, column=2, padx=4, pady=1)
-            ttk.Combobox(inner, textvariable=pan, values=PAN_CHOICES, state="readonly", width=6).grid(row=i, column=3, padx=4)
-            ttk.Combobox(inner, textvariable=place, values=PRIORITY_CHOICES, state="readonly", width=8).grid(row=i, column=4, padx=4)
+            cb = ttk.Combobox(inner, textvariable=role, values=role_labels, state="readonly", width=17,
+                              height=len(role_labels))
+            cb.grid(row=i, column=2, padx=4, pady=1)
+            ttk.Combobox(inner, textvariable=pan, values=PAN_CHOICES, state="readonly", width=6,
+                         height=len(PAN_CHOICES)).grid(row=i, column=3, padx=4)
+            pb = ttk.Combobox(inner, textvariable=place, values=PRIORITY_CHOICES, state="readonly", width=8)
+            pb.grid(row=i, column=4, padx=4)
+            idx = len(rows)
+            last = {"role": role.get(), "place": place.get()}
+            lasts.append(last)
+
+            def on_role(_e=None, idx=idx, var=role, last=last):
+                follow(idx, 2, last["role"], var.get())
+                last["role"] = var.get()
+
+            def on_place(_e=None, idx=idx, var=place, last=last):
+                follow(idx, 4, last["place"], var.get())
+                last["place"] = var.get()
+            cb.bind("<<ComboboxSelected>>", on_role)
+            pb.bind("<<ComboboxSelected>>", on_place)
             rows.append((name, use, role, pan, place))
         status.set(f"{len(files)} audio files found. Check the roles, then analyze." if files else "No audio files in that folder.")
 
