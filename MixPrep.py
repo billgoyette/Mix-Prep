@@ -59,7 +59,7 @@ def gui():
 
     root = tk.Tk()
     root.title(f"Mix Prep {__version__}")
-    root.geometry("760x820")
+    root.geometry("980x860")
     root.minsize(640, 600)
     frm = ttk.Frame(root, padding=14)
     frm.pack(fill="both", expand=True)
@@ -68,7 +68,7 @@ def gui():
     ttk.Label(frm, text="Mix Prep", font=("Segoe UI", 16, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
     ttk.Label(frm, text="Pick the folder of edited, normalized stems, check each track's role, pan and place in the mix, "
                         "then analyze. Mix Prep writes a mix script and Fat Channel, Compressor and Pro EQ presets.",
-              wraplength=700, foreground="#555").grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
+              wraplength=900, foreground="#555").grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
 
     folder = tk.StringVar()
     ttk.Label(frm, text="Stems folder").grid(row=2, column=0, sticky="w", pady=4)
@@ -103,6 +103,8 @@ def gui():
     canvas.pack(side="left", fill="both", expand=True)
     sb.pack(side="right", fill="y")
     canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
+    # Windows drop-downs change value on the mouse wheel; make the wheel scroll the list instead
+    root.bind_class("TCombobox", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
     role_labels = [v["label"] for v in ROLES.values()]
     rows = []
 
@@ -139,7 +141,7 @@ def gui():
     prog = ttk.Progressbar(frm, maximum=1.0)
     prog.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 4))
     status = tk.StringVar(value="Pick a stems folder.")
-    ttk.Label(frm, textvariable=status, wraplength=700).grid(row=6, column=0, columnspan=3, sticky="w")
+    ttk.Label(frm, textvariable=status, wraplength=900).grid(row=6, column=0, columnspan=3, sticky="w")
     q = queue.Queue()
     state = {"report": None, "out": None}
 

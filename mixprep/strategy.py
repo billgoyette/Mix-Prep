@@ -518,9 +518,9 @@ def _levels(recs, tracks, st, pairs):
     for r, t in zip(recs, tracks):
         rel = t.info["level"]
         if st["vocal"] == "Upfront" and t.role != "lead_vocal":
-            rel -= 2.0
+            rel -= 0.5
         elif st["vocal"] == "Blended" and t.role != "lead_vocal":
-            rel += 1.5
+            rel += 2.0
         if style in ("Country", "Folk", "Americana") and t.role in ("acoustic", "steel", "fiddle", "mandolin", "banjo", "dobro"):
             rel += 1.0
         if style == "Rock" and t.role in ("electric", "lead_guitar", "kick", "snare", "drums"):
@@ -540,16 +540,15 @@ def _levels(recs, tracks, st, pairs):
         r["_fader"] = target - t.m["lufs"] - comp_gain(r)
         r["level_why"] = f"Measured {t.m['lufs']:.1f} LUFS -> target {target:.1f} LUFS"
 
-    # 2) backing vocals: the group sits about 6 dB under the lead
-    gap = {"Upfront": 6.0, "Balanced": 4.5, "Blended": 3.0}[st["vocal"]]
+    # 2) backing vocals: each part about 5 dB under the lead (a little lower when there are many)
+    gap = {"Upfront": 5.0, "Balanced": 4.0, "Blended": 3.0}[st["vocal"]]
     bgvs = [(r, t) for r, t in zip(recs, tracks) if t.role == "bgv"]
     if bgvs:
-        each = VOCAL_REF_LUFS - gap - 10 * math.log10(len(bgvs))
+        each = VOCAL_REF_LUFS - gap - (10 * math.log10(len(bgvs) / 4) if len(bgvs) > 4 else 0)
         for r, t in bgvs:
             r["target_lufs"] = round(each, 1)
             r["_fader"] = each - t.m["lufs"] - comp_gain(r)
-            r["level_why"] = (f"Backing vocals together ~{gap:.0f} dB under the lead "
-                              f"({len(bgvs)} parts, each {each:.1f} LUFS)")
+            r["level_why"] = f"Each backing vocal ~{VOCAL_REF_LUFS - each:.0f} dB under the lead, spread left/right"
 
     # 3) drum kit as one instrument (hit levels = loudest 300 ms moments)
     def hit(names):
@@ -561,12 +560,24 @@ def _levels(recs, tracks, st, pairs):
         for n in kicks:
             by[n][0]["_fader"] += delta
             by[n][0]["level_why"] = "Kick hits balanced with the snare hits"
-    if snares:
+    toms = [(r, t) for r, t in zip(recs, tracks) if t.role == "toms"]
+    if snares and toms:
         sh = hit(snares)
-        for r, t in zip(recs, tracks):
-            if t.role == "toms":
-                r["_fader"] = sh - 1.0 - t.m["level_p98"]
-                r["level_why"] = "Tom hits matched to the snare (1 dB under)"
+        loudest = max(t.m["level_p98"] for _, t in toms)
+        real = []
+        for r, t in toms:
+            if len(toms) > 1 and t.m["level_p98"] < loudest - 12:
+                r["bleed"] = True
+                r["notes"].append("Mostly bleed: hardly any tom hits on this track. Strip the silence or mute it "
+                                  "rather than turning it up")
+            else:
+                r["_fader"] = sh - 3.0 - t.m["level_p98"]
+                r["level_why"] = "Tom hits matched to the snare (3 dB under)"
+                real.append(r["_fader"])
+        for r, t in toms:
+            if r.get("bleed"):
+                r["_fader"] = (sum(real) / len(real)) if real else r["_fader"]
+                r["level_why"] = "Mostly bleed: left at the other toms' fader, not boosted"
     ohs = [(r, t) for r, t in zip(recs, tracks) if t.role == "overheads"]
     oh_level = _pow_sum([t.m["lufs"] + r["_fader"] for r, t in ohs]) if ohs else None
     for r, t in zip(recs, tracks):
@@ -583,9 +594,9 @@ def _levels(recs, tracks, st, pairs):
         k_low = _pow_sum([by[n][1].m["low_hit_db"] + by[n][0]["_fader"] for n in kicks])
         for r, t in zip(recs, tracks):
             if t.role == "bass":
-                want = k_low - 1.0 - t.m["low_hit_db"]
-                r["_fader"] = clamp(want, r["_fader"] - 4, r["_fader"] + 4)
-                r["level_why"] = "Bass low end matched to the kick (1 dB under), kick and bass deconflicted by EQ and ducking"
+                want = k_low + 2.0 - t.m["low_hit_db"]
+                r["_fader"] = clamp(want, r["_fader"] - 3, r["_fader"] + 3)
+                r["level_why"] = "Bass low end sitting just above the kick's, kick and bass deconflicted by EQ and ducking"
 
     # 5) front/back and limits
     for r, t in zip(recs, tracks):
