@@ -501,6 +501,11 @@ def analyse_folder(folder, files, progress=None, overrides=None):
             skipped.append(dict(file=os.path.basename(p), reason="silent or under 1 second"))
         except Exception as e:  # unreadable file: report it, keep going
             skipped.append(dict(file=os.path.basename(p), reason=str(e)))
+    from .roles import resolve_leads
+    fixed = resolve_leads([t.name for t in tracks], [t.role for t in tracks])
+    for t, r in zip(tracks, fixed):
+        if r != t.role and not (getattr(t, "override", {}) or {}).get("role"):
+            t.role, t.info = r, ROLES[r]
     if not tracks:
         raise RuntimeError("None of the files could be analyzed: " + "; ".join(f"{x['file']} ({x['reason']})" for x in skipped))
     if progress:

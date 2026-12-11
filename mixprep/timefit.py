@@ -181,6 +181,8 @@ def fit(tracks, recs, st, prio_label):
     lv = _db(sm)
     step = max(int(0.6 / dt), 1)
     jumps = lv[step:] - lv[:-step]
+    floor = np.percentile(lv[lv > lv.max() - 40], 25) - 6        # below this, the song is (nearly) silent
+    jumps = np.where(lv[:-step] > floor, jumps, 0.0)               # a start from silence isn't a problem
     moments = []
     used = np.zeros(len(jumps), bool)
     for k in np.argsort(-jumps):

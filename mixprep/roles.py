@@ -27,6 +27,10 @@ ROLES = {
                          family="drums", transient=True, reverb=0.0, delay=0.0, mod=None),
     "drums":        dict(label="Drum mix/bus", priority=85, level=-4.0, hpf=(25, 40), pan="center", bus="Drums",
                          family="drums", transient=True, reverb=0.3, delay=0.0, mod=None),
+    "shaker":       dict(label="Shaker", priority=33, level=-15.0, hpf=(300, 600), pan="side", bus="Percussion",
+                         family="drums", transient=True, reverb=0.5, delay=0.2, mod=None),
+    "tambourine":   dict(label="Tambourine", priority=34, level=-15.0, hpf=(300, 600), pan="side", bus="Percussion",
+                         family="drums", transient=True, reverb=0.6, delay=0.2, mod=None),
     "percussion":   dict(label="Percussion", priority=35, level=-14.0, hpf=(200, 500), pan="side", bus="Percussion",
                          family="drums", transient=True, reverb=0.6, delay=0.2, mod=None),
     "bass":         dict(label="Bass", priority=88, level=-4.5, hpf=(30, 45), pan="center", bus="Bass",
@@ -65,7 +69,7 @@ ROLES = {
 
 # Ordered patterns: the first match wins, so specific ones come first.
 _PATTERNS = [
-    ("bgv", r"\b(bgv|bv|bvs|bgvs|backing|backup|bkg|harmon(y|ies)|hrm|hamony|double|dbl|ooh|aah)\b"),
+    ("bgv", r"\b(bgv|bv|bvs|bgvs|backing|backup|bkg|harm|harms|harmon(y|ies)|hrm|hamony|double|dbl|dbls|stack|stacks|ooh|oohs|aah|aahs|gang)\b"),
     ("lead_vocal", r"\b(lead ?vo(x|c|cal)|ld ?vox|main ?vox|vox|vocal|vocals|vo|vc)\b"),
     ("choir", r"\b(choir|chorale|satb)\b"),
     ("kick", r"\b(kick|kik|bd|bass ?drum|sub ?kick|subkick|kick ?\w*)\b"),
@@ -74,7 +78,9 @@ _PATTERNS = [
     ("toms", r"\b(tom|toms|floor ?tom|rack ?tom)\b"),
     ("overheads", r"\b(oh|ohs|overhead|overheads|cymbals?)\b"),
     ("room", r"\b(room|amb|ambience)\b"),
-    ("percussion", r"\b(perc|percussion|shaker|tamb|tambourine|conga|bongo|cajon|clap|claps|cowbell|glock|glockenspiel|vibes|bells|chimes|swell|cymbal ?swell)\b"),
+    ("shaker", r"\b(shaker|shakers|shkr|egg)\b"),
+    ("tambourine", r"\b(tamb|tambo|tambourine|tamborine|jingle)\b"),
+    ("percussion", r"\b(perc|percussion|conga|bongo|cajon|clap|claps|cowbell|glock|glockenspiel|vibes|bells|chimes|swell|cymbal ?swell)\b"),
     ("drums", r"\b(drums?|kit|ezd|ezdrummer|drum ?bus)\b"),
     ("bass", r"\b(bass|bs|upright|db)\b"),
     ("mandolin", r"\b(mando|mandolin)\b"),
@@ -109,9 +115,21 @@ def guess_role(filename):
     return "other"
 
 
+def resolve_leads(names, roles):
+    """Only one lead vocal: if several tracks look like the lead, keep the plainest name as lead
+    (e.g. 'VOX' over 'VOX harm L', 'VOX 2') and make the rest backing vocals."""
+    idx = [i for i, r in enumerate(roles) if r == "lead_vocal"]
+    if len(idx) <= 1:
+        return roles
+    keep = min(idx, key=lambda i: (len(_clean(names[i]).split()), len(names[i])))
+    return [("bgv" if (i in idx and i != keep) else r) for i, r in enumerate(roles)]
+
+
 def side_hint(filename):
-    """'L', 'R' or None from names like 'Acoustic L', 'AcGtr_Right', 'Gtr Lft'."""
+    """'L', 'R', 'C' or None from names like 'Acoustic L', 'AcGtr_Right', 'Tambo C'."""
     text = _clean(filename)
+    if re.search(r"\b(c|ctr|center|centre|mid)\b", text):
+        return "C"
     if re.search(r"\b(l|lt|lft|left)\b", text):
         return "L"
     if re.search(r"\b(r|rt|rgt|right)\b", text):

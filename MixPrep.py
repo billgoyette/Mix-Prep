@@ -43,6 +43,7 @@ def cli(argv):
     print("Report:", report)
 
 
+COARSE_PANS = ["L100", "L50", "C", "R50", "R100"]
 PAN_CHOICES = ["L100", "L80", "L65", "L50", "L35", "L30", "L20", "L10", "C",
                "R10", "R20", "R30", "R35", "R50", "R65", "R80", "R100", "Auto"]
 
@@ -114,6 +115,9 @@ def gui():
     ttk.Label(sets, text="Tempo (BPM)").grid(row=r_, column=0, sticky="w", pady=3)
     ttk.Entry(sets, textvariable=bpm, width=8).grid(row=r_, column=1, sticky="w")
     ttk.Label(sets, text="blank = estimate", foreground="#777").grid(row=r_, column=2, sticky="w")
+    coarse = tk.BooleanVar(value=False)
+    ttk.Checkbutton(sets, text="Coarse pans (L100 · L50 · C · R50 · R100)", variable=coarse).grid(
+        row=r_ + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
@@ -131,7 +135,7 @@ def gui():
     # Windows drop-downs change value on the mouse wheel; make the wheel scroll the list instead
     root.bind_class("TCombobox", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
     ORDER = ["lead_vocal", "bgv", "choir",
-             "kick", "snare", "toms", "hats", "overheads", "room", "drums", "percussion",
+             "kick", "snare", "toms", "hats", "overheads", "room", "drums", "percussion", "shaker", "tambourine",
              "bass",
              "acoustic", "electric", "lead_guitar", "steel", "dobro", "mandolin", "banjo", "fiddle", "harmonica",
              "piano", "organ", "pad", "strings",
@@ -157,9 +161,18 @@ def gui():
         if not rows:
             return
         from mixprep.strategy import default_pans, default_places
+        if coarse.get():
+            for r, m in zip(rows, metas):      # coarse mode: snap hand-set pans too
+                if m["pan_set"]:
+                    v = pan_to_int(r[3].get())
+                    if v != "Auto":
+                        r[3].set(pan_text(min((-100, -50, 0, 50, 100), key=lambda c: abs(c - v))))
         entries = [dict(name=os.path.splitext(r[0])[0], role=LABEL_TO_ROLE.get(r[2].get(), "other"),
                         stereo=m["stereo"], rms_db=m["rms_db"]) for r, m in zip(rows, metas)]
-        pans = default_pans(entries, vars_["panning"].get())
+        pans = default_pans(entries, vars_["panning"].get(), coarse=coarse.get())
+        choices = COARSE_PANS if coarse.get() else PAN_CHOICES
+        for m in metas:
+            m["panbox"].configure(values=choices, height=len(choices))
         places = default_places(entries, vars_["style"].get())
         for r, m, pv, pl, last in zip(rows, metas, pans, places, lasts):
             if not m["pan_set"]:
@@ -252,7 +265,7 @@ def gui():
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
             metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
-                              pan_set=False, place_set=False))
+                              pan_set=False, place_set=False, panbox=panb))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
@@ -270,6 +283,14 @@ def gui():
             pb.bind("<<ComboboxSelected>>", on_place)
             panb.bind("<<ComboboxSelected>>", on_pan)
             rows.append((name, use, role, pan, place))
+        # only one lead vocal: 'VOX harm L', 'VOX dbl'... become backing vocals, the plainest name stays lead
+        from mixprep.roles import resolve_leads
+        keys = [LABEL_TO_ROLE.get(r[2].get(), "other") for r in rows]
+        fixed = resolve_leads([os.path.splitext(r[0])[0] for r in rows], keys)
+        for r, k0, k1, last in zip(rows, keys, fixed, lasts):
+            if k0 != k1:
+                r[2].set(ROLES[k1]["label"])
+                last["role"] = ROLES[k1]["label"]
         apply_defaults()
         n_sound = sum(1 for w in inner.winfo_children() if isinstance(w, ttk.Label) and "by sound" in str(w.cget("text")))
         status.set((f"{len(files)} audio files found. " +
@@ -277,6 +298,7 @@ def gui():
                     "Pan and place are filled in from the roles; change any you like, then analyze.")
                    if files else "No audio files in that folder.")
     vars_["panning"].trace_add("write", apply_defaults)
+    coarse.trace_add("write", apply_defaults)
     vars_["style"].trace_add("write", apply_defaults)
 
     def browse():

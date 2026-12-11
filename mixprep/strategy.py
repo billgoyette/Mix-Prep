@@ -707,49 +707,25 @@ PAN_FAMILY = {"acoustic": "guitars", "electric": "guitars", "lead_guitar": "lead
               "dobro": "leads", "fiddle": "leads", "harmonica": "leads", "mandolin": "strings", "banjo": "strings",
               "piano": "keys", "organ": "keys", "pad": "keys", "strings": "keys", "choir": "keys",
               "toms": "toms", "bgv": "bgv", "percussion": "perc", "hats": "perc", "other": "other",
+              "shaker": "perc", "tambourine": "perc",
               "room": None, "overheads": None}
 
 
 def _pans(recs, tracks, st, pairs):
-    """Center by default. Spread only parts that have a partner: two guitars, two keys,
-    toms, backing vocals, or tracks named L/R. Stereo tracks stay centered."""
-    strat = st["panning"]
-    wide = {"Natural stage": 50, "Wide": 80, "LCR": 100, "Narrow": 30}[strat]
-    gtr = {"Natural stage": 80, "Wide": 100, "LCR": 100, "Narrow": 40}[strat]
+    """Same rules as the track list: see default_pans(). Track-list choices win."""
+    entries = [dict(name=t.name, role=t.role, stereo=bool(t.is_stereo)) for t in tracks]
+    pans = default_pans(entries, st["panning"])
     secondary = {p["secondary"]: p["primary"] for p in pairs}
-    groups = {}
-    for r, t in zip(recs, tracks):
-        r["pan"], r["pan_note"] = 0, "Centered (no partner to balance it against)"
-        if t.is_stereo:
-            r["pan_note"] = "Stereo track: centered, its own width does the spreading"
-            continue
-        if t.info["pan"] == "center" or t.name in secondary:
-            r["pan_note"] = "Anchor in the center"
-            continue
-        fam = PAN_FAMILY.get(t.role, "other")
-        if fam is None and not t.side:
-            r["pan_note"] = "Room / parallel drum track: centered"
-            continue
-        groups.setdefault(fam or t.role, []).append((r, t))
-    for fam, items in groups.items():
-        named = [(r, t) for r, t in items if t.side]
-        if len(items) < 2 and not named:
-            continue
-        amt = gtr if fam == "guitars" else wide
-        n = len(items)
-        for k, (r, t) in enumerate(items):
-            if t.side:
-                sign = -1 if t.side == "L" else 1
-                pos = amt
-            else:
-                sign = -1 if k % 2 == 0 else 1
-                pos = amt if n <= 2 else amt * (1 - 0.35 * (k // 2))
-            r["pan"] = sign * round(pos)
-            r["pan_note"] = f"Spread against the other {fam}" if n > 1 else f"Named {t.side} side"
     by_name = {r["name"]: r for r in recs}
+    for r, t, pv in zip(recs, tracks, pans):
+        r["pan"] = pv
+        r["pan_note"] = ("Stereo track: centered, its own width does the spreading" if t.is_stereo else
+                         "Anchor in the center" if pv == 0 and t.info["pan"] == "center" else
+                         "Centered (no partner to balance it against)" if pv == 0 else
+                         "Spread with its partner(s), same width for every pair")
     for name, prim in secondary.items():
         if name in by_name and prim in by_name:
-            by_name[name]["pan"] = by_name[prim].get("pan", 0)
+            by_name[name]["pan"] = by_name[prim]["pan"]
             by_name[name]["pan_note"] = f"Same position as {prim} (one instrument)"
     for r, t in zip(recs, tracks):
         ov = (getattr(t, "override", {}) or {}).get("pan")
@@ -890,7 +866,7 @@ def build_plan(result, settings):
 
 # ------------------------------------------------------------------ track-list defaults
 FRONT_ROLES = ("kick", "snare", "bass", "lead_vocal", "drums")
-BACK_ROLES = ("pad", "strings", "choir", "organ", "room", "percussion", "other")
+BACK_ROLES = ("pad", "strings", "choir", "organ", "room", "percussion", "shaker", "tambourine", "other")
 KEY_ORDER = {
     "Country": ("acoustic", "electric", "piano", "steel"), "Folk": ("acoustic", "piano", "mandolin"),
     "Alt Folk": ("acoustic", "piano", "electric"), "Americana": ("acoustic", "electric", "piano"),
@@ -915,7 +891,7 @@ def default_places(entries, style):
     for i, e in enumerate(entries):
         if e["role"] in FRONT_ROLES or i == key:
             out.append("Front")
-        elif e["role"] == "percussion" and no_kit:
+        elif e["role"] in ("percussion", "shaker", "tambourine") and no_kit:
             out.append("Normal")      # with no kick/snare the percussion is the rhythm section
         elif e["role"] in BACK_ROLES:
             out.append("Back")
@@ -924,14 +900,15 @@ def default_places(entries, style):
     return out
 
 
-def default_pans(entries, strategy):
+def default_pans(entries, strategy, coarse=False):
     """entries: list of dict(name, role, stereo). Returns pan values (-100..100).
     Center: stereo tracks, kick, snare, bass, vocals' lead, rooms, overheads, anything without a partner.
     Spread: parts with a partner of the same kind (guitars, keys, toms, backing vocals...), or named L/R.
     Two mics of one source (DI/amp, in/out, top/bottom) share one position."""
     from .roles import pair_word, side_hint
-    wide = {"Natural stage": 50, "Wide": 80, "LCR": 100, "Narrow": 30}.get(strategy, 50)
-    gtr = {"Natural stage": 80, "Wide": 100, "LCR": 100, "Narrow": 40}.get(strategy, 80)
+    # uniform spreads: every pair at the same width (vocal stacks L50/R50, guitars hard L/R)
+    wide = {"Natural stage": 50, "Wide": 50, "LCR": 100, "Narrow": 30}.get(strategy, 50)
+    gtr = {"Natural stage": 100, "Wide": 100, "LCR": 100, "Narrow": 50}.get(strategy, 100)
     pans = [0] * len(entries)
     # mic pairs: the second mic follows the first
     follow = {}
@@ -948,7 +925,7 @@ def default_pans(entries, strategy):
             continue
         fam = PAN_FAMILY.get(e["role"], "other")
         side = side_hint(e["name"])
-        if fam is None and not side:
+        if side == "C" or (fam is None and not side):
             continue
         cand.append((i, e["role"], fam or e["role"], side))
     # same instrument first (EG 1-4 spread among themselves); leftovers pair up within their family
@@ -972,13 +949,16 @@ def default_pans(entries, strategy):
         fam = key[1] if key[0] == "fam" else PAN_FAMILY.get(key[1], "other")
         amt = gtr if fam == "guitars" else wide
         n = len(items)
-        for k, (i, side) in enumerate(items):
-            if side:
-                sign, pos = (-1 if side == "L" else 1), amt
+        k2 = 0
+        for i, side in items:
+            if side in ("L", "R"):
+                sign = -1 if side == "L" else 1
             else:
-                sign = -1 if k % 2 == 0 else 1
-                pos = amt if n <= 2 else amt * (1 - 0.35 * (k // 2))
-            pans[i] = int(sign * round(pos))
+                sign = -1 if k2 % 2 == 0 else 1
+                k2 += 1
+            pans[i] = int(sign * amt)
     for j, i in follow.items():
         pans[j] = pans[i]
+    if coarse:
+        pans = [min((-100, -50, 0, 50, 100), key=lambda c: abs(c - p)) for p in pans]
     return pans
