@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaInformation>
+	<Attribute id="Class:ID" value="{36F3F4D1-CBB4-4BF7-A7E3-EBCCED53718B}"/>
+	<Attribute id="Class:Name" value="Compressor"/>
+	<Attribute id="Class:Category" value="AudioEffect"/>
+	<Attribute id="Class:SubCategory" value="(Native)/Mixing"/>
+	<Attribute id="Class:Vendor" value="Fender"/>
+	<Attribute id="DeviceSlot:deviceName" value="Compressor"/>
+	<Attribute id="DeviceSlot:deviceUID" value="{E0B1B920-2213-4068-82FA-0BEFC33D9BF8}"/>
+	<Attribute id="DeviceSlot:slotUID" value="{8EF30633-BD30-4EF4-9C19-EEA252E5B932}"/>
+	<Attribute id="Document:Title" value="CompTest"/>
+	<Attribute id="Document:MimeType" value="application/x.ccl-preset"/>
+	<Attribute id="Document:Creator" value="billg"/>
+	<Attribute id="Document:Generator" value="Studio Pro/8.2.1.115414"/>
+	<Attribute id="Preset:DataFile" value="data.dsppreset"/>
+	<Attribute id="Preset:DataMimeType" value="audio/x-dsp-preset+json"/>
+</MetaInformation>

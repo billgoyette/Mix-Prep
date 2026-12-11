@@ -1,0 +1,52 @@
+name: Build Mix Prep (Windows)
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build MixPrep.exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name MixPrep
+          --add-data "mixprep/fatchannel_data_template.json;mixprep"
+          --add-data "mixprep/fatchannel_meta_template.xml;mixprep"
+          --add-data "mixprep/compressor_data_template.json;mixprep"
+          --add-data "mixprep/compressor_meta_template.xml;mixprep"
+          --add-data "mixprep/proeq_data_template.json;mixprep"
+          --add-data "mixprep/proeq_meta_template.xml;mixprep"
+          MixPrep.py
+      - name: Test the .exe on generated stems
+        shell: pwsh
+        run: |
+          python tests/make_stems.py "$env:RUNNER_TEMP\stems" 20
+          $p = Start-Process -FilePath dist\MixPrep.exe -ArgumentList @('--folder', "$env:RUNNER_TEMP\stems") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "MixPrep.exe exited with $($p.ExitCode)" }
+          $out = "$env:RUNNER_TEMP\stems\Mix Prep"
+          foreach ($f in @("Mix Script.html", "Mix Script.txt", "mixscript.json")) {
+            if (-not (Test-Path "$out\$f")) { throw "missing $f" }
+          }
+          $n = (Get-ChildItem "$out\Fat Channel Presets\*.preset").Count
+          if ($n -lt 5) { throw "only $n Fat Channel presets" }
+          Write-Host "OK: $n Fat Channel presets written"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MixPrep-windows
+          path: dist/MixPrep.exe
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/MixPrep.exe

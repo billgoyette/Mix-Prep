@@ -1,0 +1,48 @@
+{
+	"cid": "{36F3F4D1-CBB4-4BF7-A7E3-EBCCED53718B}",
+	"classname": "Compressor",
+	"parameters": 
+	{
+		"studiocomp": 
+		{
+			"ratio": 4.00000095367431640625,
+			"threshold": -18.0,
+			"knee": 3.0,
+			"autogain": 0.0,
+			"gain": 2.0,
+			"ingain": 0.0,
+			"autospeed": 0.0,
+			"attack": 1.0,
+			"release": 79.99999237060546875,
+			"dualband": 0.0,
+			"internalsidechain": 1.0,
+			"sidechainlisten": 0.0,
+			"sidechainfreqlow": 39.999996185302734375,
+			"sidechainfreqhigh": 150.0000152587890625,
+			"swapfreqs": 0.0,
+			"linked": 1.0,
+			"lookahead": 1.0,
+			"resetmin": 0.0,
+			"mix": 0.75
+		},
+		"outputmeter": 
+		{
+
+		}
+	},
+	"component": 
+	{
+		"levels": 
+		{
+			"Levels": 
+			{
+				"mode": -1,
+				"rmsLength": 0,
+				"vuHold": 0,
+				"holdLength": 0,
+				"loudnessInLUFS": 0,
+				"loudnessEBU18": 0
+			}
+		}
+	}
+}

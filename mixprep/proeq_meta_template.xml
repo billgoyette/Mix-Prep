@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaInformation>
+	<Attribute id="Class:ID" value="{D9AE9ACD-69B4-4B43-B8D5-983E39C559A5}"/>
+	<Attribute id="Class:Name" value="Pro EQ"/>
+	<Attribute id="Class:Category" value="AudioEffect"/>
+	<Attribute id="Class:SubCategory" value="(Native)/EQ"/>
+	<Attribute id="Class:Vendor" value="Fender"/>
+	<Attribute id="DeviceSlot:deviceName" value="Pro EQ"/>
+	<Attribute id="DeviceSlot:deviceUID" value="{95D7A1DF-333A-4C9B-8541-AAB449DC8123}"/>
+	<Attribute id="DeviceSlot:slotUID" value="{056812AE-C041-4786-9C62-E4BD444172F1}"/>
+	<Attribute id="Document:Title" value="ProEQTest"/>
+	<Attribute id="Document:MimeType" value="application/x.ccl-preset"/>
+	<Attribute id="Document:Creator" value="billg"/>
+	<Attribute id="Document:Generator" value="Studio Pro/8.2.1.115414"/>
+	<Attribute id="Preset:DataFile" value="data.dsppreset"/>
+	<Attribute id="Preset:DataMimeType" value="audio/x-dsp-preset+json"/>
+</MetaInformation>

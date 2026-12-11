@@ -1,0 +1,80 @@
+{
+	"cid": "{5E91DC8A-E560-4115-98FA-59FB3F215BA1}",
+	"classname": "Fat Channel",
+	"parameters": 
+	{
+		"filter": 
+		{
+			"hpf": 23.9999980926513671875
+		},
+		"gate": 
+		{
+			"on": 0.0,
+			"keylisten": 0.0,
+			"expander": 0.0,
+			"keyfilter": 40.0,
+			"threshold": -62.159999847412109375,
+			"range": -20.4251461029052734375,
+			"attack": 0.0050000012852251529693603515625,
+			"release": 0.699999988079071044921875
+		},
+		"comp": 
+		{
+			"on": 0.0,
+			"softknee": 0.0,
+			"automode": 0.0,
+			"threshold": 0.0,
+			"ratio": 2.0,
+			"attack": 0.0199999995529651641845703125,
+			"release": 0.20000000298023223876953125,
+			"gain": 0.0,
+			"keyfilter": 40.0,
+			"keylisten": 0.0,
+			"__classid": "{870D04F7-212E-4F9C-ADBB-39A97216433F}"
+		},
+		"eq": 
+		{
+			"eqallon": 0.0,
+			"eqgain1": 0.0,
+			"eqq1": 0.60000002384185791015625,
+			"eqfreq1": 130.0,
+			"eqbandon1": 0.0,
+			"eqbandop1": 0.0,
+			"eqgain2": 0.0,
+			"eqq2": 0.60000002384185791015625,
+			"eqfreq2": 319.999969482421875,
+			"eqbandon2": 0.0,
+			"eqgain3": 0.0,
+			"eqq3": 0.60000002384185791015625,
+			"eqfreq3": 1399.9998779296875,
+			"eqbandon3": 0.0,
+			"eqgain4": 0.0,
+			"eqq4": 0.599999964237213134765625,
+			"eqfreq4": 4999.9990234375,
+			"eqbandon4": 0.0,
+			"eqbandop4": 0.0,
+			"__classid": "{A0A8A068-14F0-4B04-BB6F-AF8329D0E8EE}"
+		},
+		"limit": 
+		{
+			"limiteron": 0.0,
+			"threshold": -0.0,
+			"release": 0.4000000059604644775390625
+		},
+		"opt": 
+		{
+			"swapcompeq": 0.0
+		}
+	},
+	"component": 
+	{
+		"layout": 
+		{
+			"stackedMode": 0
+		},
+		"pages": 
+		{
+			"page": 0
+		}
+	}
+}

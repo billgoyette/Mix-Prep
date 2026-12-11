@@ -1,0 +1,221 @@
+"""Write the mix script: HTML report, plain-text script, JSON, Fat Channel presets."""
+import datetime
+import html
+import json
+import os
+import re
+
+from .fatchannel import write_preset
+from .compressor import write_preset as write_comp_preset
+from .proeq import write_preset as write_eq_preset
+
+PALETTE = ["#4C78A8", "#F58518", "#54A24B", "#B279A2", "#E45756", "#72B7B2", "#EECA3B", "#9D755D"]
+
+
+def safe_name(name):
+    s = re.sub(r"[^\w .\-]+", " ", name, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", s).strip() or "Track"
+
+
+def write_all(plan, folder, progress=None):
+    out = os.path.join(folder, "Mix Prep")
+    pres = os.path.join(out, "Fat Channel Presets")
+    cpres = os.path.join(out, "Compressor Presets")
+    os.makedirs(pres, exist_ok=True)
+    os.makedirs(cpres, exist_ok=True)
+    epres = os.path.join(out, "Pro EQ Presets")
+    os.makedirs(epres, exist_ok=True)
+    for r in plan["tracks"]:
+        title = f"MP {safe_name(r['name'])}"
+        path = os.path.join(pres, title + ".preset")
+        f = r["fat"]
+        write_preset(path, title, dict(hpf=f.get("hpf"), gate=f.get("gate"), comp=f.get("comp"),
+                                       eq=[dict(b) for b in f.get("eq", [])]),
+                     description=f"Mix Prep starting point for {r['name']} ({r['role_label']})")
+        r["fat_preset"] = os.path.relpath(path, out)
+        r["comp_presets"] = []
+        if r.get("comp2"):
+            t2 = f"MP {safe_name(r['name'])} - Comp 2"
+            write_comp_preset(os.path.join(cpres, t2 + ".preset"), t2, r["comp2"],
+                              description=f"Mix Prep Comp 2 for {r['name']} (insert after Fat Channel)")
+            r["comp_presets"].append(dict(kind="Comp 2", plugin="Compressor", preset=t2, sidechain=None))
+        for e in r.get("proeq", []):
+            te = f"MP {safe_name(r['name'])} - EQ {safe_name(e['kind'])}"
+            write_eq_preset(os.path.join(epres, te + ".preset"), te, dict(bands=e["bands"]),
+                            description=f"Mix Prep Pro EQ ({e['kind']}) for {r['name']}"
+                                        + (f": set Sidechain to {e['sidechain']}" if e["sidechain"] else ""))
+            e["preset"] = te
+            r["comp_presets"].append(dict(kind="EQ " + e["kind"], plugin="Pro EQ", preset=te, sidechain=e["sidechain"]))
+        for d in r["ducking"]:
+            if d.get("comp"):
+                t3 = f"MP {safe_name(r['name'])} - Duck from {safe_name(d['source'])}"
+                write_comp_preset(os.path.join(cpres, t3 + ".preset"), t3, d["comp"],
+                                  description=f"Mix Prep ducking for {r['name']}: set Sidechain to {d['source']}")
+                d["preset"] = t3
+                r["comp_presets"].append(dict(kind="Duck", plugin="Compressor", preset=t3, sidechain=d["source"]))
+    with open(os.path.join(out, "mixscript.json"), "w", encoding="utf-8") as fh:
+        json.dump(_json_plan(plan), fh, indent=2)
+    with open(os.path.join(out, "Mix Script.txt"), "w", encoding="utf-8") as fh:
+        fh.write(_text(plan))
+    report = os.path.join(out, "Mix Script.html")
+    with open(report, "w", encoding="utf-8") as fh:
+        fh.write(_html(plan))
+    return out, report
+
+
+def _json_plan(plan):
+    p = dict(plan)
+    p["generator"] = "Mix Prep 0.1"
+    p["created"] = datetime.datetime.now().isoformat(timespec="seconds")
+    p["tracks"] = [{k: v for k, v in r.items() if k not in ("file",)} for r in plan["tracks"]]
+    return p
+
+
+def _text(plan):
+    st = plan["settings"]
+    L = []
+    L.append("MIX PREP - REFERENCE MIX SCRIPT")
+    L.append("=" * 60)
+    L.append(f"Style {st['style']} | Dynamics {st['dynamics']} | Feel {st['feel']} | Vocal {st['vocal']} | "
+             f"Panning {st['panning']} | Space {st['space']} | Delay {st['delay']}")
+    L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
+    L.append("")
+    L.append("FX CHANNELS")
+    for fx in plan["fx_channels"]:
+        L.append(f"  {fx['name']}: {fx['plugin']} - {fx['settings']}")
+    L.append("")
+    for r in plan["tracks"]:
+        L.append("-" * 60)
+        L.append(f"{r['name']}  [{r['role_label']}]  bus: {r['bus']}  pan: {r['pan_text']}  fader: {r['fader_db']:+.1f} dB")
+        L.append(f"  Inserts: " + " -> ".join([f"Fat Channel [{os.path.basename(r.get('fat_preset', ''))}]"]
+                 + [f"{c['plugin']} [{c['preset']}]" + (f" sidechain: {c['sidechain']}" if c['sidechain'] else "")
+                    for c in r.get("comp_presets", [])]))
+        for s in r["stages"]:
+            L.append(f"  {s['stage']:<34} {s['setting']}")
+            if s.get("why"):
+                L.append(f"  {'':<34} ({s['why']})")
+        for d in r["ducking"]:
+            L.append(f"  DUCK from {d['source']}: {d['plugin']} - {d['setting']} ({d['why']})")
+        for n in r["notes"]:
+            L.append(f"  NOTE: {n}")
+    L.append("")
+    L.append("CONFLICTS")
+    for c in plan["conflicts"]:
+        L.append(f"  {c['a']} x {c['b']} @ {c['center']:.0f} Hz (score {c['score']:.2f}): {c['action']}")
+    return "\n".join(L) + "\n"
+
+
+def _e(s):
+    return html.escape(str(s))
+
+
+def _timeline_svg(plan):
+    tracks = plan["tracks"]
+    act = plan["activity"]
+    if not act or not act[0]:
+        return ""
+    nb = len(act[0])
+    bs = plan["block_s"]
+    W, rowh, lab = 900, 16, 170
+    H = 30 + rowh * len(tracks) + 10
+    cw = (W - lab) / nb
+    parts = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Track activity and sections">']
+    label_col = {}
+    for s in plan["sections"]:
+        x0 = lab + s["start"] / bs * cw
+        x1 = lab + s["end"] / bs * cw
+        col = label_col.setdefault(s["label"], PALETTE[len(label_col) % len(PALETTE)])
+        parts.append(f'<rect x="{x0:.1f}" y="2" width="{max(x1 - x0 - 1, 1):.1f}" height="18" rx="3" fill="{col}" opacity="0.85"/>')
+        parts.append(f'<text x="{x0 + 4:.1f}" y="15" font-size="11" fill="#fff">{_e(s["label"])}'
+                     f'{" ★" if s.get("hint") else ""}</text>')
+    for i, r in enumerate(tracks):
+        y = 26 + i * rowh
+        parts.append(f'<text x="{lab - 6}" y="{y + 11}" font-size="11" text-anchor="end" fill="currentColor">{_e(r["name"][:26])}</text>')
+        for b in range(nb):
+            if act[i][b]:
+                parts.append(f'<rect x="{lab + b * cw:.1f}" y="{y + 2}" width="{max(cw - 0.5, 0.5):.1f}" height="{rowh - 5}" fill="#4C78A8" opacity="0.8"/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _html(plan):
+    st = plan["settings"]
+    rows = []
+    for i, r in enumerate(plan["tracks"]):
+        sends = ", ".join(f"{x['fx'].split(' (')[0]} {x['level_db']}" for x in r["sends"])
+        rows.append(f"<tr><td><a href='#t{i}'>{_e(r['name'])}</a></td><td>{_e(r['role_label'])}</td>"
+                    f"<td>{_e(r['bus'])}</td><td class=n>{r['measures']['lufs']:.1f}</td>"
+                    f"<td class=n>{r['fader_db']:+.1f}</td><td class=n>{_e(r['pan_text'])}</td>"
+                    f"<td>{_e(sends)}</td></tr>")
+    cards = []
+    for i, r in enumerate(plan["tracks"]):
+        st_rows = "".join(
+            f"<tr><th>{_e(s['stage'])}</th><td>{_e(s['plugin'])}</td><td>{_e(s['setting'])}"
+            f"{'<div class=why>' + _e(s['why']) + '</div>' if s.get('why') else ''}</td></tr>" for s in r["stages"])
+        duck = "".join(f"<li><b>Duck from {_e(d['source'])}</b>: {_e(d['plugin'])}: {_e(d['setting'])} "
+                       f"<span class=why>{_e(d['why'])}</span></li>" for d in r["ducking"])
+        notes = "".join(f"<li>{_e(n)}</li>" for n in r["notes"])
+        m = r["measures"]
+        cards.append(f"""
+<section class=card id="t{i}">
+  <h3>{_e(r['name'])} <span class=tag>{_e(r['role_label'])}</span> <span class=tag>{_e(r['bus'])}</span>
+      <span class=tag>{'stereo' if r['stereo'] else 'mono'}</span></h3>
+  <p class=meta>{m['lufs']:.1f} LUFS · peak {m['peak_db']:.1f} dBFS · spread {m['spread']:.1f} dB ·
+     transients {m['transient_db']:.0f} dB · plays {m['active_pct']:.0f}% of the song ·
+     </p>
+  <p class=inserts><b>Inserts:</b> {' → '.join(['Fat Channel <code>' + _e(os.path.basename(r.get('fat_preset', ''))) + '</code>']
+     + [_e(c['plugin']) + ' <code>' + _e(c['preset']) + '</code>' + (' <b>· Sidechain: ' + _e(c['sidechain']) + '</b>' if c['sidechain'] else '')
+        for c in r.get('comp_presets', [])])}</p>
+  <table class=chain>{st_rows}</table>
+  {'<h4>Sidechain ducking</h4><ul>' + duck + '</ul>' if duck else ''}
+  {'<h4>Notes</h4><ul>' + notes + '</ul>' if notes else ''}
+</section>""")
+    conf = "".join(
+        f"<tr><td>{_e(c['a'])}</td><td>{_e(c['b'])}</td><td class=n>{c['center']:.0f} Hz</td>"
+        f"<td class=n>{c['score'] * 100:.0f}%</td><td>{_e(', '.join(c.get('sections', [])) or 'all')}</td>"
+        f"<td>{_e(c['action'])}</td></tr>" for c in plan["conflicts"])
+    fx = "".join(f"<tr><th>{_e(f['name'])}</th><td>{_e(f['plugin'])}</td><td>{_e(f['settings'])}</td></tr>"
+                 for f in plan["fx_channels"])
+    secs = " → ".join(f"{s['label']} ({int(s['start'] // 60)}:{int(s['start'] % 60):02d})" for s in plan["sections"])
+    return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8>
+<title>Mix Script</title><meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+:root{{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1d1f;--mut:#6b6b70;--line:#e3e1dc;--card:#fff;--acc:#2f6f9f}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#17181a;--fg:#ececec;--mut:#9a9aa0;--line:#2c2e31;--card:#1f2124;--acc:#7fb3dd}}}}
+body{{font:15px/1.5 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:32px;max-width:1100px;margin:auto}}
+h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:32px 0 10px;border-bottom:1px solid var(--line);padding-bottom:4px}}
+h3{{margin:0 0 4px;font-size:16px}} h4{{margin:12px 0 4px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}}
+.meta,.why{{color:var(--mut);font-size:13px}} .tag{{font-size:11px;font-weight:500;border:1px solid var(--line);border-radius:10px;padding:1px 7px;margin-left:4px;color:var(--mut)}}
+table{{border-collapse:collapse;width:100%;font-size:14px}} td,th{{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}}
+th{{font-weight:600;white-space:nowrap}} .n{{text-align:right;font-variant-numeric:tabular-nums}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}}
+.chain th{{width:210px;color:var(--acc)}} .chain td:nth-child(2){{width:190px;color:var(--mut)}}
+a{{color:var(--acc)}} code{{font-size:12px}} .inserts{{font-size:13px;margin:4px 0 10px}} .settings span{{display:inline-block;margin-right:16px}}
+</style></head><body>
+<h1>Mix Script</h1>
+<p class="meta settings"><span>Style <b>{_e(st['style'])}</b></span><span>Dynamics <b>{_e(st['dynamics'])}</b></span>
+<span>Feel <b>{_e(st['feel'])}</b></span><span>Vocal <b>{_e(st['vocal'])}</b></span><span>Panning <b>{_e(st['panning'])}</b></span>
+<span>Space <b>{_e(st['space'])}</b></span><span>Delay <b>{_e(st['delay'])}</b></span>
+<span>Tempo <b>{_e(plan['bpm'] or '?')}</b> BPM ({_e(plan['bpm_source'])})</span></p>
+<p class=meta>A starting point from the analysis, meant to be adjusted by ear. Chain order per track: HPF → Comp 1 → EQ → Comp 2 →
+Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate, Comp 1 and EQ are in each track's Fat Channel preset.</p>
+
+<h2>Song map</h2>
+<p class=meta>Sections where the arrangement changes: {_e(secs)} (★ = fullest section, likely chorus)</p>
+{_timeline_svg(plan)}
+
+<h2>Overview</h2>
+<table><tr><th>Track</th><th>Role</th><th>Bus</th><th class=n>LUFS</th><th class=n>Fader</th><th class=n>Pan</th><th>Sends (dB)</th></tr>
+{''.join(rows)}</table>
+
+<h2>FX channels to create</h2>
+<table class=chain>{fx}</table>
+
+<h2>Conflicts between tracks</h2>
+<p class=meta>Bands where two tracks are both strong at the same time. Score = share of their shared playing time that they clash.</p>
+<table><tr><th>Track</th><th>With</th><th class=n>Center</th><th class=n>Score</th><th>Sections</th><th>Plan</th></tr>{conf or '<tr><td colspan=6>No significant conflicts found.</td></tr>'}</table>
+
+<h2>Track by track</h2>
+{''.join(cards)}
+<p class=meta>Generated by Mix Prep {datetime.date.today().isoformat()}</p>
+</body></html>"""

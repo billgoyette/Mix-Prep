@@ -1,0 +1,122 @@
+{
+	"cid": "{D9AE9ACD-69B4-4B43-B8D5-983E39C559A5}",
+	"classname": "Pro EQ",
+	"parameters": 
+	{
+		"inputmeter": 
+		{
+
+		},
+		"linearlowcut": 
+		{
+			"linearphasesoft": 1.0,
+			"linearphasefreq": 2.0,
+			"linearphaseactive": 1.0
+		},
+		"lowcut": 
+		{
+			"lcfreq": 75.0,
+			"lcslope": 1.0,
+			"lcactive": 1.0
+		},
+		"lowfrequency": 
+		{
+			"lfgain": -9.05142974853515625,
+			"lffreq": 137.5398101806640625,
+			"lfq": 1.0,
+			"lftype": 0.0,
+			"lfactive": 1.0,
+			"lfsolo": 0.0,
+			"lfdynamic": 0.0,
+			"lfdynthreshold": 0.0,
+			"lfdynrange": 0.0
+		},
+		"lowmidfrequency": 
+		{
+			"lmfgain": 4.8000011444091796875,
+			"lmffreq": 500.0,
+			"lmfq": 1.0,
+			"lmfactive": 1.0,
+			"lmfsolo": 0.0,
+			"lmfdynamic": 1.0,
+			"lmfdynthreshold": 0.0,
+			"lmfdynrange": 0.0
+		},
+		"midfrequency": 
+		{
+			"mfgain": -10.97142791748046875,
+			"mffreq": 1782.50244140625,
+			"mfq": 3.329289913177490234375,
+			"mfactive": 1.0,
+			"mfsolo": 0.0,
+			"mfdynamic": 1.0,
+			"mfdynthreshold": -12.15000152587890625,
+			"mfdynrange": 9.59999847412109375
+		},
+		"highmidfrequency": 
+		{
+			"hmfgain": -8.40000057220458984375,
+			"hmffreq": 5000.0,
+			"hmfq": 1.0,
+			"hmfactive": 1.0,
+			"hmfsolo": 0.0,
+			"hmfdynamic": 0.0,
+			"hmfdynthreshold": 0.0,
+			"hmfdynrange": 0.0
+		},
+		"highfrequency": 
+		{
+			"hfgain": 6.7199993133544921875,
+			"hffreq": 10999.9990234375,
+			"hfq": 1.0,
+			"hftype": 1.0,
+			"hfactive": 1.0,
+			"hfsolo": 0.0,
+			"hfdynamic": 1.0,
+			"hfdynthreshold": -35.549999237060546875,
+			"hfdynrange": -15.83999919891357421875
+		},
+		"highcut": 
+		{
+			"hcfreq": 20000.0,
+			"hcslope": 1.0,
+			"hcactive": 1.0
+		},
+		"gain": 
+		{
+			"gain": -5.219998836517333984375,
+			"autogain": 1.0,
+			"highqual": 1.0
+		},
+		"outputmeter": 
+		{
+
+		},
+		"spectrum": 
+		{
+
+		},
+		"opt": 
+		{
+			"viewmode": 1.0,
+			"showControls": 1.0,
+			"showDynamics": 1.0,
+			"solo": 0.0
+		},
+		"ui": 
+		{
+			"showfft": 2.0,
+			"analyzerRangeMin": 3.0,
+			"analyzerRangeMax": 2.0,
+			"sidehold": 0.0,
+			"displayRange": 2.0
+		}
+	},
+	"component": 
+	{
+		"autogaincomponent": 
+		{
+			"legacyAutoGain": 0
+		}
+	}
+}

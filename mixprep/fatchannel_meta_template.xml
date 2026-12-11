@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaInformation>
+	<Attribute id="Class:ID" value="{5E91DC8A-E560-4115-98FA-59FB3F215BA1}"/>
+	<Attribute id="Class:Name" value="Fat Channel"/>
+	<Attribute id="Class:Category" value="AudioEffect"/>
+	<Attribute id="Class:SubCategory" value="(Native)/Mixing"/>
+	<Attribute id="Class:Vendor" value="PreSonus"/>
+	<Attribute id="DeviceSlot:deviceName" value="Fat Channel"/>
+	<Attribute id="DeviceSlot:deviceUID" value="{8A6F5150-D68B-440C-905B-FF1D159EEE08}"/>
+	<Attribute id="DeviceSlot:slotUID" value="{555C98AA-2597-41B1-B1F5-FFF5487199FE}"/>
+	<Attribute id="Document:Description" value="Test File"/>
+	<Attribute id="Preset:SubFolder" value="FATCHANNEL"/>
+	<Attribute id="Document:Title" value="FatCHX"/>
+	<Attribute id="Document:MimeType" value="application/x.ccl-preset"/>
+	<Attribute id="Document:Creator" value="billg"/>
+	<Attribute id="Document:Generator" value="Studio Pro/8.2.1.115414"/>
+	<Attribute id="Preset:DataFile" value="data.dsppreset"/>
+	<Attribute id="Preset:DataMimeType" value="audio/x-dsp-preset+json"/>
+</MetaInformation>
