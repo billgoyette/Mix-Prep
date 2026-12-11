@@ -77,10 +77,17 @@ def predict(tracks, recs, extra_cuts=None):
     return total, per
 
 
+# Measured correction: real exported mixes vs Mix Prep's prediction for the same plan (octave dB),
+# from two Fearfully Wonderfully mixes (both showed the same pattern). The stem-sum model under-reads
+# the lows and the very top. Refine as more songs are measured.
+CALIBRATION = [5.3, 3.6, 3.2, 1.6, 0.0, -0.2, 0.7, 2.0, 5.6]
+
+
 def relative_to_1k(total):
-    """Mix band levels relative to the 1 kHz octave (third-octave units)."""
+    """Mix band levels relative to the 1 kHz octave (third-octave units), with the measured correction."""
     k = (BAND_CENTERS >= 800) & (BAND_CENTERS <= 1250)
-    return _db(total) - _db(total[k].sum())
+    corr = np.interp(np.log2(BAND_CENTERS), np.log2(OCT), CALIBRATION)
+    return _db(total) - _db(total[k].sum()) + corr
 
 
 LOW_OWNERS = ("kick", "bass", "drums")
@@ -175,10 +182,13 @@ def balance(tracks, recs, st, prio):
                 if _adjust(recs[i], fr, step, 0.7 if shelf else 1.0, shelf, why):
                     moved.append(tracks[i].name)
         if not moved and d > 0 and f < 1000:
-            # EQ is used up on these parts: pull the biggest supporting contributor down a little
+            # EQ is used up on these parts: pull the biggest contributor down a little
+            # (kick/bass for 63-125 Hz, supporting parts above that)
             for i in [i for i in np.argsort(-shares) if shares[i] >= 0.1]:
                 t = tracks[i]
                 if t.role in NEVER_CUT or t.role in LOW_OWNERS and f > 125 or prio(t) >= 85 and f > 125:
+                    continue
+                if f <= 125 and t.role not in LOW_OWNERS:
                     continue
                 if trims.get(i, 0) > -3:
                     recs[i]["fader_db"] = round(recs[i]["fader_db"] - 1.0, 1)
