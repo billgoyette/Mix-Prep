@@ -87,9 +87,9 @@ def predict(tracks, recs, extra_cuts=None):
     return total, per
 
 
-# Measured correction: real exported mixes vs Mix Prep's prediction (octave dB), what two different songs
-# (Fearfully Wonderfully, Fighter) agree on once mic pairs are summed coherently (see predict()).
-CALIBRATION = [0.5, 1.2, 2.8, 1.5, 0.0, -0.2, 0.8, 1.4, 4.5]
+# Measured correction: real exported mixes vs Mix Prep's prediction (octave dB), averaged over three
+# songs (Fearfully Wonderfully, Fighter, Lies) once mic pairs are summed coherently (see predict()).
+CALIBRATION = [0.5, 1.4, 2.5, 1.5, 0.0, 0.1, 2.0, 2.3, 6.0]
 
 
 def relative_to_1k(total):

@@ -56,6 +56,34 @@ def pan_to_int(txt):
     return -int(txt[1:]) if txt[0] == "L" else int(txt[1:])
 
 
+SETTINGS_FILE = os.path.join(os.path.expanduser("~"), "MixPrep-settings.json")
+
+
+def _load_json(path):
+    import json
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
+def _save_json(path, data):
+    import json
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+    except Exception:
+        pass
+
+
+def song_memory_path(stems_folder):
+    norm = os.path.normpath(stems_folder)
+    base = os.path.dirname(os.path.abspath(norm)) if os.path.basename(norm).lower() == "media" else norm
+    return os.path.join(base, "Mix Prep", "mixprep-settings.json")
+
+
 def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -95,6 +123,14 @@ def gui():
         v = tk.StringVar(value=DEFAULTS[key])
         ttk.Combobox(sets, textvariable=v, values=opts, state="readonly", width=18).grid(row=r_, column=c_ * 2 + 1, sticky="w", padx=(0, 18))
         vars_[key] = v
+    def load_settings(d):
+        for k, v in (d.get("settings") or {}).items():
+            if k in vars_ and v:
+                vars_[k].set(v)
+        if d.get("bpm"):
+            bpm.set(str(d["bpm"]))
+        if "coarse" in d:
+            coarse.set(bool(d["coarse"]))
     # Mix style follows the musical style unless you pick one; show which target will actually be used
     from mixprep.mixbalance import AUTO
     eff = tk.StringVar()
@@ -224,6 +260,10 @@ def gui():
         if not path or not os.path.isdir(path):
             return
         files = list_audio_files(path)
+        remembered.clear()
+        remembered.update(_load_json(song_memory_path(path)))
+        if remembered.get("settings"):
+            load_settings(remembered)
         for j, h in enumerate(("Use", "", "File", "Role", "Pan", "Place", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
@@ -291,12 +331,34 @@ def gui():
             if k0 != k1:
                 r[2].set(ROLES[k1]["label"])
                 last["role"] = ROLES[k1]["label"]
+        restore_tracks()
         apply_defaults()
         n_sound = sum(1 for w in inner.winfo_children() if isinstance(w, ttk.Label) and "by sound" in str(w.cget("text")))
         status.set((f"{len(files)} audio files found. " +
                     (f"{n_sound} role(s) guessed from the sound - check those (▶ to listen). " if n_sound else "") +
                     "Pan and place are filled in from the roles; change any you like, then analyze.")
                    if files else "No audio files in that folder.")
+    remembered = {}
+
+    def restore_tracks():
+        """Put back the roles, pans and places you chose last time for this song."""
+        tr = remembered.get("tracks") or {}
+        for r, m, last in zip(rows, metas, lasts):
+            t = tr.get(r[0])
+            if not t:
+                continue
+            if t.get("role") in ROLES:
+                r[2].set(ROLES[t["role"]]["label"])
+                last["role"] = r[2].get()
+            if t.get("pan_set") and t.get("pan"):
+                r[3].set(t["pan"])
+                m["pan_set"] = True
+            if t.get("place_set") and t.get("place"):
+                r[4].set(t["place"])
+                last["place"] = t["place"]
+                m["place_set"] = True
+            if "use" in t:
+                r[1].set(bool(t["use"]))
     vars_["panning"].trace_add("write", apply_defaults)
     coarse.trace_add("write", apply_defaults)
     vars_["style"].trace_add("write", apply_defaults)
@@ -371,6 +433,12 @@ def gui():
         overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
                                 pan=pan_to_int(pan.get()), priority=place.get())
                      for name, use, role, pan, place in rows}
+        mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
+                   tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
+                                      place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"])
+                           for r, m in zip(rows, metas)})
+        _save_json(song_memory_path(path), mem)
+        _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"]))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
@@ -392,6 +460,7 @@ def gui():
     go = ttk.Button(btns, text="Analyze and write script", command=start)
     go.pack(side="left", padx=4)
     folder.trace_add("write", lambda *a: None)
+    load_settings(_load_json(SETTINGS_FILE))
     root.after(150, poll)
     root.mainloop()
 
