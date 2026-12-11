@@ -12,6 +12,7 @@ import webbrowser
 
 from mixprep import __version__
 from mixprep.engine import run
+from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.strategy import DEFAULTS, DELAYS, DYNAMICS, FEELS, PANNING, SPACES, STYLES, VOCALS
 
 FIELDS = [
@@ -22,6 +23,7 @@ FIELDS = [
     ("panning", "Panning strategy", PANNING),
     ("space", "Depth / ambience", SPACES),
     ("delay", "Delay use", DELAYS),
+    ("mix_style", "Mix style (tonal target)", MIX_STYLE_CHOICES),
 ]
 
 

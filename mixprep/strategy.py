@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from .mixbalance import MIX_STYLE_CHOICES, balance
 from .roles import ROLES
 
 STYLES = ["Country", "Folk", "Americana", "Praise & Worship", "Pop", "Rock", "Ballad"]
@@ -14,7 +15,7 @@ SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
-                panning="Natural stage", space="Room", delay="Rhythmic", bpm=None)
+                panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None)
 
 # Fat Channel XT (Standard EQ) usable ranges, kept conservative
 FC_BANDS = {1: (30, 500), 2: (60, 2000), 3: (300, 8000), 4: (1000, 18000)}
@@ -73,13 +74,13 @@ def build_fx_channels(st, bpm):
         return round(clamp(dec / 3.0, 0.1, 0.9), 3)
     fx = [
         dict(name="Reverb A", use="vocal plate", plugin="Mixverb (or Room Reverb / Open Air plate)",
-             settings=f"Decay ~{decay * 0.85:.1f} s (Mixverb size {size(decay * 0.85) * 100:.0f}%, damping 30%), "
+             settings=f"Decay ~{decay * 0.85:.1f} s (Mixverb size {size(decay * 0.85) * 100:.0f}%, damping 20%), "
                       f"pre-delay {pre:.0f} ms, 100% wet",
-             params=dict(kind="reverb", predelay=pre / 1000, size=size(decay * 0.85), damp=0.3)),
+             params=dict(kind="reverb", predelay=pre / 1000, size=size(decay * 0.85), damp=0.2)),
         dict(name="Reverb B", use="room/hall", plugin="Mixverb (or Room Reverb)",
-             settings=f"Decay ~{decay:.1f} s (Mixverb size {size(decay) * 100:.0f}%, damping 50%), "
+             settings=f"Decay ~{decay:.1f} s (Mixverb size {size(decay) * 100:.0f}%, damping 35%), "
                       f"pre-delay {pre * 0.6:.0f} ms, 100% wet",
-             params=dict(kind="reverb", predelay=pre * 0.6 / 1000, size=size(decay), damp=0.5)),
+             params=dict(kind="reverb", predelay=pre * 0.6 / 1000, size=size(decay), damp=0.35)),
     ]
     slap_beats = round(max(0.110 * bpm / 60.0, 0.0625), 4) if bpm else 0.1875
     if d == "Slapback":
@@ -121,7 +122,7 @@ def _comp1(t, st, bpm):
     spread = t.m["spread"]
     if dyn == "Natural" and spread < 5 and t.role not in ("lead_vocal", "bass"):
         return None
-    gr = {"Natural": 2.5, "Balanced": 4.0, "Controlled": 6.0, "Punchy": 4.5}[dyn]
+    gr = {"Natural": 2.0, "Balanced": 3.0, "Controlled": 5.0, "Punchy": 4.0}[dyn]
     if t.role in ("room", "overheads", "hats"):
         gr *= 0.6
     ratio = 2.0 if spread < 6 else 3.0 if spread < 10 else 4.0 if spread < 15 else 5.0
@@ -155,7 +156,7 @@ def _comp2_text(t, st, bpm):
     dyn = st["dynamics"]
     wants = {
         "Natural": ("lead_vocal",),
-        "Balanced": ("lead_vocal", "bgv", "bass", "acoustic"),
+        "Balanced": ("lead_vocal", "bass"),
         "Controlled": ("lead_vocal", "bgv", "bass", "acoustic", "electric", "piano", "mandolin", "banjo", "steel",
                        "dobro", "fiddle", "snare", "kick", "drums"),
         "Punchy": ("lead_vocal", "bass", "kick", "snare", "drums"),
@@ -618,16 +619,24 @@ def _levels(recs, tracks, st, pairs):
     # 5) front/back and limits
     for r, t in zip(recs, tracks):
         pl = prio_label(t)
+        if not (t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront"):
+            r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
+    top = max(r["_fader"] for r in recs)
+    shift = min(0.0, 6.0 - top)
+    st["_fader_shift"] = round(shift, 1)
+    for r, t in zip(recs, tracks):
+        r["_fader"] += shift
+        pl = prio_label(t)
         if t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront":
             r["level_why"] += "; Front not added on top of the Upfront vocal setting (already forward)"
-        else:
-            r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
-            if pl != "Normal":
-                r["level_why"] += f"; {pl.lower()} in the mix"
+        elif pl != "Normal":
+            r["level_why"] += f"; {pl.lower()} in the mix"
+        if shift < 0:
+            r["level_why"] += f"; whole mix shifted {shift:.1f} dB so no fader goes above +6"
         g = r.pop("_fader")
-        r["fader_db"] = round(clamp(g, -30, 15), 1)
-        if abs(g) > 12:
-            r["notes"].append(f"Needs {g:+.0f} dB: set this at the input gain/clip gain, keep the fader near 0")
+        r["fader_db"] = round(clamp(g, -60, 10), 1)
+        if g < -40:
+            r["notes"].append(f"Very hot track ({g:+.0f} dB): lower its clip gain instead of riding the fader that low")
 
 
 def _pans(recs, tracks, st, pairs):
@@ -700,6 +709,8 @@ def build_plan(result, settings):
         r["priority"] = prio_label(t)
     _kick_bass_eq(recs, tracks)
     conflicts = apply_conflicts(recs, tracks, result["conflicts"], st, pair_names)
+    _levels(recs, tracks, st, pairs)
+    mix_balance = balance(tracks, recs, st, prio)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
         # one Compressor per channel: a duck wins over Comp 2 (Fat Channel already levels the track)
@@ -740,7 +751,6 @@ def build_plan(result, settings):
         r["stages"].append(dict(stage="Reverb", plugin="Send" if rv else "-",
                                 setting=", ".join(f"{s['fx']} at {s['level_db']} dB" for s in rv) or "None", why=""))
         r.setdefault("ducking", [])
-    _levels(recs, tracks, st, pairs)
     _pans(recs, tracks, st, pairs)
     _pair_stages(recs, pairs)
     for r in recs:
@@ -750,6 +760,7 @@ def build_plan(result, settings):
         r.pop("eq_candidates", None)
         r.pop("eq_overflow", None)
     st.pop("_bpm", None)
-    return dict(settings=st, bpm=bpm, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    fader_shift = st.pop("_fader_shift", 0.0)
+    return dict(settings=st, bpm=bpm, mix_balance=mix_balance, fader_shift=fader_shift, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])

@@ -24,6 +24,17 @@ Style · Dynamics · Feel · Vocal position · Panning strategy · Depth/ambienc
    Each channel's one Compressor either ducks (sidechained) or glues (Comp 2); unused slots are set neutral. **Your original song is never changed.**
    Reports and preset files go in `Song folder\Mix Prep\`, never inside Media.
 
+## Mix balance and mix styles (new in 0.7)
+Mix Prep predicts the tonal balance of the whole mix from the stems at their planned faders and
+compares it with a **Mix style** target: **Modern Nashville** (mid-forward, bright, controlled lows),
+**Modern Pop** (big lows, scooped mids), **Natural / Americana**, **Classic (70s/80s)** (warmer, softer top)
+or **Worship** — or *Auto*, picked from the musical style. Where several parts pile up in the same
+range (e.g. five keyboard parts at 250-400 Hz) it cuts the supporting parts there, never the lead vocal
+and never the kick/bass low end; if the top end runs dark it adds gentle air on vocal, overheads and
+acoustic. The report shows the predicted curve against the target and every move it made.
+Also in 0.7: about 1 dB less compression per compressor on Balanced, brighter reverbs, and when stems
+are quiet the whole mix is shifted down together so no fader goes above +6 (balance unchanged).
+
 ## Track list (new in 0.4)
 After you pick the folder, every file is listed with its guessed **role**, **pan** (Auto or a fixed position)
 and **place** in the mix (Front / Normal / Back). Fix anything it guessed wrong — e.g. set "Whit 1" to

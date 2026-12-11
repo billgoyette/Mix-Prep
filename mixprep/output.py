@@ -82,6 +82,17 @@ def _text(plan):
     L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
     for sk in plan.get("skipped", []):
         L.append(f"SKIPPED: {sk['file']} - {sk['reason']}")
+    mb = plan.get("mix_balance")
+    if mb:
+        L.append("")
+        L.append(f"MIX BALANCE (target: {mb['style']})")
+        L.append("  Octave   " + " ".join(f"{o if o < 1000 else str(o // 1000) + 'k':>6}" for o in mb["octaves"]))
+        L.append("  Predicted" + " ".join(f"{v:+6.1f}" for v in mb["predicted"]))
+        L.append("  Target   " + " ".join(f"{v:+6.1f}" for v in mb["target"]))
+        for a in mb["actions"] or ["No build-ups found"]:
+            L.append(f"  {a}")
+    if plan.get("fader_shift"):
+        L.append(f"  All faders shifted {plan['fader_shift']:+.1f} dB together (keeps the balance; turn up the bus/master)")
     sr = plan.get("song_result")
     if sr:
         L.append("")
@@ -155,6 +166,31 @@ def _timeline_svg(plan):
                 parts.append(f'<rect x="{lab + b * cw:.1f}" y="{y + 2}" width="{max(cw - 0.5, 0.5):.1f}" height="{rowh - 5}" fill="#4C78A8" opacity="0.8"/>')
     parts.append("</svg>")
     return "".join(parts)
+
+
+def _balance_html(plan):
+    mb = plan.get("mix_balance")
+    if not mb:
+        return ""
+    lab = [str(o) if o < 1000 else f"{o // 1000}k" for o in mb["octaves"]]
+    W, H, pad = 640, 200, 36
+    lo = min(mb["predicted"] + mb["target"]) - 2
+    hi = max(mb["predicted"] + mb["target"]) + 2
+    def xy(i, v):
+        return pad + i * (W - 2 * pad) / (len(lab) - 1), 10 + (hi - v) / (hi - lo) * (H - 40)
+    def line(vals, col, dash=""):
+        pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in (xy(i, v) for i, v in enumerate(vals)))
+        return f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="2.5" {dash}/>'
+    ticks = "".join(f'<text x="{xy(i, lo)[0]:.1f}" y="{H - 8}" font-size="11" text-anchor="middle" fill="currentColor">{l}</text>'
+                    for i, l in enumerate(lab))
+    svg = (f'<svg viewBox="0 0 {W} {H}" width="100%" style="max-width:{W}px">{ticks}'
+           + line(mb["target"], "#999", 'stroke-dasharray="5 4"') + line(mb["predicted"], "#2f6f9f") + "</svg>")
+    acts = "".join(f"<li>{_e(a)}</li>" for a in mb["actions"]) or "<li>No build-ups found</li>"
+    shift = (f"<p class=meta>All faders were shifted {plan['fader_shift']:+.1f} dB together so none goes above +6 "
+             "(the balance is unchanged; bring the level up on the bus or master).</p>") if plan.get("fader_shift") else ""
+    return (f"<h2>Mix balance</h2><p class=meta>Predicted tonal balance of the whole mix (blue) against the "
+            f"<b>{_e(mb['style'])}</b> target (dashed), octave bands relative to 1 kHz, after Mix Prep's moves.</p>"
+            f"{svg}<ul>{acts}</ul>{shift}")
 
 
 def _song_html(plan):
@@ -243,6 +279,7 @@ a{{color:var(--acc)}} code{{font-size:12px}} .inserts{{font-size:13px;margin:4px
 <p class="meta settings"><span>Style <b>{_e(st['style'])}</b></span><span>Dynamics <b>{_e(st['dynamics'])}</b></span>
 <span>Feel <b>{_e(st['feel'])}</b></span><span>Vocal <b>{_e(st['vocal'])}</b></span><span>Panning <b>{_e(st['panning'])}</b></span>
 <span>Space <b>{_e(st['space'])}</b></span><span>Delay <b>{_e(st['delay'])}</b></span>
+<span>Mix style <b>{_e((plan.get('mix_balance') or {}).get('style', ''))}</b></span>
 <span>Tempo <b>{_e(plan['bpm'] or '?')}</b> BPM ({_e(plan['bpm_source'])})</span></p>
 <p class=meta>A starting point from the analysis, meant to be adjusted by ear. Chain order per track: HPF → Comp 1 → EQ → Comp 2 →
 Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate, Comp 1 and EQ are in each track's Fat Channel preset.</p>
@@ -256,6 +293,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 <table><tr><th>Track</th><th>Role</th><th>Bus</th><th class=n>LUFS</th><th class=n>Fader</th><th class=n>Pan</th><th>Sends (dB)</th></tr>
 {''.join(rows)}</table>
 
+{_balance_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}
 <h2>FX channels to create</h2>
