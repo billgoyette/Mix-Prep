@@ -533,6 +533,8 @@ def _levels(recs, tracks, st, pairs):
             side, p = pair_of[t.name]
             if p["role"] == "snare":
                 rel += -1.0 if side == "primary" else -8.0     # bottom ~7 dB under top
+            elif p["role"] == "kick":
+                rel += -1.5 if side == "primary" else -4.5     # outside mic ~3 dB under the inside mic
             else:
                 rel += -3.0                                    # two equal halves of one instrument
         target = VOCAL_REF_LUFS + rel
@@ -564,15 +566,16 @@ def _levels(recs, tracks, st, pairs):
     if snares and toms:
         sh = hit(snares)
         loudest = max(t.m["level_p98"] for _, t in toms)
+        loudest_lufs = max(t.m["lufs"] for _, t in toms)
         real = []
         for r, t in toms:
-            if len(toms) > 1 and t.m["level_p98"] < loudest - 12:
+            if len(toms) > 1 and (t.m["level_p98"] < loudest - 12 or t.m["lufs"] < loudest_lufs - 12):
                 r["bleed"] = True
                 r["notes"].append("Mostly bleed: hardly any tom hits on this track. Strip the silence or mute it "
                                   "rather than turning it up")
             else:
-                r["_fader"] = sh - 3.0 - t.m["level_p98"]
-                r["level_why"] = "Tom hits matched to the snare (3 dB under)"
+                r["_fader"] = sh - 6.0 - t.m["level_p98"]
+                r["level_why"] = "Tom hits about 6 dB under the snare hits"
                 real.append(r["_fader"])
         for r, t in toms:
             if r.get("bleed"):
