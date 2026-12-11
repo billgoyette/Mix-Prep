@@ -50,7 +50,8 @@ def _db(x):
 
 def track_band_power(t, fader_db, cuts=None):
     """Linear band power of one track as it will sit in the mix."""
-    lvl = t.m["lufs"] + fader_db + t.band_avg_db       # band levels, dB
+    # unweighted average power (LUFS is K-weighted and under-reads bass-heavy tracks by several dB)
+    lvl = t.m.get("mean_power_db", t.m["lufs"]) + fader_db + t.band_avg_db       # band levels, dB
     if cuts:
         for c in cuts:
             f, g, q = c[0], c[1], c[2]
@@ -147,17 +148,19 @@ def balance(tracks, recs, st, prio):
             order = [i for i in np.argsort(-shares) if shares[i] >= 0.05]
             for i in order:
                 t = tracks[i]
-                if t.role in NEVER_CUT and f >= 500:
-                    continue
+                if t.role in NEVER_CUT and (f >= 500 or any(c["gain"] <= -2 and abs(math.log2(c["freq"] / f)) < 0.5
+                                                              for c in recs[i]["eq_candidates"])):
+                    continue   # the lead vocal gives up at most ~2 dB, and only below 500 Hz
                 if f in (250,) and t.role in PROTECT_BODY:
                     continue
                 if f <= 125 and t.role not in LOW_OWNERS and shares[i] < 0.2:
                     continue
-                shelf = f <= 125 or f >= 8000
-                fr = 160 if f <= 125 else (9000 if f >= 8000 else f)
+                shelf = f >= 8000            # lows use bells at 63 / 125 Hz so the two octaves can be set separately
+                fr = 9000 if f >= 8000 else f
                 why = (f"Mix too heavy at {f if f < 1000 else str(f // 1000) + 'k'}"
                        f"{' Hz' if f < 1000 else 'Hz'} vs the {name} target")
-                if _adjust(recs[i], fr, step, 0.9 if not shelf else 0.7, shelf, why):
+                stp = max(step, -1.0) if t.role in NEVER_CUT else step
+                if _adjust(recs[i], fr, stp, 0.7 if shelf else (1.0 if f <= 125 else 0.9), shelf, why):
                     moved.append(t.name)
                 if len(moved) >= (3 if f > 125 else 2):
                     break
@@ -165,8 +168,8 @@ def balance(tracks, recs, st, prio):
             roles = AIR_ROLES if f >= 8000 else PRESENCE_ROLES if f >= 2000 else LOW_OWNERS if f <= 125 else ()
             cands = [i for i in np.argsort(-shares) if tracks[i].role in roles]
             for i in cands[:4]:
-                shelf = f >= 8000 or f <= 125
-                fr = 10000 if f >= 8000 else (80 if f <= 125 else f)
+                shelf = f >= 8000
+                fr = 10000 if f >= 8000 else f
                 why = (f"Mix short of {f if f < 1000 else str(f // 1000) + 'k'}{' Hz' if f < 1000 else 'Hz'} "
                        f"vs the {name} target")
                 if _adjust(recs[i], fr, step, 0.7 if shelf else 1.0, shelf, why):

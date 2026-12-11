@@ -265,7 +265,8 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             block = block[:pm.start()] + re.sub(r'panX1="[^"]*"', f'panX1="{r["pan_value"]}"', pm.group(0)) + block[pm.end():]
         # polarity for the second mic of a pair
         p = pairs.get(r["name"])
-        if p and p.get("polarity", 1) < 0 and abs(p.get("corr_best", 0)) >= 0.3:
+        if p and p.get("polarity", 1) < 0 and abs(p.get("corr_best", 0)) >= 0.3 and \
+                (abs(p.get("lag_ms", 0)) < 0.3 or p.get("corr_zero", 0) < -0.1):
             block = re.sub(r'(<Attributes x:id="InputFX"[^>]*?)invertPhaseL="\d"', r'\1invertPhaseL="1"', block, count=1)
             block = re.sub(r'(<Attributes x:id="InputFX"[^>]*?)invertPhaseR="\d"', r'\1invertPhaseR="1"', block, count=1)
         # inserts

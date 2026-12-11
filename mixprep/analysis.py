@@ -108,6 +108,7 @@ def analyse_track(path, role=None):
         raise SilentTrack(t.name)
     t.m["peak_db"] = float(20 * np.log10(max(peak, 1e-9)))
     t.m["lufs"], _ = integrated_lufs(x, sr)
+    t.m["mean_power_db"] = float(db(np.mean(mono.astype(np.float64) ** 2) + 1e-20))
 
     # short-term RMS (300 ms) and activity
     hop = int(sr * 0.1)

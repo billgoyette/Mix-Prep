@@ -401,8 +401,11 @@ def _pair_stages(recs, pairs):
                 r["pair"] = dict(partner=other, advice=txt)
                 r["stages"].insert(0, dict(stage="Phase / time (pair)", plugin=f"With {other}", setting=txt, why=""))
             continue
-        if p["polarity"] < 0:
-            fixes.append(f"Invert polarity on {p['secondary']} (Mixtool: Invert Left + Right)")
+        if p["polarity"] < 0 and abs(p["lag_ms"]) >= 0.3 and p["corr_zero"] >= -0.1:
+            fixes.append(f"Invert polarity on {p['secondary']} AND apply the delay below - do both together, "
+                         f"flipping alone makes it worse")
+        elif p["polarity"] < 0:
+            fixes.append(f"Invert polarity on {p['secondary']} (set in the Mix Prep song)")
         lag = p["lag_ms"]
         gain_needed = abs(p["corr_best"]) - abs(p["corr_zero"])
         if abs(lag) >= 0.05 and (gain_needed >= 0.05 or p["polarity"] < 0) and (p["low_gain_db"] >= 0.5 or abs(lag) >= 0.3):
@@ -646,7 +649,8 @@ def _levels(recs, tracks, st, pairs):
 PAN_FAMILY = {"acoustic": "guitars", "electric": "guitars", "lead_guitar": "leads", "steel": "leads",
               "dobro": "leads", "fiddle": "leads", "harmonica": "leads", "mandolin": "strings", "banjo": "strings",
               "piano": "keys", "organ": "keys", "pad": "keys", "strings": "keys", "choir": "keys",
-              "toms": "toms", "bgv": "bgv", "percussion": "perc", "hats": "perc", "other": "other"}
+              "toms": "toms", "bgv": "bgv", "percussion": "perc", "hats": "perc", "other": "other",
+              "room": None, "overheads": None}
 
 
 def _pans(recs, tracks, st, pairs):
@@ -665,7 +669,11 @@ def _pans(recs, tracks, st, pairs):
         if t.info["pan"] == "center" or t.name in secondary:
             r["pan_note"] = "Anchor in the center"
             continue
-        groups.setdefault(PAN_FAMILY.get(t.role, "other"), []).append((r, t))
+        fam = PAN_FAMILY.get(t.role, "other")
+        if fam is None and not t.side:
+            r["pan_note"] = "Room / parallel drum track: centered"
+            continue
+        groups.setdefault(fam or t.role, []).append((r, t))
     for fam, items in groups.items():
         named = [(r, t) for r, t in items if t.side]
         if len(items) < 2 and not named:
