@@ -27,14 +27,17 @@ FIELDS = [
 
 def cli(argv):
     ap = argparse.ArgumentParser(description="Mix Prep " + __version__)
-    ap.add_argument("--folder", required=True)
+    ap.add_argument("--folder", default=None, help="stems folder (default: the song's Media folder)")
+    ap.add_argument("--song", default=None, help="Studio Pro .song to write a Mix Prep copy of")
     for key, label, opts in FIELDS:
         ap.add_argument("--" + key, choices=opts, default=DEFAULTS[key])
     ap.add_argument("--bpm", type=float, default=None)
     a = ap.parse_args(argv)
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
-    out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"))
+    if not a.folder and not a.song:
+        ap.error("give --folder or --song")
+    out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"), None, a.song)
     print("Report:", report)
 
 
@@ -66,17 +69,21 @@ def gui():
     frm.columnconfigure(1, weight=1)
 
     ttk.Label(frm, text="Mix Prep", font=("Segoe UI", 16, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
-    ttk.Label(frm, text="Pick the folder of edited, normalized stems, check each track's role, pan and place in the mix, "
-                        "then analyze. Mix Prep writes a mix script and Fat Channel, Compressor and Pro EQ presets.",
+    ttk.Label(frm, text="Pick your Studio Pro song (its Media folder is found for you) or just a stems folder, check each track's "
+                        "role, pan and place, then analyze. With a song, Mix Prep also writes a new copy of it with "
+                        "every channel's plug-ins, fader, pan and sidechains set.",
               wraplength=900, foreground="#555").grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
 
+    song = tk.StringVar()
+    ttk.Label(frm, text="Studio Pro song").grid(row=2, column=0, sticky="w", pady=4)
+    ttk.Entry(frm, textvariable=song).grid(row=2, column=1, sticky="ew", padx=6)
     folder = tk.StringVar()
-    ttk.Label(frm, text="Stems folder").grid(row=2, column=0, sticky="w", pady=4)
-    ttk.Entry(frm, textvariable=folder).grid(row=2, column=1, sticky="ew", padx=6)
+    ttk.Label(frm, text="Stems folder").grid(row=3, column=0, sticky="w", pady=4)
+    ttk.Entry(frm, textvariable=folder).grid(row=3, column=1, sticky="ew", padx=6)
 
     # ---- settings
     sets = ttk.LabelFrame(frm, text="Mix settings", padding=8)
-    sets.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(8, 4))
+    sets.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(8, 4))
     vars_ = {}
     for i, (key, label, opts) in enumerate(FIELDS):
         r_, c_ = divmod(i, 2)
@@ -92,8 +99,8 @@ def gui():
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
-    tl.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(8, 4))
-    frm.rowconfigure(4, weight=1)
+    tl.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(8, 4))
+    frm.rowconfigure(5, weight=1)
     canvas = tk.Canvas(tl, highlightthickness=0, height=300)
     sb = ttk.Scrollbar(tl, orient="vertical", command=canvas.yview)
     inner = ttk.Frame(canvas)
@@ -136,18 +143,28 @@ def gui():
         if d:
             folder.set(d)
             scan(d)
-    ttk.Button(frm, text="Browse…", command=browse).grid(row=2, column=2)
+    ttk.Button(frm, text="Browse…", command=browse).grid(row=3, column=2)
+
+    def browse_song():
+        f = filedialog.askopenfilename(filetypes=[("Studio Pro song", "*.song")])
+        if f:
+            song.set(f)
+            media = os.path.join(os.path.dirname(f), "Media")
+            if os.path.isdir(media):
+                folder.set(media)
+                scan(media)
+    ttk.Button(frm, text="Browse…", command=browse_song).grid(row=2, column=2)
 
     prog = ttk.Progressbar(frm, maximum=1.0)
-    prog.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 4))
+    prog.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 4))
     status = tk.StringVar(value="Pick a stems folder.")
-    ttk.Label(frm, textvariable=status, wraplength=900).grid(row=6, column=0, columnspan=3, sticky="w")
+    ttk.Label(frm, textvariable=status, wraplength=900).grid(row=7, column=0, columnspan=3, sticky="w")
     q = queue.Queue()
     state = {"report": None, "out": None}
 
-    def work(settings, path, overrides):
+    def work(settings, path, overrides, song_path):
         try:
-            out, report, _ = run(path, settings, lambda m, f: q.put(("p", m, f)), overrides)
+            out, report, _ = run(path, settings, lambda m, f: q.put(("p", m, f)), overrides, song_path)
             q.put(("done", out, report))
         except Exception as e:  # surface any error in the window
             q.put(("err", str(e), None))
@@ -194,10 +211,15 @@ def gui():
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
-        threading.Thread(target=work, args=(settings, path, overrides), daemon=True).start()
+        sp = song.get().strip() or None
+        if sp and not os.path.isfile(sp):
+            messagebox.showwarning("Mix Prep", "That song file doesn't exist.")
+            go.state(["!disabled"])
+            return
+        threading.Thread(target=work, args=(settings, path, overrides, sp), daemon=True).start()
 
     btns = ttk.Frame(frm)
-    btns.grid(row=7, column=0, columnspan=3, sticky="e", pady=(10, 0))
+    btns.grid(row=8, column=0, columnspan=3, sticky="e", pady=(10, 0))
     folder_btn = ttk.Button(btns, text="Open output folder", state="disabled",
                             command=lambda: os.startfile(state["out"]) if hasattr(os, "startfile") else None)
     folder_btn.pack(side="left", padx=4)

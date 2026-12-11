@@ -18,7 +18,8 @@ def safe_name(name):
 
 
 def write_all(plan, folder, progress=None):
-    out = os.path.join(folder, "Mix Prep")
+    base = os.path.dirname(os.path.abspath(folder)) if os.path.basename(os.path.normpath(folder)).lower() == "media" else folder
+    out = os.path.join(base, "Mix Prep")   # never inside Studio Pro's Media folder
     pres = os.path.join(out, "Fat Channel Presets")
     cpres = os.path.join(out, "Compressor Presets")
     os.makedirs(pres, exist_ok=True)
@@ -81,6 +82,15 @@ def _text(plan):
     L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
     for sk in plan.get("skipped", []):
         L.append(f"SKIPPED: {sk['file']} - {sk['reason']}")
+    sr = plan.get("song_result")
+    if sr:
+        L.append("")
+        L.append(f"STUDIO PRO SONG WRITTEN: {sr['song']}")
+        L.append(f"  Channels set: {len(sr['matched'])}")
+        for k, lbl in (("sidechains", "Sidechain"), ("missing", "Note"), ("unmatched_channels", "Channel with no stem"),
+                       ("unmatched_tracks", "Stem with no channel")):
+            for v in sr[k]:
+                L.append(f"  {lbl}: {v}")
     if plan.get("pairs"):
         L.append("")
         L.append("MIC PAIRS (one instrument each)")
@@ -145,6 +155,19 @@ def _timeline_svg(plan):
                 parts.append(f'<rect x="{lab + b * cw:.1f}" y="{y + 2}" width="{max(cw - 0.5, 0.5):.1f}" height="{rowh - 5}" fill="#4C78A8" opacity="0.8"/>')
     parts.append("</svg>")
     return "".join(parts)
+
+
+def _song_html(plan):
+    sr = plan.get("song_result")
+    if not sr:
+        return ""
+    items = [f"<li><b>Sidechain:</b> {_e(v)}</li>" for v in sr["sidechains"]]
+    items += [f"<li><b>Note:</b> {_e(v)}</li>" for v in sr["missing"]]
+    items += [f"<li><b>Channel with no stem:</b> {_e(v)}</li>" for v in sr["unmatched_channels"]]
+    items += [f"<li><b>Stem with no channel:</b> {_e(v)}</li>" for v in sr["unmatched_tracks"]]
+    return (f"<h2>Studio Pro song</h2><p>Written: <code>{_e(sr['song'])}</code> — {len(sr['matched'])} channels set "
+            "(inserts, fader, pan, polarity, sidechains). Your original song is unchanged. Unused Compressor and "
+            "Pro EQ slots were set to neutral (1:1 / flat).</p>" + (f"<ul>{''.join(items)}</ul>" if items else ""))
 
 
 def _pairs_html(plan):
@@ -232,6 +255,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 <table><tr><th>Track</th><th>Role</th><th>Bus</th><th class=n>LUFS</th><th class=n>Fader</th><th class=n>Pan</th><th>Sends (dB)</th></tr>
 {''.join(rows)}</table>
 
+{_song_html(plan)}
 {_pairs_html(plan)}
 <h2>FX channels to create</h2>
 <table class=chain>{fx}</table>

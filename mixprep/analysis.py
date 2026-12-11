@@ -1,5 +1,6 @@
 """Per-track and cross-track analysis for Mix Prep (NumPy/SciPy only)."""
 import os
+import re
 
 import numpy as np
 from scipy import signal
@@ -73,7 +74,7 @@ class SilentTrack(Exception):
 class Track:
     def __init__(self, path):
         self.path = path
-        self.name = os.path.splitext(os.path.basename(path))[0]
+        self.name = re.sub(r"\(\d+\)$", "", os.path.splitext(os.path.basename(path))[0]).strip()
         self.role = guess_role(self.name)
         self.side = side_hint(self.name)
         self.info = ROLES[self.role]

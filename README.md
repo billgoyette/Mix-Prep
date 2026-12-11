@@ -12,6 +12,16 @@ starting-point mix script, plus a Fat Channel XT preset for each track that load
 ## Settings
 Style · Dynamics · Feel · Vocal position · Panning strategy · Depth/ambience · Delay use · Tempo (blank = estimate)
 
+## Write straight into a Studio Pro song (new in 0.5)
+1. In Studio Pro, load the edited, normalized tracks into a song (normal layout: `Song folder\Song.song`
+   + `Song folder\Media\`), name the tracks like the files, and put **Fat Channel, Pro EQ and Compressor**
+   on every channel (a second Compressor where you want both Comp 2 and a duck). Save.
+2. In Mix Prep, pick the **.song** file — the Media folder is found for you. Check the track list, analyze.
+3. Mix Prep writes **`<Song> (Mix Prep).song`** beside your song: every channel's Fat Channel, Pro EQ and
+   Compressor settings, fader, pan, mic-pair polarity flips and sidechains (e.g. Kick → Bass duck) are set.
+   Unused Compressor / Pro EQ slots are set neutral (1:1 / flat). **Your original song is never changed.**
+   Reports and preset files go in `Song folder\Mix Prep\`, never inside Media.
+
 ## Track list (new in 0.4)
 After you pick the folder, every file is listed with its guessed **role**, **pan** (Auto or a fixed position)
 and **place** in the mix (Front / Normal / Back). Fix anything it guessed wrong — e.g. set "Whit 1" to
