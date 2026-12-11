@@ -43,7 +43,8 @@ def cli(argv):
     print("Report:", report)
 
 
-PAN_CHOICES = ["Auto", "L100", "L75", "L50", "L35", "L20", "C", "R20", "R35", "R50", "R75", "R100"]
+PAN_CHOICES = ["L100", "L80", "L65", "L50", "L35", "L30", "L20", "L10", "C",
+               "R10", "R20", "R30", "R35", "R50", "R65", "R80", "R100", "Auto"]
 
 
 def pan_to_int(txt):
@@ -139,11 +140,33 @@ def gui():
                   [v["label"] for k, v in ROLES.items() if k not in ORDER]
     rows = []
     lasts = []
+    metas = []
+    playing = {"name": None}
 
     def stem(name):
         import re as _re
         base = _re.sub(r"\.[A-Za-z0-9]+$", "", name)
         return _re.sub(r"[\s_\-]*\(?\d+\)?$", "", base).strip().lower()
+
+    def pan_text(v):
+        v = int(v)
+        return "C" if v == 0 else (f"L{-v}" if v < 0 else f"R{v}")
+
+    def apply_defaults(*_):
+        """Fill in pan and place for every row you haven't set by hand, from roles, style and pan strategy."""
+        if not rows:
+            return
+        from mixprep.strategy import default_pans, default_places
+        entries = [dict(name=os.path.splitext(r[0])[0], role=LABEL_TO_ROLE.get(r[2].get(), "other"),
+                        stereo=m["stereo"], rms_db=m["rms_db"]) for r, m in zip(rows, metas)]
+        pans = default_pans(entries, vars_["panning"].get())
+        places = default_places(entries, vars_["style"].get())
+        for r, m, pv, pl, last in zip(rows, metas, pans, places, lasts):
+            if not m["pan_set"]:
+                r[3].set(pan_text(pv))
+            if not m["place_set"]:
+                r[4].set(pl)
+                last["place"] = pl
 
     def follow(idx, col, old, new):
         """Rows below with the same name stem that still had the old value take the new one."""
@@ -154,50 +177,107 @@ def gui():
             if stem(rows[j][0]) == st_ and rows[j][col].get() == old:
                 rows[j][col].set(new)
                 lasts[j]["role" if col == 2 else "place"] = new
+                if col == 4:
+                    metas[j]["place_set"] = True
+
+    def preview(path, btn):
+        try:
+            import winsound
+        except ImportError:
+            status.set("Preview plays on Windows only.")
+            return
+        if playing["name"] == path:
+            winsound.PlaySound(None, winsound.SND_PURGE)
+            playing["name"] = None
+            btn.configure(text="▶")
+            return
+        for w in inner.winfo_children():
+            if getattr(w, "_is_play", False):
+                w.configure(text="▶")
+        try:
+            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            playing["name"] = path
+            btn.configure(text="■")
+        except Exception as e:
+            status.set(f"Can't preview {os.path.basename(path)}: {e}")
 
     def scan(path):
+        from mixprep.quickscan import quick_scan
         for w in inner.winfo_children():
             w.destroy()
         rows.clear()
         lasts.clear()
+        metas.clear()
         if not path or not os.path.isdir(path):
             return
         files = list_audio_files(path)
-        for j, h in enumerate(("Use", "File", "Role", "Pan", "Place")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan", "Place", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
-        ttk.Label(inner, text="Pan Auto = center, unless a part has a partner (two guitars, two keys, toms, "
-                              "backing vocals) or an L/R name. Stereo tracks stay centered.",
-                  foreground="#777").grid(row=0, column=5, sticky="w", padx=12)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
+            status.set(f"Listening to {name} ({i}/{len(files)})…")
+            root.update_idletasks()
+            try:
+                qs = quick_scan(fp)
+            except Exception:
+                qs = dict(stereo=False, rms_db=-60.0, sound_role=None, sound_why="")
+            rkey = guess_role(os.path.splitext(name)[0])
+            note = ""
+            if rkey == "other" and qs.get("sound_role"):
+                rkey = qs["sound_role"]
+                note = f"by sound: {qs['sound_why']} - check"
+            if qs.get("stereo"):
+                note = ("stereo; " + note) if note else "stereo"
             use = tk.BooleanVar(value=True)
-            role = tk.StringVar(value=ROLES[guess_role(os.path.splitext(name)[0])]["label"])
-            pan = tk.StringVar(value="Auto")
+            role = tk.StringVar(value=ROLES[rkey]["label"])
+            pan = tk.StringVar(value="C")
             place = tk.StringVar(value="Normal")
             ttk.Checkbutton(inner, variable=use).grid(row=i, column=0, padx=4)
-            ttk.Label(inner, text=name[:38]).grid(row=i, column=1, sticky="w", padx=4)
+            pbtn = ttk.Button(inner, text="▶", width=3)
+            pbtn._is_play = True
+            pbtn.configure(command=lambda fp=fp, b=pbtn: preview(fp, b))
+            pbtn.grid(row=i, column=1, padx=2)
+            ttk.Label(inner, text=name[:34]).grid(row=i, column=2, sticky="w", padx=4)
             cb = ttk.Combobox(inner, textvariable=role, values=role_labels, state="readonly", width=17,
                               height=len(role_labels))
-            cb.grid(row=i, column=2, padx=4, pady=1)
-            ttk.Combobox(inner, textvariable=pan, values=PAN_CHOICES, state="readonly", width=6,
-                         height=len(PAN_CHOICES)).grid(row=i, column=3, padx=4)
+            cb.grid(row=i, column=3, padx=4, pady=1)
+            panb = ttk.Combobox(inner, textvariable=pan, values=PAN_CHOICES, state="readonly", width=6,
+                                height=len(PAN_CHOICES))
+            panb.grid(row=i, column=4, padx=4)
             pb = ttk.Combobox(inner, textvariable=place, values=PRIORITY_CHOICES, state="readonly", width=8)
-            pb.grid(row=i, column=4, padx=4)
+            pb.grid(row=i, column=5, padx=4)
+            ttk.Label(inner, text=note, foreground="#b06000" if "check" in note else "#777").grid(
+                row=i, column=6, sticky="w", padx=6)
             idx = len(rows)
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
+            metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
+                              pan_set=False, place_set=False))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
                 last["role"] = var.get()
+                apply_defaults()
 
             def on_place(_e=None, idx=idx, var=place, last=last):
+                metas[idx]["place_set"] = True
                 follow(idx, 4, last["place"], var.get())
                 last["place"] = var.get()
+
+            def on_pan(_e=None, idx=idx):
+                metas[idx]["pan_set"] = True
             cb.bind("<<ComboboxSelected>>", on_role)
             pb.bind("<<ComboboxSelected>>", on_place)
+            panb.bind("<<ComboboxSelected>>", on_pan)
             rows.append((name, use, role, pan, place))
-        status.set(f"{len(files)} audio files found. Check the roles, then analyze." if files else "No audio files in that folder.")
+        apply_defaults()
+        n_sound = sum(1 for w in inner.winfo_children() if isinstance(w, ttk.Label) and "by sound" in str(w.cget("text")))
+        status.set((f"{len(files)} audio files found. " +
+                    (f"{n_sound} role(s) guessed from the sound - check those (▶ to listen). " if n_sound else "") +
+                    "Pan and place are filled in from the roles; change any you like, then analyze.")
+                   if files else "No audio files in that folder.")
+    vars_["panning"].trace_add("write", apply_defaults)
+    vars_["style"].trace_add("write", apply_defaults)
 
     def browse():
         d = filedialog.askdirectory()

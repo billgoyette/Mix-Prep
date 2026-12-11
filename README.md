@@ -49,6 +49,17 @@ are quiet the whole mix is shifted down together so no fader goes above +6 (bala
   reduction). A limiter is suggested only for loudness previews — bypass it when exporting for mastering.
   Mix Prep also flags a reverb sitting on Main, since ReverbA/B sends now handle the space.
 
+## Track list defaults (new in 0.10)
+- **Role:** from the file name; when the name doesn't say, from the sound (kick, bass, snare, hats, toms,
+  vocal, pad, guitar, piano…) — those rows are marked "by sound — check". **▶** previews a track (Windows).
+- **Place:** Front = kick, snare, bass, lead vocal and the one key instrument (acoustic for country/folk,
+  electric for rock/indie, piano for ballads/worship — the loudest of that kind). Normal = backing vocals and
+  supporting instruments. Back = pads, strings, choir, organ, room, loops/percussion, effects.
+- **Pan:** filled in as real values from the Panning strategy: stereo tracks, kick, snare, bass and lead vocal
+  centered; parts with a partner spread (same instrument first, e.g. EG 1-4, then within a family, e.g.
+  AG + EG); two mics of one source share a position. Change the strategy and every pan you haven't
+  touched updates.
+
 ## Track list (new in 0.4)
 After you pick the folder, every file is listed with its guessed **role**, **pan** (Auto or a fixed position)
 and **place** in the mix (Front / Normal / Back). Fix anything it guessed wrong — e.g. set "Whit 1" to
