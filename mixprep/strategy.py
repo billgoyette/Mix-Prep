@@ -652,6 +652,18 @@ def _levels(recs, tracks, st, pairs):
         pl = prio_label(t)
         if not (t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront"):
             r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
+    leads = [(r, t) for r, t in zip(recs, tracks) if t.role == "lead_vocal"]
+    if leads:
+        lr, lt = leads[0]
+        lead_hit = lt.m["level_p98"] + lr["_fader"]
+        for r, t in zip(recs, tracks):
+            if t.role in ("lead_vocal", "kick", "snare", "toms", "bass", "overheads", "room", "drums"):
+                continue
+            room = -6.0 if prio_label(t) == "Back" else -3.0
+            cap = lead_hit + room - t.m["level_p98"]
+            if r["_fader"] > cap + 0.5:
+                r["_fader"] = cap
+                r["level_why"] += "; capped so its loudest moments stay under the lead vocal"
     top = max(r["_fader"] for r in recs)
     shift = min(0.0, 6.0 - top)
     st["_fader_shift"] = round(shift, 1)
@@ -788,7 +800,7 @@ def build_plan(result, settings):
     _kick_bass_eq(recs, tracks)
     conflicts = apply_conflicts(recs, tracks, result["conflicts"], st, pair_names)
     _levels(recs, tracks, st, pairs)
-    mix_balance = balance(tracks, recs, st, prio)
+    mix_balance = balance(tracks, recs, st, prio, pairs)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
         # one Compressor per channel: a duck wins over Comp 2 (Fat Channel already levels the track)

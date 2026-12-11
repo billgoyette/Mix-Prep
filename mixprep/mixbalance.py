@@ -65,6 +65,9 @@ def track_band_power(t, fader_db, cuts=None):
     return 10 ** (lvl / 10)
 
 
+PAIRS = []   # set by balance(): (index a, index b, correlation after alignment)
+
+
 def predict(tracks, recs, extra_cuts=None):
     total = np.zeros(len(BAND_CENTERS))
     per = []
@@ -74,13 +77,19 @@ def predict(tracks, recs, extra_cuts=None):
         p = track_band_power(t, r["fader_db"], cuts)
         per.append(p)
         total += p
+    # two mics on one source add coherently in the lows (up to +3 dB over unrelated tracks)
+    for a, b, rho in PAIRS:
+        w = np.clip(1.0 - np.log2(np.maximum(BAND_CENTERS, 1) / 250.0), 0, 1)   # full below 250 Hz, gone by 500 Hz
+        extra = 2 * rho * w * np.sqrt(per[a] * per[b])
+        total += extra
+        per[a] = per[a] + extra / 2
+        per[b] = per[b] + extra / 2
     return total, per
 
 
-# Measured correction: real exported mixes vs Mix Prep's prediction for the same plan (octave dB),
-# from two Fearfully Wonderfully mixes (both showed the same pattern). The stem-sum model under-reads
-# the lows and the very top. Refine as more songs are measured.
-CALIBRATION = [5.3, 3.6, 3.2, 1.6, 0.0, -0.2, 0.7, 2.0, 5.6]
+# Measured correction: real exported mixes vs Mix Prep's prediction (octave dB), what two different songs
+# (Fearfully Wonderfully, Fighter) agree on once mic pairs are summed coherently (see predict()).
+CALIBRATION = [0.5, 1.2, 2.8, 1.5, 0.0, -0.2, 0.8, 1.4, 4.5]
 
 
 def relative_to_1k(total):
@@ -127,8 +136,11 @@ def _octave_diff(tracks, recs, tgt):
     return np.array(out), total, per
 
 
-def balance(tracks, recs, st, prio):
+def balance(tracks, recs, st, prio, pairs=()):
     """Close the gap between the predicted mix and the mix-style target, octave by octave."""
+    idx = {t.name: i for i, t in enumerate(tracks)}
+    PAIRS[:] = [(idx[p["primary"]], idx[p["secondary"]], abs(p.get("corr_best", 0.0)))
+                for p in pairs if p["primary"] in idx and p["secondary"] in idx]
     name = st.get("mix_style") or "Auto (from style)"
     if name not in MIX_STYLES:
         name = AUTO.get(st["style"], "Natural / Americana")
