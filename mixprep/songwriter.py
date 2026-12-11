@@ -34,12 +34,12 @@ def _set_attr(tag, attr, value):
     return re.sub(r"(\s*/?>)$", f' {attr}="{value}"\\1', tag, count=1)
 
 
-def _channels(xml):
-    """(start, end, label) for each audio track channel block."""
+def _channels(xml, kind="AudioTrackChannel"):
+    """(start, end, label) for each channel block of one kind."""
     out = []
-    for m in re.finditer(r"<AudioTrackChannel\b[^>]*>", xml):
+    for m in re.finditer(rf"<{kind}\b[^>]*>", xml):
         lab = re.search(r'\blabel="([^"]*)"', m.group(0))
-        end = xml.find("</AudioTrackChannel>", m.end())
+        end = xml.find(f"</{kind}>", m.end())
         if lab and end > 0:
             out.append((m.start(), end, lab.group(1)))
     return out
@@ -128,6 +128,97 @@ def _send_block(dest_uid, friendly, n, indent):
             f'{t}</Attributes>\n')
 
 
+def _fxkey(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _set_xml_attrs(text, values):
+    for k, v in values.items():
+        text = re.sub(rf'\b{k}="[^"]*"', f'{k}="{v}"', text, count=1)
+    return text
+
+
+def _fx_state(old, cls, params):
+    """New .fxpreset text for Mixverb / Beat Delay, based on the song's own state file."""
+    if cls == "Mixverb" and params["kind"] == "reverb":
+        return _set_xml_attrs(old, dict(predelay=f"{params['predelay']:.4f}", size=f"{params['size']:.3f}",
+                                        damp=f"{params['damp']:.3f}", width="1", mix="1", gateactive="0"))
+    if cls == "Beat Delay" and params["kind"] == "delay":
+        return _set_xml_attrs(old, dict(beatsnu=f"{params['beats']:.4f}", feedback=f"{params['feedback']:g}",
+                                        locut=f"{params['locut']:g}", hicut=f"{params['hicut']:g}", mix="100"))
+    return None
+
+
+def _fx_send_block(dest_uid, friendly, n, level, indent):
+    pid = "{" + str(uuid.uuid4()).upper() + "}"
+    t = indent
+    return (f'{t}<Attributes name="Send{n:02d}" bypass="0" prefader="0" level="{level!r}" pan="0.5">\n'
+            f'{t}\t<Connection x:id="destination" objectID="{dest_uid}/Input" friendlyName="{friendly}"/>\n'
+            f'{t}\t<Attributes x:id="Panner" panX1="0.5" panX2="0" panWidth="1" stereoMode="0" spatialObjectMode="0"\n'
+            f'{t}\t            panMode="0" name="Panner">\n'
+            f'{t}\t\t<UID x:id="uniqueID" uid="{pid}"/>\n'
+            f'{t}\t</Attributes>\n'
+            f'{t}</Attributes>\n')
+
+
+def _add_send(xml, channel_label, block_text_fn):
+    chans = _channels(xml)
+    hit = [c for c in chans if _norm(c[2]) == _norm(channel_label)]
+    if not hit:
+        return xml, False
+    start, end, label = hit[0]
+    block = xml[start:end]
+    sm = re.search(r'<Attributes x:id="Sends">(.*?)(\n(\t*)<Attributes x:id="Presets" pname="[^"]*" dirty="\d"/>)', block, re.S)
+    if not sm:
+        return xml, False
+    n = len(re.findall(r'<Attributes name="Send\d+"', sm.group(1))) + 1
+    ins = block_text_fn(n, sm.group(3))
+    at = start + sm.start(2) + 1
+    return xml[:at] + ins + xml[at:], True
+
+
+def _apply_fx(xml, files, plan, report):
+    """Set the four FX channels' effects and every track's sends to them."""
+    fxdefs = {_fxkey(f["name"]): f for f in plan.get("fx_channels", [])}
+    found = {}
+    for start, end, label in _channels(xml, "AudioEffectChannel"):
+        f = fxdefs.get(_fxkey(label))
+        if not f:
+            continue
+        block = xml[start:end]
+        uid = re.search(r'<UID x:id="uniqueID" uid="(\{[^}]*\})"', block).group(1)
+        found[_fxkey(label)] = (uid, label)
+        slot = re.search(r'<Attributes x:id="deviceData" name="([^"]*)">.*?<String x:id="presetPath" text="([^"]*)"/>', block, re.S)
+        cls = re.search(r'<Attributes x:id="classInfo"[^>]*\bname="([^"]*)"', block)
+        if slot and cls and f.get("params") and slot.group(2) in files:
+            new = _fx_state(files[slot.group(2)].decode("utf-8-sig"), cls.group(1), f["params"])
+            if new:
+                files[slot.group(2)] = b"\xef\xbb\xbf" + new.encode("utf-8")
+                report["fx"].append(f"{label}: {cls.group(1)} set ({f['use']})")
+            else:
+                report["fx"].append(f"{label}: {cls.group(1)} left as is (Mix Prep writes Mixverb and Beat Delay settings)")
+    for k, f in fxdefs.items():
+        if k not in found:
+            report["missing"].append(f"No FX channel named '{f['name']}' - its sends were skipped")
+    # clear old sends to these FX channels, then add the plan's
+    for uid, _ in found.values():
+        xml = re.sub(r'\s*<Attributes name="Send\d+"[^>]*>\s*<Connection x:id="destination" objectID="'
+                     + re.escape(uid) + r'/Input"[^>]*/>\s*<Attributes x:id="Panner".*?</Attributes>\s*</Attributes>',
+                     "", xml, flags=re.S)
+    n_sends = 0
+    for r in plan["tracks"]:
+        for snd in r.get("sends", []):
+            hit = found.get(_fxkey(snd["fx"]))
+            if not hit:
+                continue
+            uid, label = hit
+            level = 10 ** (snd["level_db"] / 20.0)
+            xml, ok = _add_send(xml, r["name"], lambda n, ind: _fx_send_block(uid, label, n, level, ind))
+            n_sends += ok
+    report["fx"].append(f"{n_sends} sends added to the FX channels")
+    return xml
+
+
 def apply_to_song(song_path, plan, out_path=None, progress=None):
     if out_path is None:
         base, ext = os.path.splitext(song_path)
@@ -143,7 +234,7 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
 
     by_norm = {_norm(r["name"]): r for r in plan["tracks"]}
     pairs = {p["secondary"]: p for p in plan.get("pairs", [])}
-    report = dict(matched=[], unmatched_channels=[], unmatched_tracks=[], missing=[], sidechains=[])
+    report = dict(matched=[], unmatched_channels=[], unmatched_tracks=[], missing=[], sidechains=[], fx=[])
     edits_presets = {}
     sidechain_jobs = []   # (source track name, dest dev uid, friendly)
 
@@ -224,6 +315,7 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
         xml = xml[:at] + ins + xml[at:]
         report["sidechains"].append(f"{label} -> {friendly.split(' · ')[0]} ({friendly.split(' · ')[-1].replace('/SC', '')})")
 
+    xml = _apply_fx(xml, files, plan, report)
     report["unmatched_tracks"] = [r["name"] for r in plan["tracks"] if _norm(r["name"]) not in seen]
     files[MIXER] = (b"\xef\xbb\xbf" if bom else b"") + xml.encode("utf-8")
     files.update(edits_presets)

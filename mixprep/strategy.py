@@ -69,23 +69,34 @@ def build_fx_channels(st, bpm):
     dq = f" = {note_ms(bpm, 0.75):.0f} ms" if bpm else ""
     d = st["delay"]
     fb = {"Minimal": 15, "Slapback": 18, "Rhythmic": 25, "Ambient": 40}[d]
+    def size(dec):
+        return round(clamp(dec / 3.0, 0.1, 0.9), 3)
     fx = [
-        dict(name="Reverb A", use="vocal plate", plugin="Room Reverb or Open Air (plate IR)",
-             settings=f"Decay {decay * 0.85:.1f} s, pre-delay {pre:.0f} ms, low cut 250 Hz, high cut 8 kHz, 100% wet"),
-        dict(name="Reverb B", use="room/hall", plugin="Room Reverb",
-             settings=f"Decay {decay:.1f} s, pre-delay {pre * 0.6:.0f} ms, low cut 200 Hz, high cut 7 kHz, 100% wet"),
+        dict(name="Reverb A", use="vocal plate", plugin="Mixverb (or Room Reverb / Open Air plate)",
+             settings=f"Decay ~{decay * 0.85:.1f} s (Mixverb size {size(decay * 0.85) * 100:.0f}%, damping 30%), "
+                      f"pre-delay {pre:.0f} ms, 100% wet",
+             params=dict(kind="reverb", predelay=pre / 1000, size=size(decay * 0.85), damp=0.3)),
+        dict(name="Reverb B", use="room/hall", plugin="Mixverb (or Room Reverb)",
+             settings=f"Decay ~{decay:.1f} s (Mixverb size {size(decay) * 100:.0f}%, damping 50%), "
+                      f"pre-delay {pre * 0.6:.0f} ms, 100% wet",
+             params=dict(kind="reverb", predelay=pre * 0.6 / 1000, size=size(decay), damp=0.5)),
     ]
+    slap_beats = round(max(0.110 * bpm / 60.0, 0.0625), 4) if bpm else 0.1875
     if d == "Slapback":
-        fx.append(dict(name="Delay A", use="slapback", plugin="Analog Delay",
-                       settings="Time 110 ms (90-130 to taste), feedback 0-10%, low cut 300 Hz, high cut 4 kHz, 100% wet"))
-        fx.append(dict(name="Delay B", use="1/4 note", plugin="Analog Delay (tempo sync)",
-                       settings=f"1/4 note{q}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet"))
+        fx.append(dict(name="Delay A", use="slapback", plugin="Beat Delay (or Analog Delay)",
+                       settings="Time ~110 ms (90-130 to taste), feedback 8%, low cut 300 Hz, high cut 4 kHz, 100% wet",
+                       params=dict(kind="delay", beats=slap_beats, feedback=8, locut=300, hicut=4000)))
+        fx.append(dict(name="Delay B", use="1/4 note", plugin="Beat Delay (or Analog Delay, tempo sync)",
+                       settings=f"1/4 note{q}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet",
+                       params=dict(kind="delay", beats=1.0, feedback=fb, locut=250, hicut=5000)))
     else:
-        fx.append(dict(name="Delay A", use="1/4 note", plugin="Analog Delay (tempo sync)",
-                       settings=f"1/4 note{q}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet"))
-        fx.append(dict(name="Delay B", use="dotted 1/8", plugin="Analog Delay (tempo sync)",
+        fx.append(dict(name="Delay A", use="1/4 note", plugin="Beat Delay (or Analog Delay, tempo sync)",
+                       settings=f"1/4 note{q}, feedback {fb}%, low cut 250 Hz, high cut 5 kHz, 100% wet",
+                       params=dict(kind="delay", beats=1.0, feedback=fb, locut=250, hicut=5000)))
+        fx.append(dict(name="Delay B", use="dotted 1/8", plugin="Beat Delay (or Analog Delay, tempo sync)",
                        settings=f"Dotted 1/8{dq}, feedback {max(fb - 5, 10)}%, low cut 300 Hz, high cut 4.5 kHz, "
-                                f"100% wet; try it into Reverb B"))
+                                f"100% wet; try it into Reverb B",
+                       params=dict(kind="delay", beats=0.75, feedback=max(fb - 5, 10), locut=300, hicut=4500)))
     return fx
 
 

@@ -15,11 +15,13 @@ Style · Dynamics · Feel · Vocal position · Panning strategy · Depth/ambienc
 ## Write straight into a Studio Pro song (new in 0.5)
 1. In Studio Pro, load the edited, normalized tracks into a song (normal layout: `Song folder\Song.song`
    + `Song folder\Media\`), name the tracks like the files, and put **Fat Channel, Pro EQ and Compressor**
-   on every channel (a second Compressor where you want both Comp 2 and a duck). Save.
+   on every channel (in that order), plus four FX channels named **ReverbA, ReverbB, DelayA, DelayB**
+   (Mixverb on the reverbs, Beat Delay on the delays). No sends needed - Mix Prep adds them. Save.
 2. In Mix Prep, pick the **.song** file — the Media folder is found for you. Check the track list, analyze.
 3. Mix Prep writes **`<Song> (Mix Prep).song`** beside your song: every channel's Fat Channel, Pro EQ and
-   Compressor settings, fader, pan, mic-pair polarity flips and sidechains (e.g. Kick → Bass duck) are set.
-   Unused Compressor / Pro EQ slots are set neutral (1:1 / flat). **Your original song is never changed.**
+   Compressor settings, fader, pan, mic-pair polarity flips, sidechains (e.g. Kick → Bass duck), the
+   reverb/delay settings (size, damping, pre-delay, tempo-synced delay times) and every track's sends are set.
+   Each channel's one Compressor either ducks (sidechained) or glues (Comp 2); unused slots are set neutral. **Your original song is never changed.**
    Reports and preset files go in `Song folder\Mix Prep\`, never inside Media.
 
 ## Track list (new in 0.4)

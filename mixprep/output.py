@@ -87,7 +87,7 @@ def _text(plan):
         L.append("")
         L.append(f"STUDIO PRO SONG WRITTEN: {sr['song']}")
         L.append(f"  Channels set: {len(sr['matched'])}")
-        for k, lbl in (("sidechains", "Sidechain"), ("missing", "Note"), ("unmatched_channels", "Channel with no stem"),
+        for k, lbl in (("fx", "FX"), ("sidechains", "Sidechain"), ("missing", "Note"), ("unmatched_channels", "Channel with no stem"),
                        ("unmatched_tracks", "Stem with no channel")):
             for v in sr[k]:
                 L.append(f"  {lbl}: {v}")
@@ -161,12 +161,13 @@ def _song_html(plan):
     sr = plan.get("song_result")
     if not sr:
         return ""
-    items = [f"<li><b>Sidechain:</b> {_e(v)}</li>" for v in sr["sidechains"]]
+    items = [f"<li><b>FX:</b> {_e(v)}</li>" for v in sr.get("fx", [])]
+    items += [f"<li><b>Sidechain:</b> {_e(v)}</li>" for v in sr["sidechains"]]
     items += [f"<li><b>Note:</b> {_e(v)}</li>" for v in sr["missing"]]
     items += [f"<li><b>Channel with no stem:</b> {_e(v)}</li>" for v in sr["unmatched_channels"]]
     items += [f"<li><b>Stem with no channel:</b> {_e(v)}</li>" for v in sr["unmatched_tracks"]]
     return (f"<h2>Studio Pro song</h2><p>Written: <code>{_e(sr['song'])}</code> — {len(sr['matched'])} channels set "
-            "(inserts, fader, pan, polarity, sidechains). Your original song is unchanged. Unused Compressor and "
+            "(inserts, fader, pan, polarity, sidechains, FX sends). Your original song is unchanged. Unused Compressor and "
             "Pro EQ slots were set to neutral (1:1 / flat).</p>" + (f"<ul>{''.join(items)}</ul>" if items else ""))
 
 
