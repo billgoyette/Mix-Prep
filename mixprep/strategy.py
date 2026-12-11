@@ -256,11 +256,13 @@ def _assign_fat_eq(r):
     """Place EQ candidates onto Fat Channel's 4 bands; overflow goes to Pro EQ notes."""
     merged = []
     for c in sorted(r["eq_candidates"], key=lambda c: -c["prio"]):
-        hit = next((m for m in merged if abs(math.log2(m["freq"] / c["freq"])) < 1 / 3), None)
+        hit = next((m for m in merged if abs(math.log2(m["freq"] / c["freq"])) < 1 / 3
+                    and bool(m.get("shelf")) == bool(c.get("shelf"))), None)
         if hit is None:
             merged.append(dict(c))
         elif (hit["gain"] < 0) == (c["gain"] < 0):
-            hit["gain"] = round(clamp(hit["gain"] + c["gain"] * 0.5, -5, 3), 1)
+            share = 1.0 if c.get("locked") or hit.get("locked") else 0.5
+            hit["gain"] = round(clamp(hit["gain"] + c["gain"] * share, -6, 4.5), 1)
             hit["q"] = min(hit.get("q", 0.8), c.get("q", 0.8))
             if c["why"] not in hit["why"]:
                 hit["why"] += "; " + c["why"]
@@ -269,7 +271,7 @@ def _assign_fat_eq(r):
     for c in merged:
         opts = [b for b in (1, 2, 3, 4) if b not in used and FC_BANDS[b][0] <= c["freq"] <= FC_BANDS[b][1]]
         if c.get("shelf"):
-            opts = [b for b in opts if b in (1, 4)] or opts
+            opts = [b for b in opts if b == (1 if c["freq"] < 1000 else 4)] or opts
         # prefer the band whose range centre is nearest in log frequency
         opts.sort(key=lambda b: abs(math.log(c["freq"] / math.sqrt(FC_BANDS[b][0] * FC_BANDS[b][1]))))
         if opts:
@@ -639,57 +641,55 @@ def _levels(recs, tracks, st, pairs):
             r["notes"].append(f"Very hot track ({g:+.0f} dB): lower its clip gain instead of riding the fader that low")
 
 
+PAN_FAMILY = {"acoustic": "guitars", "electric": "guitars", "lead_guitar": "leads", "steel": "leads",
+              "dobro": "leads", "fiddle": "leads", "harmonica": "leads", "mandolin": "strings", "banjo": "strings",
+              "piano": "keys", "organ": "keys", "pad": "keys", "strings": "keys", "choir": "keys",
+              "toms": "toms", "bgv": "bgv", "percussion": "perc", "hats": "perc", "other": "other"}
+
+
 def _pans(recs, tracks, st, pairs):
+    """Center by default. Spread only parts that have a partner: two guitars, two keys,
+    toms, backing vocals, or tracks named L/R. Stereo tracks stay centered."""
     strat = st["panning"]
-    side = {"Natural stage": 50, "Wide": 80, "LCR": 100, "Narrow": 30}[strat]
-    free = {"Natural stage": 35, "Wide": 60, "LCR": 100, "Narrow": 20}[strat]
+    wide = {"Natural stage": 50, "Wide": 80, "LCR": 100, "Narrow": 30}[strat]
+    gtr = {"Natural stage": 80, "Wide": 100, "LCR": 100, "Narrow": 40}[strat]
     secondary = {p["secondary"]: p["primary"] for p in pairs}
-    balance = 0
-    by_role = {}
+    groups = {}
     for r, t in zip(recs, tracks):
+        r["pan"], r["pan_note"] = 0, "Centered (no partner to balance it against)"
         if t.is_stereo:
-            r["pan"], r["pan_note"] = 0, "Stereo track: centered, its own width does the spreading"
+            r["pan_note"] = "Stereo track: centered, its own width does the spreading"
             continue
-        if t.info["pan"] == "center":
-            r["pan"], r["pan_note"] = 0, "Anchor in the center"
+        if t.info["pan"] == "center" or t.name in secondary:
+            r["pan_note"] = "Anchor in the center"
             continue
-        if t.name in secondary:
+        groups.setdefault(PAN_FAMILY.get(t.role, "other"), []).append((r, t))
+    for fam, items in groups.items():
+        named = [(r, t) for r, t in items if t.side]
+        if len(items) < 2 and not named:
             continue
-        by_role.setdefault(t.role, []).append((r, t))
-    for role, items in by_role.items():
-        amt = side if ROLES[role]["pan"] in ("side", "wide") else free
-        if len(items) == 1:
-            r, t = items[0]
-            sign = -1 if t.side == "L" else 1 if t.side == "R" else (1 if balance <= 0 else -1)
-            r["pan"] = sign * amt
-            r["pan_note"] = f"Named {t.side} side" if t.side else "Placed to balance the other parts"
-            balance += sign
-        else:
-            n = len(items)
-            for k, (r, t) in enumerate(items):
-                sign = (-1 if t.side == "L" else 1) if t.side else (-1 if k % 2 == 0 else 1)
-                pos = amt if (t.side or n <= 2) else amt * (1 - 0.35 * (k // 2))
-                r["pan"] = sign * round(pos)
-                r["pan_note"] = f"Spread with the other {ROLES[role]['label'].lower()} parts"
+        amt = gtr if fam == "guitars" else wide
+        n = len(items)
+        for k, (r, t) in enumerate(items):
+            if t.side:
+                sign = -1 if t.side == "L" else 1
+                pos = amt
+            else:
+                sign = -1 if k % 2 == 0 else 1
+                pos = amt if n <= 2 else amt * (1 - 0.35 * (k // 2))
+            r["pan"] = sign * round(pos)
+            r["pan_note"] = f"Spread against the other {fam}" if n > 1 else f"Named {t.side} side"
     by_name = {r["name"]: r for r in recs}
-    for r in recs:
-        p = r.get("pan_away_from")
-        if p and p in by_name and by_name[p].get("pan", 0) != 0 and r.get("pan", 0) == by_name[p].get("pan"):
-            r["pan"] = -r["pan"]
-            r["pan_note"] = f"Opposite {p} to separate them"
     for name, prim in secondary.items():
         if name in by_name and prim in by_name:
             by_name[name]["pan"] = by_name[prim].get("pan", 0)
             by_name[name]["pan_note"] = f"Same position as {prim} (one instrument)"
-    # user choices from the track list win
     for r, t in zip(recs, tracks):
         ov = (getattr(t, "override", {}) or {}).get("pan")
         if ov not in (None, "", "Auto"):
             r["pan"] = int(ov)
             r["pan_note"] = "Set in the track list"
     for r in recs:
-        r.setdefault("pan", 0)
-        r.setdefault("pan_note", "")
         r["pan_text"] = fmt_pan(r["pan"])
         r["pan_value"] = round(0.5 + r["pan"] / 200.0, 3)   # Studio Pro scripting scale 0..1
 

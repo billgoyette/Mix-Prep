@@ -31,7 +31,11 @@ compares it with a **Mix style** target: **Modern Nashville** (mid-forward, brig
 or **Worship** — or *Auto*, picked from the musical style. Where several parts pile up in the same
 range (e.g. five keyboard parts at 250-400 Hz) it cuts the supporting parts there, never the lead vocal
 and never the kick/bass low end; if the top end runs dark it adds gentle air on vocal, overheads and
-acoustic. The report shows the predicted curve against the target and every move it made.
+acoustic. Since 0.7.1 this is a closed loop: it keeps adjusting octave by octave (low shelves on kick/bass,
+build-up cuts, presence and air lifts, and as a last resort a 1 dB fader trim on supporting parts) until the
+predicted mix is within about 1 dB of the target, so no master EQ is needed. The report shows the predicted
+curve against the target and every move it made.
+Panning: Auto = center, unless a part has a partner (two guitars, two keys, toms, BGVs) or an L/R name.
 Also in 0.7: about 1 dB less compression per compressor on Balanced, brighter reverbs, and when stems
 are quiet the whole mix is shifted down together so no fader goes above +6 (balance unchanged).
 

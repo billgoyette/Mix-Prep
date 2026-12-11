@@ -126,6 +126,9 @@ def gui():
         files = list_audio_files(path)
         for j, h in enumerate(("Use", "File", "Role", "Pan", "Place")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
+        ttk.Label(inner, text="Pan Auto = center, unless a part has a partner (two guitars, two keys, toms, "
+                              "backing vocals) or an L/R name. Stereo tracks stay centered.",
+                  foreground="#777").grid(row=0, column=5, sticky="w", padx=12)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
             use = tk.BooleanVar(value=True)

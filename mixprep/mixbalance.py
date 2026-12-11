@@ -45,8 +45,14 @@ def track_band_power(t, fader_db, cuts=None):
     """Linear band power of one track as it will sit in the mix."""
     lvl = t.m["lufs"] + fader_db + t.band_avg_db       # band levels, dB
     if cuts:
-        for f, g, q in cuts:
-            w = np.exp(-0.5 * (np.log2(BAND_CENTERS / f) * q * 1.5) ** 2)
+        for c in cuts:
+            f, g, q = c[0], c[1], c[2]
+            shelf = c[3] if len(c) > 3 else False
+            x = np.log2(BAND_CENTERS / f)
+            if shelf:
+                w = 1 / (1 + np.exp(-3 * x)) if f >= 1000 else 1 / (1 + np.exp(3 * x))
+            else:
+                w = np.exp(-0.5 * (x * q * 1.5) ** 2)
             lvl = lvl + g * w
     return 10 ** (lvl / 10)
 
@@ -55,7 +61,7 @@ def predict(tracks, recs, extra_cuts=None):
     total = np.zeros(len(BAND_CENTERS))
     per = []
     for t, r in zip(tracks, recs):
-        cuts = [(c["freq"], c["gain"], c.get("q", 1.0)) for c in r.get("eq_candidates", [])]
+        cuts = [(c["freq"], c["gain"], c.get("q", 1.0), bool(c.get("shelf"))) for c in r.get("eq_candidates", [])]
         cuts += (extra_cuts or {}).get(r["name"], [])
         p = track_band_power(t, r["fader_db"], cuts)
         per.append(p)
@@ -69,85 +75,121 @@ def relative_to_1k(total):
     return _db(total) - _db(total[k].sum())
 
 
-PROTECT_LOW = ("kick", "bass", "drums")
-PROTECT_BODY = ("snare", "toms")   # their body lives around 100-250 Hz
+LOW_OWNERS = ("kick", "bass", "drums")
+PROTECT_BODY = ("snare", "toms")          # their body lives around 100-250 Hz
 NEVER_CUT = ("lead_vocal",)
-AIR_ORDER = ("lead_vocal", "overheads", "acoustic", "bgv", "snare", "mandolin", "piano", "hats")
+AIR_ROLES = ("lead_vocal", "overheads", "acoustic", "bgv", "hats", "snare", "mandolin", "piano", "percussion")
+PRESENCE_ROLES = ("lead_vocal", "acoustic", "snare", "electric", "bgv")
+MAX_CUT, MAX_BOOST = -6.0, 4.5
+
+
+def _adjust(r, freq, gain, q, shelf, why):
+    """Add gain to the track's EQ move at this spot (or create one). Returns the gain actually added."""
+    for c in r["eq_candidates"]:
+        if bool(c.get("shelf")) == shelf and abs(math.log2(c["freq"] / freq)) < 0.34:
+            new = max(MAX_CUT, min(MAX_BOOST, c["gain"] + gain))
+            added = new - c["gain"]
+            if abs(added) < 0.1:
+                return 0.0
+            c["gain"] = round(new, 1)
+            c["prio"] = max(c.get("prio", 50), 66)
+            c.setdefault("locked", True)
+            if why not in c["why"]:
+                c["why"] += "; " + why
+            return added
+    g = max(MAX_CUT, min(MAX_BOOST, gain))
+    r["eq_candidates"].append(dict(freq=round(freq), gain=round(g, 1), q=q, shelf=shelf, prio=66, locked=True, why=why))
+    return g
+
+
+def _octave_diff(tracks, recs, tgt):
+    total, per = predict(tracks, recs)
+    rel = relative_to_1k(total)
+    out = []
+    for c in OCT:
+        sel = (BAND_CENTERS >= c / 2 ** 0.5) & (BAND_CENTERS < c * 2 ** 0.5)
+        out.append(float(_db((10 ** (rel[sel] / 10)).sum()) - _db((10 ** (tgt[sel] / 10)).sum())))
+    return np.array(out), total, per
 
 
 def balance(tracks, recs, st, prio):
-    """Add build-up cuts and air shelves as EQ candidates. Returns a report dict."""
+    """Close the gap between the predicted mix and the mix-style target, octave by octave."""
     name = st.get("mix_style") or "Auto (from style)"
     if name not in MIX_STYLES:
         name = AUTO.get(st["style"], "Natural / Americana")
     tgt = target_curve(name)
-    extra = {}
+    log = {}
+    done = set()
+    trims = {}
+    for _ in range(40):
+        diff, total, per = _octave_diff(tracks, recs, tgt)
+        diff = diff - diff[OCT.index(1000)]          # 1 kHz is the anchor
+        ad = np.abs(diff)
+        for j in done:
+            ad[j] = 0
+        k = int(np.argmax(ad))
+        d = float(diff[k])
+        if abs(d) < 1.0:
+            break
+        f = OCT[k]
+        sel = (BAND_CENTERS >= f / 2 ** 0.5) & (BAND_CENTERS < f * 2 ** 0.5)
+        shares = np.array([p[sel].sum() for p in per]) / max(total[sel].sum(), 1e-30)
+        step = max(-2.0, min(2.0, -d))
+        moved = []
+        if d > 0:   # too much energy here: cut the main contributors
+            order = [i for i in np.argsort(-shares) if shares[i] >= 0.05]
+            for i in order:
+                t = tracks[i]
+                if t.role in NEVER_CUT and f >= 500:
+                    continue
+                if f in (250,) and t.role in PROTECT_BODY:
+                    continue
+                if f <= 125 and t.role not in LOW_OWNERS and shares[i] < 0.2:
+                    continue
+                shelf = f <= 125 or f >= 8000
+                fr = 160 if f <= 125 else (9000 if f >= 8000 else f)
+                why = (f"Mix too heavy at {f if f < 1000 else str(f // 1000) + 'k'}"
+                       f"{' Hz' if f < 1000 else 'Hz'} vs the {name} target")
+                if _adjust(recs[i], fr, step, 0.9 if not shelf else 0.7, shelf, why):
+                    moved.append(t.name)
+                if len(moved) >= (3 if f > 125 else 2):
+                    break
+        else:       # too little energy: lift the parts that carry this range
+            roles = AIR_ROLES if f >= 8000 else PRESENCE_ROLES if f >= 2000 else LOW_OWNERS if f <= 125 else ()
+            cands = [i for i in np.argsort(-shares) if tracks[i].role in roles]
+            for i in cands[:4]:
+                shelf = f >= 8000 or f <= 125
+                fr = 10000 if f >= 8000 else (80 if f <= 125 else f)
+                why = (f"Mix short of {f if f < 1000 else str(f // 1000) + 'k'}{' Hz' if f < 1000 else 'Hz'} "
+                       f"vs the {name} target")
+                if _adjust(recs[i], fr, step, 0.7 if shelf else 1.0, shelf, why):
+                    moved.append(tracks[i].name)
+        if not moved and d > 0 and f < 1000:
+            # EQ is used up on these parts: pull the biggest supporting contributor down a little
+            for i in [i for i in np.argsort(-shares) if shares[i] >= 0.1]:
+                t = tracks[i]
+                if t.role in NEVER_CUT or t.role in LOW_OWNERS and f > 125 or prio(t) >= 85 and f > 125:
+                    continue
+                if trims.get(i, 0) > -3:
+                    recs[i]["fader_db"] = round(recs[i]["fader_db"] - 1.0, 1)
+                    trims[i] = trims.get(i, 0) - 1
+                    recs[i]["notes"].append(f"Fader lowered 1 dB to ease the mix build-up around {f} Hz")
+                    moved.append(t.name + " (fader)")
+                    break
+        if not moved:
+            done.add(k)
+            continue
+        key = (f, "cut" if d > 0 else "lift")
+        log.setdefault(key, set()).update(moved)
     actions = []
-    bands = BAND_CENTERS
-    for _ in range(8):
-        total, per = predict(tracks, recs, extra)
-        rel = relative_to_1k(total)
-        # compare octave-wide power around each band, so one note doesn't trigger a cut
-        # but a broad pile-up does
-        k3 = np.ones(3) / 3
-        sm = _db(np.convolve(10 ** (rel / 10), k3, mode="same")) - _db(np.convolve(10 ** (tgt / 10), k3, mode="same"))
-        zone = ((bands >= 160) & (bands <= 800)) | ((bands >= 2000) & (bands <= 6300))
-        cand = np.where(zone, sm, -99)
-        k = int(np.argmax(cand))
-        excess = float(cand[k])
-        if excess < 1.5:
-            break
-        f = float(bands[k])
-        shares = np.array([p[k] for p in per]) / max(total[k], 1e-30)
-        order = np.argsort(-shares)
-        cut_to = []
-        for i in order:
-            t, r = tracks[i], recs[i]
-            if shares[i] < 0.06 or t.role in NEVER_CUT or (f < 200 and t.role in PROTECT_LOW) \
-                    or (f < 260 and t.role in PROTECT_BODY):
-                continue
-            if any(abs(math.log2(f0 / f)) < 0.4 for f0, _, _ in extra.get(r["name"], [])):
-                continue   # already cut there once
-            if any(c["gain"] <= -3 and abs(math.log2(c["freq"] / f)) < 0.4 for c in r.get("eq_candidates", [])):
-                continue   # already cut hard there by its own analysis
-            if prio(t) >= 85 and len(cut_to) == 0 and any(prio(tracks[j]) < 85 and shares[j] >= 0.08 for j in order):
-                continue   # prefer cutting supporting parts first
-            cut_to.append(i)
-            if len(cut_to) == 3:
-                break
-        if not cut_to:
-            break
-        amt = -round(min(3.0, excess + 0.5), 1)
-        names = [tracks[i].name for i in cut_to]
-        n_play = int((shares >= 0.05).sum())
-        for i in cut_to:
-            extra.setdefault(recs[i]["name"], []).append((f, amt, 1.2))
-            recs[i]["eq_candidates"].append(dict(
-                freq=round(f), gain=amt, q=1.2, prio=62,
-                why=f"Mix build-up at {f:.0f} Hz ({n_play} parts stacking, {excess:+.1f} dB over the {name} target)"))
-        actions.append(f"Build-up at {f:.0f} Hz ({excess:+.1f} dB): cut {amt} dB on " + ", ".join(names))
-    # dark top: add air on the parts that carry the top end
-    total, per = predict(tracks, recs, extra)
-    rel = relative_to_1k(total)
-    top = (bands >= 6300) & (bands <= 12500)
-    dark = float(np.mean(tgt[top] - rel[top]))
-    if dark > 1.5:
-        boost = round(min(3.0, dark * 0.8), 1)
-        done = []
-        for role in AIR_ORDER:
-            for t, r in zip(tracks, recs):
-                if t.role == role and len(done) < 3:
-                    r["eq_candidates"].append(dict(freq=10000, gain=boost, q=0.7, shelf=True, prio=52,
-                                                   why=f"Mix top end {dark:.1f} dB darker than the {name} target: air"))
-                    done.append(t.name)
-        if done:
-            actions.append(f"Top end {dark:.1f} dB dark: +{boost} dB shelf at 10 kHz on " + ", ".join(done))
-    # final prediction for the report
-    total, per = predict(tracks, recs, {})
+    for (f, kind), names in sorted(log.items()):
+        lab = f"{f} Hz" if f < 1000 else f"{f // 1000} kHz"
+        actions.append(f"{'Cut' if kind == 'cut' else 'Lift'} around {lab} on " + ", ".join(sorted(names)))
+    diff, total, per = _octave_diff(tracks, recs, tgt)
     rel = relative_to_1k(total)
     oct_rel, oct_tgt = [], []
     for c in OCT:
-        sel = (bands >= c / 2 ** 0.5) & (bands < c * 2 ** 0.5)
+        sel = (BAND_CENTERS >= c / 2 ** 0.5) & (BAND_CENTERS < c * 2 ** 0.5)
         oct_rel.append(round(float(_db((10 ** (rel[sel] / 10)).sum())), 1))
         oct_tgt.append(round(float(_db((10 ** (tgt[sel] / 10)).sum())), 1))
     return dict(style=name, octaves=OCT, predicted=oct_rel, target=oct_tgt, actions=actions)
