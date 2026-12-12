@@ -59,22 +59,23 @@ every moment, not just on average. Mix Prep walks the song in ~40 ms slices and:
 - lists **moments to check**: sudden jumps at starts after stops, stacks entering, big hits - with the time
   and the tracks responsible.
 
-## Track list defaults (new in 0.10)
-- **Role:** from the file name; when the name doesn't say, from the sound (kick, bass, snare, hats, toms,
-  vocal, pad, guitar, piano…) — those rows are marked "by sound — check". **▶** previews a track (Windows).
-- **Place:** Front = kick, snare, bass, lead vocal and the one key instrument (acoustic for country/folk,
-  electric for rock/indie, piano for ballads/worship — the loudest of that kind). Normal = backing vocals and
-  supporting instruments. Back = pads, strings, choir, organ, room, loops/percussion, effects.
-- **Pan:** filled in as real values from the Panning strategy: stereo tracks, kick, snare, bass and lead vocal
-  centered; parts with a partner spread (same instrument first, e.g. EG 1-4, then within a family, e.g.
-  AG + EG); two mics of one source share a position. Change the strategy and every pan you haven't
-  touched updates.
-
-## Track list (new in 0.4)
-After you pick the folder, every file is listed with its guessed **role**, **pan** (Auto or a fixed position)
-and **place** in the mix (Front / Normal / Back). Fix anything it guessed wrong — e.g. set "Whit 1" to
-Backing vocal — or untick a file to leave it out. Front = about +3 dB, wins frequency conflicts, a little
-less reverb; Back = about -3 dB, yields, a little more reverb.
+## Track list (0.14)
+Every file is listed with its guessed **role**, a **Pan** slider (L100 … C … R100, steps of 5; 50 with
+"Coarse pans") and a **Depth** slider (Back · Far · Normal · Near · Front). Untick a file to leave it out.
+- **Role:** from the file name; when the name doesn't say, from the sound — those rows are marked
+  "by sound — check". **▶** previews a track (Windows).
+- **Depth defaults:** lead vocal Front; the band (drums, bass, guitars, keys) Normal; backing vocals, strings,
+  pads, organ, room mics, percussion and effects Back.
+- **What depth does (the soundstage):** toward the front a part gets up to +3 dB, a little brighter (air shelf)
+  and drier, and wins frequency conflicts; toward the back up to -3 dB, a softer top (warmer), more reverb,
+  and it yields. Near/Far do half of that.
+- **Pan defaults:** from the Panning strategy: stereo tracks, kick, snare, bass and lead vocal centered;
+  pairs spread uniformly (vocal stacks L50/R50, guitars L100/R100); two mics of one source share a position.
+  Any slider you haven't touched follows the strategy and role.
+- **Match the target (0-100 %):** how hard the tone moves push toward the mix-style curve. 100 % goes all
+  the way; 50 % goes halfway from the mix as it stands; 0 % leaves the tone alone. Track EQ only nudges
+  (+3 / -4 dB at most); the broad remainder goes to a gentle Pro EQ on Main (within ±3 dB).
+- Your choices are remembered per song (in its Mix Prep folder), and the settings from your last run.
 
 ## How it balances (0.4)
 - **Mic pairs** (Kick In/Out, Snare Top/Bottom, Bass DI/Amp, Gtr DI/Cab…) are one instrument: it checks
