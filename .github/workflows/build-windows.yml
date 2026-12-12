@@ -28,7 +28,9 @@ jobs:
         run: |
           pip install pillow
           python tests/make_stems.py "$env:RUNNER_TEMP\gstems" 30
+          python -c "import soundfile; d, sr = soundfile.read('tests/reference-test.mp3'); print('MP3 via soundfile', d.shape, sr)"
           $env:MIXPREP_SELFTEST = "$env:RUNNER_TEMP\gstems"
+          $env:MIXPREP_REF = "$PWD\tests\reference-test.mp3"
           $env:MIXPREP_SHOT = "$env:RUNNER_TEMP\window.png"
           python MixPrep.py
           if (-not (Test-Path "$env:RUNNER_TEMP\gstems\Mix Prep\Mix Script.html")) { throw "window self-test wrote no report" }
@@ -54,7 +56,10 @@ jobs:
         timeout-minutes: 6
         run: |
           python tests/make_stems.py "$env:RUNNER_TEMP\stems" 30
-          $p = Start-Process -FilePath dist\MixPrep.exe -ArgumentList @('--folder', "$env:RUNNER_TEMP\stems") -Wait -PassThru
+          $keep = $env:PATH
+          $env:PATH = "C:\Windows\System32;C:\Windows"   # no ffmpeg: the MP3 reference must be read by the exe itself
+          $p = Start-Process -FilePath dist\MixPrep.exe -ArgumentList @('--folder', "$env:RUNNER_TEMP\stems", '--reference', "$PWD\tests\reference-test.mp3", '--master', 'Match the reference track') -Wait -PassThru
+          $env:PATH = $keep
           if ($p.ExitCode -ne 0) { Get-Content "$HOME\MixPrep-error.log" -ErrorAction SilentlyContinue; throw "MixPrep.exe exited with $($p.ExitCode)" }
           $out = "$env:RUNNER_TEMP\stems\Mix Prep"
           foreach ($f in @("Mix Script.html", "Mix Script.txt", "mixscript.json")) {
@@ -62,6 +67,7 @@ jobs:
           }
           $n = (Get-ChildItem "$out\Fat Channel Presets\*.preset").Count
           if ($n -lt 5) { throw "only $n Fat Channel presets" }
+          if (-not (Select-String -Path "$out\mixscript.json" -Pattern 'Reference: reference-test.mp3' -Quiet)) { throw "reference track not used" }
           Write-Host "OK: $n Fat Channel presets written"
       - uses: actions/upload-artifact@v4
         with:

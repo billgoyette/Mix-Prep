@@ -42,6 +42,8 @@ def cli(argv):
     ap.add_argument("--normalize", choices=NORMALIZE, default="Off",
                     help="rewrite the WAVs to this level first (originals kept in Mix Prep/Originals)")
     ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
+    ap.add_argument("--reference", default=None, metavar="FILE",
+                    help="a finished song whose tone (and, with --master 'Match the reference track', loudness) to aim for")
     ap.add_argument("--restore", action="store_true", help="put the original (un-normalized) files back and stop")
     ap.add_argument("--finetune", default=None, metavar="EXPORT",
                     help="measure this export of the mix and set the Main makeup in the song's Mix Prep copy")
@@ -56,12 +58,17 @@ def cli(argv):
         sc = find_song_copy(a.song or "")
         if not sc:
             ap.error("--finetune needs --song (the song you ran Mix Prep on, or its Mix Prep copy)")
-        print(finetune(sc, a.finetune, master_target(a.master) or -14.0))
+        ref = None
+        if a.reference:
+            from mixprep.reference import measure_reference
+            ref = measure_reference(a.reference)
+        print(finetune(sc, a.finetune, master_target(a.master, ref) or -14.0))
         return
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
     settings["match"] = max(0, min(100, a.match))
     settings["normalize"] = a.normalize
+    settings["reference_path"] = a.reference
     if not a.folder and not a.song:
         ap.error("give --folder or --song")
     prot = {x.strip().lower() for x in a.protect.split(",") if x.strip()}
@@ -195,8 +202,13 @@ def gui():
     from mixprep.mixbalance import AUTO
     eff = tk.StringVar()
 
+    refpath = tk.StringVar()
+
     def show_target(*_):
         ms = vars_["mix_style"].get()
+        if refpath.get().strip():
+            eff.set("target: reference track " + os.path.basename(refpath.get().strip()))
+            return
         eff.set("target: " + (AUTO.get(vars_["style"].get(), "Natural / Americana") if ms.startswith("Auto") else ms))
 
     def style_changed(*_):
@@ -228,6 +240,22 @@ def gui():
                                    else "most of the way" if v < 90 else "all the way to the target"))
     match.trace_add("write", show_match)
     show_match()
+    reff = ttk.Frame(sets)
+    reff.grid(row=r_ + 4, column=0, columnspan=4, sticky="ew", pady=(6, 0))
+    ttk.Label(reff, text="Reference track").pack(side="left")
+    ttk.Entry(reff, textvariable=refpath, width=48).pack(side="left", padx=6)
+
+    def browse_ref():
+        p = filedialog.askopenfilename(title="Pick a finished song to aim for",
+                                       filetypes=[("Audio", "*.wav *.mp3 *.flac *.aif *.aiff *.ogg *.m4a"),
+                                                  ("All", "*.*")])
+        if p:
+            refpath.set(p)
+    ttk.Button(reff, text="Browse…", command=browse_ref).pack(side="left")
+    ttk.Button(reff, text="Clear", command=lambda: refpath.set("")).pack(side="left", padx=4)
+    ttk.Label(reff, text="optional: its tone replaces the Mix style target", foreground="#777").pack(
+        side="left", padx=6)
+    refpath.trace_add("write", show_target)
     autof = ttk.Frame(sets)
     autof.grid(row=r_ + 3, column=0, columnspan=4, sticky="w", pady=(4, 0))
     ttk.Label(autof, text="Automation layers:").pack(side="left")
@@ -351,6 +379,7 @@ def gui():
         if remembered.get("settings"):
             load_settings(remembered)
         norm.set(remembered.get("normalize") or "Off")
+        refpath.set(remembered.get("reference") or "")
         for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
@@ -550,6 +579,11 @@ def gui():
                                 depth=int(place.get()) / 2.0, protect=bool(m["prot"].get()))
                      for (name, use, role, pan, place), m in zip(rows, metas)}
         settings["normalize"] = norm.get()
+        rp = refpath.get().strip()
+        if rp and not os.path.isfile(rp):
+            messagebox.showerror("Mix Prep", f"Can't find the reference track:\n{rp}")
+            return
+        settings["reference_path"] = rp or None
         if norm.get() != "Off" and not os.environ.get("MIXPREP_SELFTEST"):
             n_wav = sum(1 for r in rows if r[1].get() and r[0].lower().endswith((".wav", ".wave")))
             if not messagebox.askyesno(
@@ -560,7 +594,7 @@ def gui():
                 return
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
                    match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},
-                   normalize=norm.get(),
+                   normalize=norm.get(), reference=refpath.get().strip(),
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
                                       **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}))
@@ -599,11 +633,16 @@ def gui():
                                         filetypes=[("Audio", "*.wav *.mp3 *.flac *.aif *.aiff"), ("All", "*.*")])
         if not ex:
             return
-        tgt = master_target(vars_["master"].get()) or -14.0
-        status.set(f"Measuring {os.path.basename(ex)} and setting the master for {tgt:.0f} LUFS…")
+        choice, rp = vars_["master"].get(), refpath.get().strip()
+        status.set(f"Measuring {os.path.basename(ex)} and setting the master…")
 
         def job():
             try:
+                ref = None
+                if choice.startswith("Match") and rp:
+                    from mixprep.reference import measure_reference
+                    ref = measure_reference(rp)
+                tgt = master_target(choice, ref) or -14.0
                 r = finetune(sc, ex, tgt)
                 q.put(("p", f"Export measured {r['export_lufs']} LUFS (true peak {r['export_tp']} dBTP). Main "
                             f"Compressor makeup {r['makeup_before']:+.1f} -> {r['makeup_after']:+.1f} dB for {tgt:.0f} "
@@ -626,6 +665,7 @@ def gui():
             rows[0][4].set(-1)
             metas[0]["place_set"] = True
             norm.set("-24 dBFS RMS")
+            refpath.set(os.environ.get("MIXPREP_REF", ""))
             metas[-1]["prot"].set(True)
             metas[-1]["prot_set"] = True
             vars_["master"].set(MASTER[1])

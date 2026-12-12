@@ -19,6 +19,12 @@ def run(folder, settings, progress=None, overrides=None, song=None):
         from .normalize import normalize_folder
         skip = {k for k, v in (overrides or {}).items() if v.get("skip")}
         norm = normalize_folder(folder, [f for f in files if os.path.basename(f) not in skip], mode, progress)
+    rp = (settings or {}).get("reference_path")
+    if rp:
+        from .reference import measure_reference
+        if progress:
+            progress(f"Measuring the reference track {os.path.basename(rp)}", 0.01)
+        settings = dict(settings, reference=measure_reference(rp))
     result = analyse_folder(folder, files, progress, overrides)
     if progress:
         progress("Building the mix strategy", 0.95)

@@ -21,13 +21,15 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 normalize="Off", master="Off (leave it for mastering)")
 
 MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
-          "-11 LUFS (loud)"]
+          "-11 LUFS (loud)", "Match the reference track"]
 
 
-def master_target(choice):
+def master_target(choice, ref=None):
     """LUFS target of a Master choice, or None when off."""
     if not choice or choice.startswith("Off"):
         return None
+    if choice.startswith("Match"):
+        return max(-20.0, min(-7.0, float(ref["lufs"]))) if ref else -14.0
     try:
         return float(choice.split()[0])
     except ValueError:
@@ -926,7 +928,7 @@ def master_bus(recs, tracks, st, bpm):
     lim = ("Limiter (optional) after it, ceiling -1 dB, only for loudness previews; bypass it when you export "
            "the mix for mastering so the mastering stage gets the headroom")
     out = dict(comp=comp, text=text, limiter=lim, est_lufs=round(est, 1), master=None)
-    tgt = master_target(st.get("master"))
+    tgt = master_target(st.get("master"), st.get("reference"))
     if tgt is not None:
         # exported mixes (no limiting) have landed at the stems' summed loudness + makeup - 0.5 dB on average
         # (7 exports of Lies and Fighter, spread +/-1.5 dB); the limiter takes back ~0.5 dB more
@@ -940,6 +942,8 @@ def master_bus(recs, tracks, st, bpm):
                           f"makeup gain pushes into it. Mix measured from the stems at about {raw:.1f} LUFS, so "
                           f"+{mk:.1f} dB aims at {tgt:.0f} LUFS (estimate, +/- 2 dB). Keep the limiter ON when you "
                           f"export; for an exact level, export once and use 'Fine-tune master from an export'.")
+        if st.get("reference") and str(st.get("master", "")).startswith("Match"):
+            out["limiter"] += f" Target taken from the reference track ({st['reference']['lufs']:.1f} LUFS)."
         if out["master"]["short"]:
             out["limiter"] += (f" The makeup stops at +12 dB, {short:.1f} dB short of the target: the mix is very "
                                f"quiet - raise the track levels (or normalize the tracks) first.")

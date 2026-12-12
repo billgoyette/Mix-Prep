@@ -79,6 +79,12 @@ Every file is listed with its guessed **role**, a **Pan** slider (L100 … C …
   (+3 / -4 dB at most); the broad remainder goes to a gentle Pro EQ on Main (within ±3 dB).
 - Your choices are remembered per song (in its Mix Prep folder), and the settings from your last run.
 
+## Reference track (0.17)
+Pick a finished song in **Reference track**: its measured octave balance (relative to 1 kHz, quiet intros and
+breaks skipped) becomes the tonal target in place of the Mix style; **Match the target** still sets how far to
+go. **Master for streaming → Match the reference track** also aims at its loudness (-20 to -7 LUFS).
+MP3 / FLAC / OGG references are read without ffmpeg. CLI: `--reference FILE`.
+
 ## Normalize, Protect and Master for streaming (0.16)
 - **Normalize tracks** (top of the window, one time): rewrites every WAV to **-24 dBFS RMS** (level while
   playing) or **-6 dBFS peak**, never raising a peak past -1 dBFS. Same bit depth, sample rate and metadata;

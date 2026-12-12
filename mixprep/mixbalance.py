@@ -38,8 +38,8 @@ MIX_STYLE_CHOICES = ["Auto (from style)"] + list(MIX_STYLES)
 _THIRD = -10 * math.log10(3)
 
 
-def target_curve(name):
-    oct_db = MIX_STYLES[name]
+def target_curve(name, octaves=None):
+    oct_db = octaves if octaves is not None else MIX_STYLES[name]
     lo = np.log2(OCT)
     return np.interp(np.log2(BAND_CENTERS), lo, oct_db) + _THIRD
 
@@ -156,10 +156,15 @@ def balance(tracks, recs, st, prio, pairs=()):
     idx = {t.name: i for i, t in enumerate(tracks)}
     PAIRS[:] = [(idx[p["primary"]], idx[p["secondary"]], abs(p.get("corr_best", 0.0)))
                 for p in pairs if p["primary"] in idx and p["secondary"] in idx]
-    name = st.get("mix_style") or "Auto (from style)"
-    if name not in MIX_STYLES:
-        name = AUTO.get(st["style"], "Natural / Americana")
-    tgt_style = target_curve(name)
+    ref = st.get("reference")
+    if ref:
+        name = f"Reference: {ref['name']}"
+        tgt_style = target_curve(None, ref["octaves"])
+    else:
+        name = st.get("mix_style") or "Auto (from style)"
+        if name not in MIX_STYLES:
+            name = AUTO.get(st["style"], "Natural / Americana")
+        tgt_style = target_curve(name)
     # match strength: 100% aims at the style target, 50% halfway from the mix as it stands, 0% leaves it alone
     s = max(0.0, min(1.0, float(st.get("match", 100) or 0) / 100.0))
     rel0 = relative_to_1k(predict(tracks, recs)[0])

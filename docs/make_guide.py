@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.16"
+VERSION = "0.17"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -157,7 +157,10 @@ table([
     ["Volume automation", "Off, Gentle, Normal, Strong",
      "How much volume-lane automation is written (section 7). The three layer switches below it turn rides, "
      "fills and section shape on or off."],
-    ["Master for streaming", "Off, -14 LUFS (Spotify, YouTube, Amazon), -16 LUFS (Apple Music), -11 LUFS (loud)",
+    ["Reference track", "Any finished song (WAV, MP3, FLAC)", "Optional. Its measured tone replaces the Mix style "
+     "target (see Reference track below)."],
+    ["Master for streaming", "Off, -14 LUFS (Spotify, YouTube, Amazon), -16 LUFS (Apple Music), -11 LUFS (loud), "
+     "Match the reference track",
      "Off leaves the Main chain for a mastering stage. A target sets the Main chain for that loudness "
      "(see Master for streaming below)."],
     ["Tempo (BPM)", "Number, or blank", "Leave blank to detect it. Entering it makes delay and release "
@@ -172,6 +175,19 @@ bullets([
 ])
 P("Busy arrangements (many guitars, keys, strings, big vocal stacks) usually sit a little darker and "
   "fuller than a style average. 60-80% is a good place to start for those.", note)
+P("Reference track", h2)
+P("Pick a finished song whose sound you want to aim for, ideally one in the same style and arrangement size. "
+  "Mix Prep measures its frequency balance octave by octave (relative to 1 kHz, skipping quiet intros and "
+  "breaks) and uses that curve as the target in place of the Mix style; the <i>target:</i> label shows the "
+  "reference's name. Clear the box to go back to the Mix style.")
+bullets([
+    "<b>Match the target</b> still sets how far the mix moves toward it.",
+    "With <b>Master for streaming</b> set to <i>Match the reference track</i>, the master aims at the "
+    "reference's loudness too (held between -20 and -7 LUFS).",
+    "MP3 references cut off around 16 kHz, so the top octave follows the octave below instead of copying the "
+    "cut-off.",
+    "A reference is mastered and your mix may not be yet, but tone carries over well; only loudness differs.",
+])
 P("Normalize tracks (before analysis, one time)", h2)
 P("Stems arrive at all sorts of levels. A loop exported at -50 LUFS needs a huge fader boost, which puts its "
   "fader far out of the normal range and makes its plug-ins work on a tiny signal. Normalizing brings every "
@@ -331,7 +347,7 @@ table([
     ["Settings line", "Confirms the style, the tonal target actually used, and the tempo."],
     ["Song map", "Sections (A, B, C...) and when each track plays. The star marks the fullest section."],
     ["Overview", "Every track's role, bus, loudness, fader, pan and sends on one table."],
-    ["Mix balance", "Blue line: the predicted mix. Dashed: the target. Orange dotted: the tracks alone, "
+    ["Mix balance", "Blue line: the predicted mix. Dashed: the target (the Mix style, or your reference track). Orange dotted: the tracks alone, "
                     "before the Main EQ. Below it, the tone moves and the Main EQ settings. If a band still "
                     "misses, it says so."],
     ["Volume automation", "Each track's automation range and change times, and ideas to thin crowded sections."],
@@ -376,7 +392,7 @@ P("Everything can also run without the window:", body)
 S.append(Paragraph('<font face="Courier" size="9.5">MixPrep.exe --song "C:\\Songs\\My Song\\My Song.song" '
                    '--style Country --mix_style "Modern Nashville" --match 75 --bpm 131</font>', body))
 P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --delay, --automation, --master, "
-  "--normalize, --protect \"Lead Vox,AG\", --restore (put the originals back), --finetune EXPORT (with --song). "
+  "--reference FILE, --normalize, --protect \"Lead Vox,AG\", --restore (put the originals back), --finetune EXPORT (with --song). "
   "Without a track list, the default roles, pans and depths are used.", small)
 
 doc = SimpleDocTemplate(OUT, pagesize=letter, leftMargin=0.9 * inch, rightMargin=0.9 * inch,

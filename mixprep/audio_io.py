@@ -1,8 +1,8 @@
 """Audio loading for Mix Prep.
 
 WAV files are read with SciPy (16/24/32-bit PCM and 32/64-bit float).
-Other formats (AIFF, FLAC, MP3) are converted through ffmpeg when it is
-installed and on the PATH.
+FLAC, AIFF, OGG and MP3 are read with soundfile (libsndfile); anything else
+(M4A/AAC) goes through ffmpeg when it is installed and on the PATH.
 """
 import os
 import shutil
@@ -46,10 +46,16 @@ def load_audio(path):
             return data, int(sr)
         except Exception:
             pass  # fall through to ffmpeg (e.g. unusual WAV headers)
+    try:    # libsndfile reads FLAC, AIFF, OGG and MP3 without ffmpeg
+        import soundfile
+        data, sr = soundfile.read(path, dtype="float32", always_2d=True)
+        return data, int(sr)
+    except Exception:
+        pass
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
-            f"Can't read {os.path.basename(path)}: export it as WAV, or install ffmpeg for other formats."
+            f"Can't read {os.path.basename(path)}: use WAV, MP3 or FLAC, or install ffmpeg for other formats."
         )
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "conv.wav")
