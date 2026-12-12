@@ -122,6 +122,16 @@ def _text(plan):
         for t in au["thin"]:
             L.append(f"  Idea - section {t['section']} at {t['at']} has {t['parts']} parts; to thin it for effect try "
                      "dropping or muting: " + ", ".join(t["candidates"]))
+    nz = plan.get("normalize")
+    if nz and nz.get("files"):
+        L.append("")
+        L.append(f"NORMALIZED TRACKS ({nz['mode']}; originals kept in Mix Prep/Originals)")
+        for f in nz["files"]:
+            L.append(f"  {f['file']}: {f.get('gain_db', 0):+.1f} dB" + (f"  ({f['note']})" if f.get("note") else ""))
+    prot = [r["name"] for r in plan["tracks"] if r.get("protected")]
+    if prot:
+        L.append("")
+        L.append("PROTECTED (never cut, turned down or tucked by the automatic rules): " + ", ".join(prot))
     mo = plan.get("mono")
     if mo:
         L.append("")
@@ -291,6 +301,22 @@ def _automation_html(plan):
                if thin else ""))
 
 
+def _normalize_html(plan):
+    nz = plan.get("normalize")
+    if not nz or not nz.get("files"):
+        return ""
+    ch = [f for f in nz["files"] if f.get("changed")]
+    rows = "".join(f"<tr><td>{_e(f['file'])}</td><td class=n>{f.get('gain_db', 0):+.1f}</td>"
+                   f"<td class=n>{f.get('peak_before', '')}</td><td class=n>{f.get('rms_before', '')}</td>"
+                   f"<td class=why>{_e(f.get('note', ''))}</td></tr>" for f in nz["files"])
+    return (f"<h2>Normalized tracks</h2><p class=meta>{_e(nz['mode'])}: {len(ch)} of {len(nz['files'])} files rewritten "
+            "in place (same bit depth, sample rate and metadata). The originals are in "
+            "<code>Mix Prep/Originals</code> - 'Restore originals' puts them back. Files already at level were left "
+            "alone, so running it again changes nothing. Your original song now plays these levels too.</p>"
+            "<table><tr><th>File</th><th class=n>Gain (dB)</th><th class=n>Peak before</th>"
+            f"<th class=n>RMS before (playing)</th><th>Note</th></tr>{rows}</table>")
+
+
 def _mono_master_html(plan):
     out = ""
     mo = plan.get("mono")
@@ -341,7 +367,8 @@ def _html(plan):
     for i, r in enumerate(plan["tracks"]):
         sends = ", ".join(f"{x['fx'].split(' (')[0]} {x['level_db']}" for x in r["sends"])
         rows.append(f"<tr><td><a href='#t{i}'>{_e(r['name'])}</a></td><td>{_e(r['role_label'])}</td>"
-                    f"<td>{_e(r['bus'])}</td><td class=n>{r['measures']['lufs']:.1f}</td>"
+                    f"<td>{_e(r['bus'])}{' <b>· protected</b>' if r.get('protected') else ''}</td>"
+                    f"<td class=n>{r['measures']['lufs']:.1f}</td>"
                     f"<td class=n>{r['fader_db']:+.1f}</td><td class=n>{_e(r['pan_text'])}</td>"
                     f"<td>{_e(sends)}</td></tr>")
     cards = []
@@ -410,6 +437,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {_balance_html(plan)}
 {_timefit_html(plan)}
 {_automation_html(plan)}
+{_normalize_html(plan)}
 {_mono_master_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}

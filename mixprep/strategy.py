@@ -17,7 +17,21 @@ AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
                 panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
-                match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True)
+                match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
+                normalize="Off", master="Off (leave it for mastering)")
+
+MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
+          "-11 LUFS (loud)"]
+
+
+def master_target(choice):
+    """LUFS target of a Master choice, or None when off."""
+    if not choice or choice.startswith("Off"):
+        return None
+    try:
+        return float(choice.split()[0])
+    except ValueError:
+        return None
 
 # Fat Channel XT (Standard EQ) usable ranges, kept conservative
 FC_BANDS = {1: (30, 500), 2: (60, 2000), 3: (300, 8000), 4: (1000, 18000)}
@@ -57,6 +71,13 @@ def depth(t):
     if d is None:
         d = _PLACE_DEPTH.get(ov.get("priority") or "Normal", 0.0)
     return max(-1.0, min(1.0, float(d)))
+
+
+def protected(t):
+    """Ticked 'Protect' in the track list: a must-have for clarity and focus. The automatic rules never cut it,
+    turn it down or tuck it under anything; in a frequency clash the other part makes room."""
+    ov = getattr(t, "override", {}) or {}
+    return bool(ov.get("protect", t.role == "lead_vocal"))
 
 
 def prio_label(t):
@@ -393,8 +414,22 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
             continue
         if {a.role, b.role} in ({"kick", "bass"}, {"drums", "bass"}):
             continue
-        win, lose = (a, b) if prio(a) >= prio(b) else (b, a)
+        def rank(t, other):
+            # protection wins a clash, except against the lead vocal, or kick/bass in their own low end
+            p_ = protected(t) and not (other.role == "lead_vocal" and t.role != "lead_vocal") \
+                and not (other.role in ("kick", "bass") and c["center"] < 250)
+            return (p_, prio(t))
+        win, lose = (a, b) if rank(a, b) >= rank(b, a) else (b, a)
         rw, rl = by_name[win.name], by_name[lose.name]
+        if protected(lose) and lose.role != win.role:
+            if win.role == "lead_vocal" and c["score"] >= 0.45:
+                rl["dynamic_eq"].append(dict(freq=c["center"], range_db=-2.0, q=1.4, key=win.name,
+                                             why=f"Protected, so only a light dip while {win.name} sings"))
+                shown.append(dict(c, action=f"{lose.name} is protected: light dynamic dip keyed from {win.name} "
+                                            f"@ {fmt_hz(c['center'])}, no static cut"))
+            else:
+                shown.append(dict(c, action=f"{lose.name} is protected - no cut; separate them by pan or arrangement"))
+            continue
         persistent = c["overlap"] > 0.5 and c["score"] > 0.5
         amt = -round(clamp(1.5 + (c["score"] - 0.35) * 6, 1.5, 4.0), 1)
         if lose.role == win.role:
@@ -407,7 +442,7 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
         if persistent:
             rl["eq_candidates"].append(dict(freq=c["center"], gain=amt, q=1.4, prio=60,
                                             why=f"Make room for {win.name} at {fmt_hz(c['center'])} (complementary)"))
-            if win.role in ("lead_vocal", "lead_guitar", "bass", "kick") and st["vocal"] != "Blended" \
+            if (win.role in ("lead_vocal", "lead_guitar", "bass", "kick") or protected(win)) and st["vocal"] != "Blended" \
                     and (c["center"] >= 500 or win.role in ("bass", "kick")) \
                     and not any("Complement" in e.get("why", "") and abs(math.log2(e["freq"] / c["center"])) < 0.34
                                 for e in rw["eq_candidates"]):
@@ -415,7 +450,8 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                 rw["eq_candidates"].append(dict(freq=c["center"], gain=1.0, q=1.4, prio=30,
                                                 why=f"Complement to the cut on {lose.name}"))
             action = f"Static complementary EQ: {lose.name} {amt} dB @ {fmt_hz(c['center'])}"
-        elif win.role in ("lead_vocal", "lead_guitar", "steel", "fiddle", "harmonica") and c["score"] >= 0.45:
+        elif (win.role in ("lead_vocal", "lead_guitar", "steel", "fiddle", "harmonica") or protected(win)) \
+                and c["score"] >= 0.45:
             rl["dynamic_eq"].append(dict(freq=c["center"], range_db=amt - 1, q=1.4, key=win.name,
                                          why=f"Duck only when {win.name} plays"
                                              + (f" (sections {', '.join(c['sections'])})" if c["sections"] else "")))
@@ -730,6 +766,8 @@ def _levels(recs, tracks, st, pairs):
     snap = {id(t): r["_fader"] for r, t in perc}
     crest = {id(t): t.m["peak_db"] - t.m["lufs"] for r, t in perc}
     for r, t in perc:
+        if protected(t):
+            continue
         others = [t2 for r2, t2 in perc if t2 is not t]
         if not others or crest[id(t)] < float(np.median([crest[id(t2)] for t2 in others])) + 3.0:
             continue     # only parts whose loudness reading is out of line with their hits
@@ -750,7 +788,7 @@ def _levels(recs, tracks, st, pairs):
         for r, t in zip(recs, tracks):
             if t.role in ("lead_vocal", "kick", "snare", "toms", "bass", "overheads", "room", "drums"):
                 continue
-            room = -3.0 + 3.0 * min(0.0, depth(t))
+            room = 0.0 if protected(t) else -3.0 + 3.0 * min(0.0, depth(t))
             cap = lead_hit + room - t.m["level_p98"]
             if r["_fader"] > cap + 0.5:
                 r["_fader"] = cap
@@ -790,7 +828,7 @@ def _late_layers(recs, tracks):
     fam = [PAN_FAMILY.get(t.role) or t.role for t in tracks]
     for i, (r, t) in enumerate(zip(recs, tracks)):
         if t.role in ("lead_vocal", "bgv", "choir", "lead_guitar", "kick", "snare", "toms", "bass", "overheads",
-                      "room", "drums", "hats") \
+                      "room", "drums", "hats") or protected(t) \
                 or share[i] > 0.4 or act[i].sum() < 20:
             continue
         est = [j for j in range(len(tracks)) if j != i and fam[j] == fam[i] and share[j] >= share[i] + 0.15
@@ -874,7 +912,8 @@ def mono_check(recs, tracks):
 
 def master_bus(recs, tracks, st, bpm):
     """Gentle glue compressor for Main, plus limiter advice."""
-    est = 10 * math.log10(sum(10 ** ((t.m["lufs"] + r["fader_db"]) / 10) for r, t in zip(recs, tracks))) - 1.5
+    raw = 10 * math.log10(sum(10 ** ((t.m["lufs"] + r["fader_db"]) / 10) for r, t in zip(recs, tracks)))
+    est = raw - 1.5
     ratio = {"Natural": 1.5, "Balanced": 2.0, "Controlled": 3.0, "Punchy": 2.0}[st["dynamics"]]
     attack = 30.0 if st["dynamics"] != "Punchy" else 30.0
     release = clamp(note_ms(bpm, 0.5), 100, 400) if bpm else 200.0
@@ -886,7 +925,25 @@ def master_bus(recs, tracks, st, bpm):
             f"Aim for 1-2 dB of gain reduction on the loudest parts - adjust the threshold by the meter.")
     lim = ("Limiter (optional) after it, ceiling -1 dB, only for loudness previews; bypass it when you export "
            "the mix for mastering so the mastering stage gets the headroom")
-    return dict(comp=comp, text=text, limiter=lim, est_lufs=round(est, 1))
+    out = dict(comp=comp, text=text, limiter=lim, est_lufs=round(est, 1), master=None)
+    tgt = master_target(st.get("master"))
+    if tgt is not None:
+        # exported mixes (no limiting) have landed at the stems' summed loudness + makeup - 0.5 dB on average
+        # (7 exports of Lies and Fighter, spread +/-1.5 dB); the limiter takes back ~0.5 dB more
+        mk = round(clamp(tgt - raw + 1.0, 0.0, 12.0), 1)
+        comp["makeup"] = mk
+        short = (tgt - raw + 1.0) - mk
+        out["master"] = dict(target=tgt, makeup=mk, est_before=round(raw, 1), ceiling=-1.0, from_export=False,
+                             short=round(short, 1) if short > 0.5 else 0.0)
+        out["text"] = text.replace("makeup +1 dB", f"makeup +{mk:.1f} dB (drives the limiter toward {tgt:.0f} LUFS)")
+        out["limiter"] = (f"Limiter after the Pro EQ: ceiling -1 dB, True Peak on, threshold 0 - the Compressor's "
+                          f"makeup gain pushes into it. Mix measured from the stems at about {raw:.1f} LUFS, so "
+                          f"+{mk:.1f} dB aims at {tgt:.0f} LUFS (estimate, +/- 2 dB). Keep the limiter ON when you "
+                          f"export; for an exact level, export once and use 'Fine-tune master from an export'.")
+        if out["master"]["short"]:
+            out["limiter"] += (f" The makeup stops at +12 dB, {short:.1f} dB short of the target: the mix is very "
+                               f"quiet - raise the track levels (or normalize the tracks) first.")
+    return out
 
 
 def build_plan(result, settings):
@@ -911,6 +968,7 @@ def build_plan(result, settings):
     for r, t in zip(recs, tracks):
         r["priority"] = prio_label(t)
         r["depth"] = depth(t)
+        r["protected"] = protected(t)
     _depth_tone(recs, tracks)
     _pn = {p["primary"] for p in pairs} | {p["secondary"] for p in pairs}
     _bs = [(r, t) for r, t in zip(recs, tracks) if t.role == "bass" and t.name not in _pn]

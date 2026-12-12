@@ -432,10 +432,22 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
         lims = [s_ for s_ in slots if s_["cls"] == "Limiter"]
         if lims and lims[0]["preset_path"] in files:
             old = files[lims[0]["preset_path"]].decode("utf-8-sig")
-            new = _set_xml_attrs(old, dict(ceiling="-1", highqual="1"))
+            mst = ms.get("master")
+            vals = dict(ceiling="-1", highqual="1")
+            if mst:
+                vals["thresholdrel"] = "0"      # loudness comes from the glue's makeup, the limiter only catches peaks
+            new = _set_xml_attrs(old, vals)
             files[lims[0]["preset_path"]] = b"\xef\xbb\xbf" + new.encode("utf-8")
-            report["fx"].append("Main: Limiter ceiling -1 dB, True Peak on (threshold left as you set it; "
-                                "bypass it when exporting for mastering)")
+            if mst:
+                report["fx"].append(f"Main: master for {mst['target']:.0f} LUFS - Compressor makeup +{mst['makeup']:.1f} dB "
+                                    f"into the Limiter (ceiling -1 dB, True Peak on, threshold 0). Keep the limiter on "
+                                    f"when you export")
+            else:
+                report["fx"].append("Main: Limiter ceiling -1 dB, True Peak on (threshold left as you set it; "
+                                    "bypass it when exporting for mastering)")
+        elif ms.get("master"):
+            report["missing"].append("Main has no Limiter: add one after the Pro EQ and rerun - the master setting "
+                                     "pushes the Compressor's makeup into it")
         if any(s_["cls"] in ("Mixverb", "Room Reverb", "Open Air") for s_ in slots):
             report["missing"].append("Main has a reverb insert: with ReverbA/B as sends it puts reverb on the kick "
                                      "and bass too - consider removing it")

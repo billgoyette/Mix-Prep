@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.15"
+VERSION = "0.16"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -157,6 +157,9 @@ table([
     ["Volume automation", "Off, Gentle, Normal, Strong",
      "How much volume-lane automation is written (section 7). The three layer switches below it turn rides, "
      "fills and section shape on or off."],
+    ["Master for streaming", "Off, -14 LUFS (Spotify, YouTube, Amazon), -16 LUFS (Apple Music), -11 LUFS (loud)",
+     "Off leaves the Main chain for a mastering stage. A target sets the Main chain for that loudness "
+     "(see Master for streaming below)."],
     ["Tempo (BPM)", "Number, or blank", "Leave blank to detect it. Entering it makes delay and release "
      "times exact."],
 ], [1.35, 2.25, 3.0])
@@ -169,6 +172,34 @@ bullets([
 ])
 P("Busy arrangements (many guitars, keys, strings, big vocal stacks) usually sit a little darker and "
   "fuller than a style average. 60-80% is a good place to start for those.", note)
+P("Normalize tracks (before analysis, one time)", h2)
+P("Stems arrive at all sorts of levels. A loop exported at -50 LUFS needs a huge fader boost, which puts its "
+  "fader far out of the normal range and makes its plug-ins work on a tiny signal. Normalizing brings every "
+  "WAV to one nominal level first; the mix logic is the same after it.")
+bullets([
+    "<b>-24 dBFS RMS</b>: the level while the part is playing (silence and the gaps between hits are left out) "
+    "goes to -24 dBFS. The usual choice.",
+    "<b>-6 dBFS peak</b>: the highest sample goes to -6 dBFS.",
+    "Either way no file's peak is raised past -1 dBFS, so nothing clips; the report notes any file held back "
+    "by its peaks.",
+    "The files are rewritten in place with the same bit depth, sample rate and metadata. The first time a file "
+    "changes, its original is copied to <b>Mix Prep\\Originals</b>; <b>Restore originals</b> puts them back.",
+    "Files already within 0.5 dB of the level are left alone, so running it again changes nothing.",
+])
+P("Close the song in Studio Pro before normalizing. The original song uses the same Media files, so it plays "
+  "the new levels too.", note)
+P("Master for streaming", h2)
+P("Mix Prep sets the Main chain so the mix comes out near the streaming loudness you choose, with true peaks "
+  "under -1 dB: the glue Compressor's makeup gain drives the Limiter (ceiling -1 dB, True Peak on, "
+  "threshold 0). Keep the Limiter on when you export.")
+bullets([
+    "First pass: the level is estimated from the stems, good to about +/-2 dB.",
+    "For an exact level: export the mix from the Mix Prep song, click <b>Fine-tune master from an export</b> "
+    "and pick that file. Mix Prep measures it, works out the drive the Limiter needs and changes only the Main "
+    "Compressor's makeup gain in the Mix Prep song. Close the song first, reopen it, and export again.",
+    "This is a quick master for sharing and streaming, not a replacement for a mastering engineer. "
+    "Streaming services turn louder masters down to their level anyway.",
+], numbered=False)
 P("Coarse pans", h2)
 P("Snaps the pan sliders to five positions: L100, L50, C, R50, R100. Handy for quick, consistent "
   "placement.")
@@ -187,12 +218,26 @@ table([
              "almost every decision, so check it first."],
     ["Pan", "Slider from L100 through C to R100 (steps of 5, or the five coarse positions)."],
     ["Depth", "Slider: Back, Far, Normal, Near, Front (see section 6)."],
+    ["Protect", "Tick for the must-haves of the song, the parts the mix is built around (see below). "
+                "The lead vocal is ticked by default."],
     ["Note", "<i>stereo</i> for stereo files; <i>by sound - check</i> when the role was guessed from the "
              "audio rather than the name."],
 ], [1.1, 5.5])
 P("Changing the role or depth of one row of a numbered set (BGV 1, BGV 2...) carries down to the rows "
   "below it that still had the old value, so a whole stack can be set at once. Sliders you haven't touched keep following the Panning strategy and "
   "the roles.")
+P("Protect", h2)
+P("Depth says where a part sits; Protect says the song can't lose it. A protected part is never cut, turned "
+  "down or tucked by the automatic rules:")
+bullets([
+    "No tone-balance cuts or fader trims on it; the other parts and the Main EQ make the adjustment.",
+    "In a frequency clash the other part makes room, except against the lead vocal (a protected part gets "
+    "only a light dip while the vocal sings) and against kick and bass in their own low end.",
+    "Not held down as a late layer, as clicky percussion or under the lead vocal's loudest moments, not "
+    "tucked under the vocal by the automation, and never listed as a part to thin out.",
+])
+P("Protect only a few parts (lead vocal, the signature guitar or piano line). If everything is protected, "
+  "nothing gives way.", note)
 P("Remembered choices", h2)
 P("Your roles, pans, depths and Use ticks are saved with each song (in its Mix Prep folder) and come back "
   "the next time you open that song. The settings from your last run come back when you start the app.")
@@ -257,7 +302,8 @@ table([
                       "no more than six parts per octave). The broad remainder goes to one gentle Pro EQ on "
                       "Main (within +/-3 dB)."],
     ["Main bus", "Glue Compressor (1-2 dB on the loudest parts), the tone Pro EQ, and a Limiter at -1 dB "
-                 "ceiling for loudness previews."],
+                 "ceiling. With Master for streaming on, the Compressor's makeup drives the Limiter to the "
+                 "chosen loudness."],
 ], [1.35, 5.25])
 
 # ---------------- 8 ----------------
@@ -292,7 +338,8 @@ table([
     ["Fit in time", "Stack and lead-clearance moves, and <b>Moments to check</b>: big jumps (entries after "
                     "stops, stacks coming in). Listen to those spots first."],
     ["Mono check", "Parts that lose level folded to mono (phones, store speakers) and what to do."],
-    ["Master bus", "Glue compressor and limiter settings."],
+    ["Normalized tracks", "The gain each file got, and any file held back by its peaks."],
+    ["Master bus", "Glue compressor and limiter settings, and the streaming target when it's on."],
     ["Studio Pro song", "What was written into the song, and anything missing (e.g. a plug-in to add)."],
     ["Conflicts", "Pairs of tracks fighting in the same band at the same time, and the plan for each."],
     ["Track by track", "Every stage of each track's chain with the reason for each setting."],
@@ -305,7 +352,9 @@ bullets([
     "Use Depth to stage the song, not faders. Pull a part back with the slider and it gets the level, "
     "tone and reverb of a part that's farther away.",
     "For dense arrangements, lower <b>Match the target</b> to 60-80%.",
-    "Bypass the Main Limiter when you export for mastering, so the mastering stage gets the headroom.",
+    "With Master for streaming off, bypass the Main Limiter when you export for mastering, so the mastering "
+    "stage gets the headroom. With it on, keep the Limiter on.",
+    "Very quiet or very hot stems: use Normalize tracks once before anything else.",
     "Check the <b>Moments to check</b> times and the mono fold-down before you call it done.",
     "You can swap the Main Pro EQ for any EQ you like (e.g. a mastering EQ) and copy the moves by ear.",
 ])
@@ -326,8 +375,9 @@ P("13. Command line", h1)
 P("Everything can also run without the window:", body)
 S.append(Paragraph('<font face="Courier" size="9.5">MixPrep.exe --song "C:\\Songs\\My Song\\My Song.song" '
                    '--style Country --mix_style "Modern Nashville" --match 75 --bpm 131</font>', body))
-P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --delay, --automation. Without a track "
-  "list, the default roles, pans and depths are used.", small)
+P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --delay, --automation, --master, "
+  "--normalize, --protect \"Lead Vox,AG\", --restore (put the originals back), --finetune EXPORT (with --song). "
+  "Without a track list, the default roles, pans and depths are used.", small)
 
 doc = SimpleDocTemplate(OUT, pagesize=letter, leftMargin=0.9 * inch, rightMargin=0.9 * inch,
                         topMargin=0.85 * inch, bottomMargin=0.85 * inch, title="Mix Prep User Guide",

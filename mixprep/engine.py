@@ -13,10 +13,17 @@ def run(folder, settings, progress=None, overrides=None, song=None):
     files = list_audio_files(folder)
     if not files:
         raise RuntimeError("No audio files found in that folder (WAV works best).")
+    norm = None
+    mode = (settings or {}).get("normalize", "Off")
+    if mode and mode != "Off":
+        from .normalize import normalize_folder
+        skip = {k for k, v in (overrides or {}).items() if v.get("skip")}
+        norm = normalize_folder(folder, [f for f in files if os.path.basename(f) not in skip], mode, progress)
     result = analyse_folder(folder, files, progress, overrides)
     if progress:
         progress("Building the mix strategy", 0.95)
     plan = build_plan(result, settings)
+    plan["normalize"] = dict(mode=mode, files=norm) if norm is not None else None
     if song:
         from .songwriter import apply_to_song
         if progress:

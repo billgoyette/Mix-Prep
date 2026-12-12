@@ -145,6 +145,12 @@ def _octave_diff(tracks, recs, tgt):
     return np.array(out), total, per
 
 
+def _guarded(t):
+    """Protected parts (other than the lead vocal, which keeps its own rules) are never cut or turned down here."""
+    from .strategy import protected
+    return protected(t) and t.role not in NEVER_CUT
+
+
 def balance(tracks, recs, st, prio, pairs=()):
     """Close the gap between the predicted mix and the mix-style target, octave by octave."""
     idx = {t.name: i for i, t in enumerate(tracks)}
@@ -180,6 +186,8 @@ def balance(tracks, recs, st, prio, pairs=()):
             order = [i for i in np.argsort(-shares) if shares[i] >= 0.05]
             for i in order:
                 t = tracks[i]
+                if _guarded(t):
+                    continue
                 if t.role in NEVER_CUT and (f >= 500 or any(c["gain"] <= -3 and abs(math.log2(c["freq"] / f)) < 0.5
                                                               for c in recs[i]["eq_candidates"])):
                     continue   # the lead vocal gives up at most ~3 dB, and only below 500 Hz
@@ -234,7 +242,7 @@ def balance(tracks, recs, st, prio, pairs=()):
             # many small contributors (big arrangements): a little off each supporting part that adds here
             for i in [i for i in np.argsort(-shares) if shares[i] >= 0.02]:
                 t = tracks[i]
-                if t.role in NEVER_CUT or (f == 250 and t.role in PROTECT_BODY):
+                if _guarded(t) or t.role in NEVER_CUT or (f == 250 and t.role in PROTECT_BODY):
                     continue
                 if t.role in LOW_OWNERS or prio(t) >= 85:
                     if f > 500 or any(c["gain"] <= -4 and abs(math.log2(c["freq"] / f)) < 0.34
@@ -252,7 +260,7 @@ def balance(tracks, recs, st, prio, pairs=()):
             # (kick/bass for 63-125 Hz, supporting parts above that)
             for i in [i for i in np.argsort(-shares) if shares[i] >= 0.1]:
                 t = tracks[i]
-                if t.role in NEVER_CUT or t.role in LOW_OWNERS and f > 125 or prio(t) >= 85 and f > 125:
+                if _guarded(t) or t.role in NEVER_CUT or t.role in LOW_OWNERS and f > 125 or prio(t) >= 85 and f > 125:
                     continue
                 if f <= 125 and t.role not in LOW_OWNERS:
                     continue

@@ -142,7 +142,7 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
                         hits += 1
                 if hits:
                     actions.append(f"Fills: {t.name} up {1.5 * s:.1f} dB in {hits} gaps between vocal phrases")
-            elif t.role in UNDER_ROLES:
+            elif t.role in UNDER_ROLES and not recs[i].get("protected"):
                 for a, b in _blocks(sung & act[i], dt, phrase):
                     add(i, a, b, round(-1.0 * s * 2) / 2, "tucked under the lead while it sings")
 
@@ -163,7 +163,7 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
             playing = [i for i, t in enumerate(tracks) if t.name in x["playing"]]
             if len(playing) >= 12:
                 cand = sorted((i for i in playing if tracks[i].role not in
-                               ("lead_vocal", "kick", "snare", "bass", "drums")),
+                               ("lead_vocal", "kick", "snare", "bass", "drums") and not recs[i].get("protected")),
                               key=lambda i: (depth(tracks[i]), float(_db(lev[i][a:b].mean()))))
                 if cand:
                     thin.append(dict(section=x["label"], at=_mmss(x["start"]), parts=len(playing),

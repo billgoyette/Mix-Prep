@@ -13,7 +13,9 @@ import webbrowser
 from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
-from mixprep.strategy import AUTOMATION, DEFAULTS, DELAYS, DYNAMICS, FEELS, PANNING, SPACES, STYLES, VOCALS
+from mixprep.normalize import NORMALIZE
+from mixprep.strategy import (AUTOMATION, DEFAULTS, DELAYS, DYNAMICS, FEELS, MASTER, PANNING, SPACES, STYLES, VOCALS,
+                              master_target)
 
 FIELDS = [
     ("style", "Musical style", STYLES),
@@ -25,6 +27,7 @@ FIELDS = [
     ("delay", "Delay use", DELAYS),
     ("mix_style", "Mix style (tonal target)", MIX_STYLE_CHOICES),
     ("automation", "Volume automation", AUTOMATION),
+    ("master", "Master for streaming", MASTER),
 ]
 
 
@@ -36,13 +39,39 @@ def cli(argv):
         ap.add_argument("--" + key, choices=opts, default=DEFAULTS[key])
     ap.add_argument("--bpm", type=float, default=None)
     ap.add_argument("--match", type=int, default=100, help="how hard to match the tonal target, 0-100 %%")
+    ap.add_argument("--normalize", choices=NORMALIZE, default="Off",
+                    help="rewrite the WAVs to this level first (originals kept in Mix Prep/Originals)")
+    ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
+    ap.add_argument("--restore", action="store_true", help="put the original (un-normalized) files back and stop")
+    ap.add_argument("--finetune", default=None, metavar="EXPORT",
+                    help="measure this export of the mix and set the Main makeup in the song's Mix Prep copy")
     a = ap.parse_args(argv)
+    if a.restore:
+        from mixprep.normalize import restore_originals
+        folder = a.folder or os.path.join(os.path.dirname(a.song), "Media")
+        print("Restored:", ", ".join(restore_originals(folder)) or "nothing to restore")
+        return
+    if a.finetune:
+        from mixprep.master import find_song_copy, finetune
+        sc = find_song_copy(a.song or "")
+        if not sc:
+            ap.error("--finetune needs --song (the song you ran Mix Prep on, or its Mix Prep copy)")
+        print(finetune(sc, a.finetune, master_target(a.master) or -14.0))
+        return
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
     settings["match"] = max(0, min(100, a.match))
+    settings["normalize"] = a.normalize
     if not a.folder and not a.song:
         ap.error("give --folder or --song")
-    out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"), None, a.song)
+    prot = {x.strip().lower() for x in a.protect.split(",") if x.strip()}
+    overrides = None
+    if prot:
+        from mixprep.audio_io import list_audio_files
+        folder = a.folder or os.path.join(os.path.dirname(a.song), "Media")
+        overrides = {os.path.basename(f): dict(protect=True) for f in list_audio_files(folder)
+                     if os.path.splitext(os.path.basename(f))[0].lower() in prot}
+    out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"), overrides, a.song)
     print("Report:", report)
 
 
@@ -116,9 +145,29 @@ def gui():
     ttk.Label(frm, text="Stems folder").grid(row=3, column=0, sticky="w", pady=4)
     ttk.Entry(frm, textvariable=folder).grid(row=3, column=1, sticky="ew", padx=6)
 
+    # ---- one-time track prep
+    prep = ttk.LabelFrame(frm, text="Before analysis (one time)", padding=8)
+    prep.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+    norm = tk.StringVar(value="Off")
+    ttk.Label(prep, text="Normalize tracks").grid(row=0, column=0, sticky="w", padx=(0, 6))
+    ttk.Combobox(prep, textvariable=norm, values=NORMALIZE, state="readonly", width=16).grid(row=0, column=1, sticky="w")
+    ttk.Label(prep, text="rewrites the WAV files (same bit depth and sample rate); originals kept in Mix Prep\\Originals",
+              foreground="#777").grid(row=0, column=2, sticky="w", padx=8)
+
+    def restore():
+        from mixprep.normalize import restore_originals
+        path = folder.get().strip()
+        if not path or not os.path.isdir(path):
+            return
+        if not messagebox.askyesno("Mix Prep", "Put the original (un-normalized) files back in this folder?"):
+            return
+        done = restore_originals(path)
+        status.set(f"Restored {len(done)} original file(s)." if done else "No originals to restore in this folder.")
+    ttk.Button(prep, text="Restore originals", command=restore).grid(row=0, column=3, padx=4)
+
     # ---- settings
     sets = ttk.LabelFrame(frm, text="Mix settings", padding=8)
-    sets.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(8, 4))
+    sets.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(8, 4))
     vars_ = {}
     for i, (key, label, opts) in enumerate(FIELDS):
         r_, c_ = divmod(i, 2)
@@ -189,8 +238,8 @@ def gui():
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
-    tl.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(8, 4))
-    frm.rowconfigure(5, weight=1)
+    tl.grid(row=6, column=0, columnspan=3, sticky="nsew", pady=(8, 4))
+    frm.rowconfigure(6, weight=1)
     canvas = tk.Canvas(tl, highlightthickness=0, height=300)
     sb = ttk.Scrollbar(tl, orient="vertical", command=canvas.yview)
     inner = ttk.Frame(canvas)
@@ -301,7 +350,8 @@ def gui():
         remembered.update(_load_json(song_memory_path(path)))
         if remembered.get("settings"):
             load_settings(remembered)
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "")):
+        norm.set(remembered.get("normalize") or "Off")
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
@@ -347,17 +397,23 @@ def gui():
             df.grid(row=i, column=5, padx=4)
             pan.trace_add("write", lambda *_a, v=pan, l=pan_lbl: l.set(pan_text(v.get())))
             place.trace_add("write", lambda *_a, v=place, l=dep_lbl: l.set(DEPTH_TEXT.get(int(v.get()), "Normal")))
+            prot = tk.BooleanVar(value=(rkey == "lead_vocal"))
+            ttk.Checkbutton(inner, variable=prot, command=lambda idx=len(rows): metas[idx].__setitem__(
+                "prot_set", True)).grid(row=i, column=6, padx=4)
             ttk.Label(inner, text=note, foreground="#b06000" if "check" in note else "#777").grid(
-                row=i, column=6, sticky="w", padx=6)
+                row=i, column=7, sticky="w", padx=6)
             idx = len(rows)
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
             metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
-                              pan_set=False, place_set=False, panscale=panb))
+                              pan_set=False, place_set=False, panscale=panb, prot=prot, prot_set=False))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
                 last["role"] = var.get()
+                for r_, m_ in zip(rows, metas):      # the lead vocal is protected unless you say otherwise
+                    if not m_["prot_set"]:
+                        m_["prot"].set(LABEL_TO_ROLE.get(r_[2].get()) == "lead_vocal")
                 apply_defaults()
 
             def on_place(_e=None, idx=idx, var=place, last=last):
@@ -413,6 +469,9 @@ def gui():
                 m["place_set"] = True
             if "use" in t:
                 r[1].set(bool(t["use"]))
+            if "protect" in t:
+                m["prot"].set(bool(t["protect"]))
+                m["prot_set"] = True
     vars_["panning"].trace_add("write", apply_defaults)
     coarse.trace_add("write", apply_defaults)
     vars_["style"].trace_add("write", apply_defaults)
@@ -435,9 +494,9 @@ def gui():
     ttk.Button(frm, text="Browse…", command=browse_song).grid(row=2, column=2)
 
     prog = ttk.Progressbar(frm, maximum=1.0)
-    prog.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 4))
+    prog.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 4))
     status = tk.StringVar(value="Pick a stems folder.")
-    ttk.Label(frm, textvariable=status, wraplength=900).grid(row=7, column=0, columnspan=3, sticky="w")
+    ttk.Label(frm, textvariable=status, wraplength=900).grid(row=8, column=0, columnspan=3, sticky="w")
     q = queue.Queue()
     state = {"report": None, "out": None}
 
@@ -488,12 +547,23 @@ def gui():
             return
         overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
                                 pan=int(pan.get()), priority=depth_label(int(place.get())),
-                                depth=int(place.get()) / 2.0)
-                     for name, use, role, pan, place in rows}
+                                depth=int(place.get()) / 2.0, protect=bool(m["prot"].get()))
+                     for (name, use, role, pan, place), m in zip(rows, metas)}
+        settings["normalize"] = norm.get()
+        if norm.get() != "Off" and not os.environ.get("MIXPREP_SELFTEST"):
+            n_wav = sum(1 for r in rows if r[1].get() and r[0].lower().endswith((".wav", ".wave")))
+            if not messagebox.askyesno(
+                    "Mix Prep", f"Normalize to {norm.get()} rewrites up to {n_wav} WAV files in\n{path}\n\n"
+                                "The originals are copied to Mix Prep\\Originals first, and files already at level "
+                                "are left alone. Your original song will play the new levels too.\n\n"
+                                "Close the song in Studio Pro first. Go ahead?"):
+                return
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
                    match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},
+                   normalize=norm.get(),
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
-                                      place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"])
+                                      place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
+                                      **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}))
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
@@ -509,13 +579,39 @@ def gui():
         threading.Thread(target=work, args=(settings, path, overrides, sp), daemon=True).start()
 
     btns = ttk.Frame(frm)
-    btns.grid(row=8, column=0, columnspan=3, sticky="e", pady=(10, 0))
+    btns.grid(row=9, column=0, columnspan=3, sticky="e", pady=(10, 0))
     folder_btn = ttk.Button(btns, text="Open output folder", state="disabled",
                             command=lambda: os.startfile(state["out"]) if hasattr(os, "startfile") else None)
     folder_btn.pack(side="left", padx=4)
     open_btn = ttk.Button(btns, text="Open report", state="disabled",
                           command=lambda: webbrowser.open("file:///" + state["report"].replace("\\", "/")))
     open_btn.pack(side="left", padx=4)
+    def finetune_master():
+        from mixprep.master import find_song_copy, finetune
+        sp = song.get().strip()
+        sc = find_song_copy(sp) if sp else None
+        if not sc:
+            messagebox.showinfo("Mix Prep", "Pick the Studio Pro song and run Mix Prep with 'Master for streaming' on "
+                                            "first. Then export the mix from the Mix Prep song (limiter on) and come "
+                                            "back here.")
+            return
+        ex = filedialog.askopenfilename(title="Pick your export of the Mix Prep song",
+                                        filetypes=[("Audio", "*.wav *.mp3 *.flac *.aif *.aiff"), ("All", "*.*")])
+        if not ex:
+            return
+        tgt = master_target(vars_["master"].get()) or -14.0
+        status.set(f"Measuring {os.path.basename(ex)} and setting the master for {tgt:.0f} LUFS…")
+
+        def job():
+            try:
+                r = finetune(sc, ex, tgt)
+                q.put(("p", f"Export measured {r['export_lufs']} LUFS (true peak {r['export_tp']} dBTP). Main "
+                            f"Compressor makeup {r['makeup_before']:+.1f} -> {r['makeup_after']:+.1f} dB for {tgt:.0f} "
+                            f"LUFS, saved in {os.path.basename(sc)}. Reopen the song and export again. {r['note']}", 1.0))
+            except Exception as e:
+                q.put(("err", f"Fine-tune failed: {e}", None))
+        threading.Thread(target=job, daemon=True).start()
+    ttk.Button(btns, text="Fine-tune master from an export…", command=finetune_master).pack(side="left", padx=4)
     go = ttk.Button(btns, text="Analyze and write script", command=start)
     go.pack(side="left", padx=4)
     folder.trace_add("write", lambda *a: None)
@@ -529,6 +625,10 @@ def gui():
             metas[0]["pan_set"] = True
             rows[0][4].set(-1)
             metas[0]["place_set"] = True
+            norm.set("-24 dBFS RMS")
+            metas[-1]["prot"].set(True)
+            metas[-1]["prot_set"] = True
+            vars_["master"].set(MASTER[1])
             shot = os.environ.get("MIXPREP_SHOT")
             if shot:
                 try:

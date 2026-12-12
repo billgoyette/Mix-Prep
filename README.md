@@ -79,6 +79,18 @@ Every file is listed with its guessed **role**, a **Pan** slider (L100 … C …
   (+3 / -4 dB at most); the broad remainder goes to a gentle Pro EQ on Main (within ±3 dB).
 - Your choices are remembered per song (in its Mix Prep folder), and the settings from your last run.
 
+## Normalize, Protect and Master for streaming (0.16)
+- **Normalize tracks** (top of the window, one time): rewrites every WAV to **-24 dBFS RMS** (level while
+  playing) or **-6 dBFS peak**, never raising a peak past -1 dBFS. Same bit depth, sample rate and metadata;
+  the originals go to `Mix Prep/Originals` (**Restore originals** puts them back). Files already at level are
+  left alone. Then the mix is planned as before.
+- **Protect** (tick per track; lead vocal ticked by default): the must-haves. Never cut, turned down or
+  tucked by the automatic rules; in a frequency clash the other part makes room (except the lead vocal, and
+  kick/bass in their low end).
+- **Master for streaming** (-14 / -16 / -11 LUFS): the Main glue Compressor's makeup drives the Limiter
+  (ceiling -1 dB, True Peak, threshold 0). The first pass estimates the level from the stems (+/-2 dB);
+  **Fine-tune master from an export** measures an export of the Mix Prep song and sets the makeup exactly.
+
 ## How it balances (0.4)
 - **Mic pairs** (Kick In/Out, Snare Top/Bottom, Bass DI/Amp, Gtr DI/Cab…) are one instrument: it checks
   polarity and time offset between them and tells you what to flip or delay, and how much low end you get back.
