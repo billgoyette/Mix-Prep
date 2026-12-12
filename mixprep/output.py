@@ -54,6 +54,10 @@ def write_all(plan, folder, progress=None):
                                   description=f"Mix Prep ducking for {r['name']}: set Sidechain to {d['source']}")
                 d["preset"] = t3
                 r["comp_presets"].append(dict(kind="Duck", plugin="Compressor", preset=t3, sidechain=d["source"]))
+    mb = plan.get("mix_balance") or {}
+    if mb.get("main_eq"):
+        write_eq_preset(os.path.join(epres, "MP Main Tone.preset"), "MP Main Tone", dict(bands=mb["main_eq"]),
+                        description="Mix Prep: gentle whole-mix tone for the Pro EQ on Main (after the glue Compressor)")
     with open(os.path.join(out, "mixscript.json"), "w", encoding="utf-8") as fh:
         json.dump(_json_plan(plan), fh, indent=2)
     with open(os.path.join(out, "Mix Script.txt"), "w", encoding="utf-8") as fh:
@@ -89,6 +93,8 @@ def _text(plan):
         L.append("  Octave   " + " ".join(f"{o if o < 1000 else str(o // 1000) + 'k':>6}" for o in mb["octaves"]))
         L.append("  Predicted" + " ".join(f"{v:+6.1f}" for v in mb["predicted"]))
         L.append("  Target   " + " ".join(f"{v:+6.1f}" for v in mb["target"]))
+        if mb.get("tracks_only") and mb.get("main_eq"):
+            L.append("  Tracks   " + " ".join(f"{v:+6.1f}" for v in mb["tracks_only"]) + "   (before the Main EQ)")
         for a in mb["actions"] or ["No build-ups found"]:
             L.append(f"  {a}")
     if plan.get("fader_shift"):
@@ -196,8 +202,9 @@ def _balance_html(plan):
         return ""
     lab = [str(o) if o < 1000 else f"{o // 1000}k" for o in mb["octaves"]]
     W, H, pad = 640, 200, 36
-    lo = min(mb["predicted"] + mb["target"]) - 2
-    hi = max(mb["predicted"] + mb["target"]) + 2
+    extra = mb.get("tracks_only") if mb.get("main_eq") else None
+    lo = min(mb["predicted"] + mb["target"] + (extra or [])) - 2
+    hi = max(mb["predicted"] + mb["target"] + (extra or [])) + 2
     def xy(i, v):
         return pad + i * (W - 2 * pad) / (len(lab) - 1), 10 + (hi - v) / (hi - lo) * (H - 40)
     def line(vals, col, dash=""):
@@ -206,12 +213,16 @@ def _balance_html(plan):
     ticks = "".join(f'<text x="{xy(i, lo)[0]:.1f}" y="{H - 8}" font-size="11" text-anchor="middle" fill="currentColor">{l}</text>'
                     for i, l in enumerate(lab))
     svg = (f'<svg viewBox="0 0 {W} {H}" width="100%" style="max-width:{W}px">{ticks}'
-           + line(mb["target"], "#999", 'stroke-dasharray="5 4"') + line(mb["predicted"], "#2f6f9f") + "</svg>")
+           + line(mb["target"], "#999", 'stroke-dasharray="5 4"')
+           + (line(extra, "#c08a3e", 'stroke-dasharray="2 3" stroke-opacity="0.8"') if extra else "")
+           + line(mb["predicted"], "#2f6f9f") + "</svg>")
     acts = "".join(f"<li>{_e(a)}</li>" for a in mb["actions"]) or "<li>No build-ups found</li>"
     shift = (f"<p class=meta>All faders were shifted {plan['fader_shift']:+.1f} dB together so none goes above +6 "
              "(the balance is unchanged; bring the level up on the bus or master).</p>") if plan.get("fader_shift") else ""
     return (f"<h2>Mix balance</h2><p class=meta>Predicted tonal balance of the whole mix (blue) against the "
-            f"<b>{_e(mb['style'])}</b> target (dashed), octave bands relative to 1 kHz, after Mix Prep's moves.</p>"
+            f"<b>{_e(mb['style'])}</b> target (dashed), octave bands relative to 1 kHz, after Mix Prep's moves"
+            + (", with the gentle Main bus Pro EQ (orange dotted = the tracks alone, before the Main EQ)" if extra else "")
+            + ".</p>"
             f"{svg}<ul>{acts}</ul>{shift}")
 
 

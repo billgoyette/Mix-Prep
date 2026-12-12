@@ -108,14 +108,20 @@ PRESENCE_ROLES = ("lead_vocal", "acoustic", "snare", "electric", "bgv")
 TOP_HELPERS = ("piano", "electric", "mandolin", "keys", "strings", "organ", "shaker", "tambourine", "percussion",
                "acoustic", "bgv", "snare", "overheads", "hats")
 MAX_CUT, MAX_BOOST = -6.0, 4.5
+# the balance step only nudges parts gently; the broad remainder goes to one Pro EQ on Main
+BAL_CUT, BAL_BOOST = -4.0, 3.0
+MAX_LIFTED = 6          # at most this many parts get a balance lift in any one octave
+MAIN_MAX = 3.0          # Main bus EQ stays gentle: no band beyond +/-3 dB
 
 
 def _adjust(r, freq, gain, q, shelf, why):
     """Add gain to the track's EQ move at this spot (or create one). Returns the gain actually added."""
     for c in r["eq_candidates"]:
         if bool(c.get("shelf")) == shelf and abs(math.log2(c["freq"] / freq)) < 0.34:
-            new = max(MAX_CUT, min(MAX_BOOST, c["gain"] + gain))
-            added = new - c["gain"]
+            old = c["gain"]
+            # gentle: the balance never pushes a move past BAL_CUT / BAL_BOOST (moves already past it stay)
+            new = max(min(old, BAL_CUT), old + gain) if gain < 0 else min(max(old, BAL_BOOST), old + gain)
+            added = new - old
             if abs(added) < 0.1:
                 return 0.0
             c["gain"] = round(new, 1)
@@ -124,7 +130,7 @@ def _adjust(r, freq, gain, q, shelf, why):
             if why not in c["why"]:
                 c["why"] += "; " + why
             return added
-    g = max(MAX_CUT, min(MAX_BOOST, gain))
+    g = max(BAL_CUT, min(BAL_BOOST, gain))
     r["eq_candidates"].append(dict(freq=round(freq), gain=round(g, 1), q=q, shelf=shelf, prio=66, locked=True, why=why))
     return g
 
@@ -199,7 +205,10 @@ def balance(tracks, recs, st, prio, pairs=()):
             if f >= 2000:
                 cands += [i for i in np.argsort(-shares) if tracks[i].role in TOP_HELPERS and i not in cands
                           and shares[i] >= 0.02]
+            lifted = log.get((f, "lift"), set())
             for i in cands:
+                if len(lifted) >= MAX_LIFTED and tracks[i].name not in lifted:
+                    continue   # don't spread the same lift over every part - the Main EQ takes the rest
                 if f >= 8000 and tracks[i].role in ("overheads", "hats") and any(
                         c.get("shelf") and c["freq"] >= 5000 and c["gain"] >= 2.0 for c in recs[i]["eq_candidates"]):
                     continue   # cymbals are bright already: at most +2 dB of air on overheads / hats
@@ -256,12 +265,13 @@ def balance(tracks, recs, st, prio, pairs=()):
         lab = f"{f} Hz" if f < 1000 else f"{f // 1000} kHz"
         actions.append(f"{'Cut' if kind == 'cut' else 'Lift'} around {lab} on " + ", ".join(sorted(names)))
     diff, total, per = _octave_diff(tracks, recs, tgt)
-    rel = relative_to_1k(total)
-    oct_rel, oct_tgt = [], []
-    for c in OCT:
-        sel = (BAND_CENTERS >= c / 2 ** 0.5) & (BAND_CENTERS < c * 2 ** 0.5)
-        oct_rel.append(round(float(_db((10 ** (rel[sel] / 10)).sum())), 1))
-        oct_tgt.append(round(float(_db((10 ** (tgt[sel] / 10)).sum())), 1))
+    tracks_only = _octaves(relative_to_1k(total))
+    main_eq = _main_eq(total, tgt)
+    rel = relative_to_1k(total * 10 ** (eq_curve(main_eq) / 10))
+    oct_rel = _octaves(rel)
+    oct_tgt = _octaves(tgt)
+    if main_eq:
+        actions.append("Main bus Pro EQ (gentle, whole mix): " + "; ".join(_band_text(b) for b in main_eq))
     short = []
     anchor = oct_rel[OCT.index(1000)] - oct_tgt[OCT.index(1000)]
     for c, a, b in zip(OCT, oct_rel, oct_tgt):
@@ -272,4 +282,55 @@ def balance(tracks, recs, st, prio, pairs=()):
     if short:
         actions.append("Not reached with track EQ and faders alone (the moves hit their limits): " + "; ".join(short)
                        + ". Check by ear; a gentle EQ on the busses or Main can close the rest.")
-    return dict(style=name, octaves=OCT, predicted=oct_rel, target=oct_tgt, actions=actions)
+    return dict(style=name, octaves=OCT, predicted=oct_rel, target=oct_tgt, actions=actions,
+                tracks_only=tracks_only, main_eq=main_eq)
+
+
+def eq_curve(moves):
+    """dB response (third-octave bands) of a list of EQ moves, same shapes as track_band_power."""
+    out = np.zeros(len(BAND_CENTERS))
+    for m in moves:
+        x = np.log2(BAND_CENTERS / m["freq"])
+        if m.get("shelf"):
+            w = 1 / (1 + np.exp(-3 * x)) if m["freq"] >= 1000 else 1 / (1 + np.exp(3 * x))
+        else:
+            w = np.exp(-0.5 * (x * m.get("q", 1.0) * 1.5) ** 2)
+        out += m["gain"] * w
+    return out
+
+
+def _octaves(curve):
+    res = []
+    for c in OCT:
+        sel = (BAND_CENTERS >= c / 2 ** 0.5) & (BAND_CENTERS < c * 2 ** 0.5)
+        res.append(round(float(_db((10 ** (curve[sel] / 10)).sum())), 1))
+    return res
+
+
+# Main bus bands: (Pro EQ band, freq, q, shelf, octaves it answers for)
+MAIN_BANDS = [("lf", 80, 0.7, True, (63, 125)), ("lmf", 350, 0.7, False, (250, 500)), ("mf", 2000, 0.9, False, (2000,)),
+              ("hmf", 5500, 0.8, False, (4000, 8000)), ("hf", 12000, 0.7, True, (16000,))]
+
+
+def _main_eq(total, tgt):
+    """Gentle broad Pro EQ on Main for what the track moves leave: up to +/-3 dB, wide bells and shelves."""
+    gains = {b[0]: 0.0 for b in MAIN_BANDS}
+    t_oct = np.array(_octaves(tgt))
+    for _ in range(12):
+        moves = [dict(band=b, freq=f, q=q, shelf=sh, gain=gains[b]) for b, f, q, sh, _o in MAIN_BANDS]
+        p_oct = np.array(_octaves(relative_to_1k(total * 10 ** (eq_curve(moves) / 10))))
+        d = (p_oct - t_oct) - (p_oct[OCT.index(1000)] - t_oct[OCT.index(1000)])
+        for b, f, q, sh, octs in MAIN_BANDS:
+            err = float(np.mean([d[OCT.index(o)] for o in octs]))
+            gains[b] = max(-MAIN_MAX, min(MAIN_MAX, gains[b] - 0.6 * err))
+    out = []
+    for b, f, q, sh, _o in MAIN_BANDS:
+        g = round(gains[b] * 2) / 2          # half-dB steps
+        if abs(g) >= 0.5:
+            out.append(dict(band=b, freq=f, q=q, shelf=sh, gain=g))
+    return out
+
+
+def _band_text(b):
+    hz = f"{b['freq']} Hz" if b["freq"] < 1000 else f"{b['freq'] / 1000:g} kHz"
+    return f"{b['gain']:+.1f} dB {'shelf' if b['shelf'] else 'wide bell'} at {hz}"

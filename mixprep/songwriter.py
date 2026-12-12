@@ -362,9 +362,28 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
                           '<Attributes x:id="Presets" pname="MP Main glue" dirty="1"/>', body, count=1)
             block = block[:s_["start"]] + body + block[s_["end"]:]
             xml = xml[:start] + block + xml[end:]
+            end = start + len(block)
+            slots = _inserts(block)          # offsets moved with the edit
             report["fx"].append("Main: glue Compressor set")
         else:
             report["missing"].append("Main has no Compressor insert - add one and rerun to get the glue compressor set")
+        mb = plan.get("mix_balance") or {}
+        meq = mb.get("main_eq") or []
+        eqs = [s_ for s_ in slots if s_["cls"] == "Pro EQ"]
+        if eqs:
+            s_ = eqs[0]
+            files[s_["preset_path"]] = json.dumps(proeq.build_data(dict(bands=meq)), indent="\t").encode("utf-8")
+            block = xml[start:end]
+            body = block[s_["start"]:s_["end"]]
+            body = re.sub(r'<Attributes x:id="Presets" pname="[^"]*" dirty="\d"(?:/>|>\s*<Attributes x:id="url"[^>]*/>\s*</Attributes>)',
+                          '<Attributes x:id="Presets" pname="MP Main Tone" dirty="1"/>', body, count=1)
+            block = block[:s_["start"]] + body + block[s_["end"]:]
+            xml = xml[:start] + block + xml[end:]
+            end = start + len(block)
+            report["fx"].append("Main: Pro EQ set (gentle whole-mix tone)" if meq else "Main: Pro EQ set flat (no whole-mix tone needed)")
+        elif meq:
+            report["missing"].append("Main has no Pro EQ: add one between the Compressor and the Limiter and rerun, "
+                                     "or load the 'MP Main Tone' preset from the Pro EQ Presets folder")
         lims = [s_ for s_ in slots if s_["cls"] == "Limiter"]
         if lims and lims[0]["preset_path"] in files:
             old = files[lims[0]["preset_path"]].decode("utf-8-sig")
