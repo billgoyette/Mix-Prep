@@ -714,6 +714,10 @@ def _levels(recs, tracks, st, pairs):
                 r["_fader"] = clamp(want, r["_fader"] - 3, r["_fader"] + 3)
                 r["level_why"] = "Bass low end sitting just above the kick's, kick and bass deconflicted by EQ and ducking"
 
+    # 4b) late layers: a part that only comes in for part of the song on top of parts of the same family
+    # that already carry it (EG 3/4 doubling EG 1/2 in the last chorus) adds energy, it doesn't lead:
+    # keep it about 5 dB under the established parts while they play together
+    _late_layers(recs, tracks)
     # 5) front/back and limits
     for r, t in zip(recs, tracks):
         pl = prio_label(t)
@@ -747,6 +751,38 @@ def _levels(recs, tracks, st, pairs):
         r["fader_db"] = round(clamp(g, -60, 10), 1)
         if g < -40:
             r["notes"].append(f"Very hot track ({g:+.0f} dB): lower its clip gain instead of riding the fader that low")
+
+
+LAYER_UNDER = 5.0
+
+
+def _late_layers(recs, tracks):
+    n = min(len(t.frame_active) for t in tracks)
+    pw = [(10 ** (t.band_db[:, :n] / 10)).sum(axis=0) for t in tracks]
+    act = [t.frame_active[:n] for t in tracks]
+    share = [a.mean() for a in act]
+    fam = [PAN_FAMILY.get(t.role) or t.role for t in tracks]
+    for i, (r, t) in enumerate(zip(recs, tracks)):
+        if t.role in ("lead_vocal", "bgv", "choir", "lead_guitar", "kick", "snare", "toms", "bass", "overheads",
+                      "room", "drums", "hats") \
+                or share[i] > 0.4 or act[i].sum() < 20:
+            continue
+        est = [j for j in range(len(tracks)) if j != i and fam[j] == fam[i] and share[j] >= share[i] + 0.15
+               and (act[j] & act[i]).sum() >= 0.6 * act[i].sum()]
+        if not est:
+            continue
+        both = act[i] & np.any([act[j] for j in est], axis=0)
+        if both.sum() < 20:
+            continue
+        lay = 10 * np.log10(pw[i][both].mean() + 1e-30) + recs[i]["_fader"]
+        ref = max(10 * np.log10(pw[j][both].mean() + 1e-30) + recs[j]["_fader"] for j in est)
+        want = ref - LAYER_UNDER
+        if lay > want + 0.5:
+            recs[i]["_fader"] -= float(lay - want)
+            names = ", ".join(tracks[j].name for j in est)
+            recs[i]["level_why"] += (f"; comes in late on top of {names} (plays {share[i] * 100:.0f}% of the song) - "
+                                     f"an energy layer, kept ~{LAYER_UNDER:.0f} dB under them")
+            recs[i]["layer"] = True
 
 
 PAN_FAMILY = {"acoustic": "guitars", "electric": "guitars", "lead_guitar": "leads", "steel": "leads",

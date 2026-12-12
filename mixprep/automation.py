@@ -72,7 +72,7 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
     bar = 4 * 60.0 / bpm if bpm else 2.0
     phrase = max(2 * bar, 3.0)              # ride resolution: about two bars
     gain = [10 ** (r["fader_db"] / 10) for r in recs]
-    lev = [10 ** (t.band_db[:, :n] / 10).sum(axis=0) * g for t, g in zip(tracks, gain)]   # power per frame
+    lev = [(10 ** (t.band_db[:, :n] / 10)).sum(axis=0) * g for t, g in zip(tracks, gain)]   # power per frame
     act = [t.frame_active[:n] for t in tracks]
     off = [np.zeros(n) for _ in tracks]          # dB offset per frame per track
     why = [dict() for _ in tracks]
@@ -156,7 +156,8 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
             a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
             if x["level_db"] >= hi and (x["end"] - x["start"]) >= 6:
                 for i in range(len(tracks)):
-                    add(i, a, b, round(1.0 * s * 2) / 2, "fullest section lifted a touch")
+                    if not recs[i].get("layer"):       # energy layers already add the lift by coming in
+                        add(i, a, b, round(1.0 * s * 2) / 2, "fullest section lifted a touch")
                 lifted.append(f"{x['label']} at {_mmss(x['start'])}")
             # crowded: many parts playing - list the ones that add least (back, sharing bands with others)
             playing = [i for i, t in enumerate(tracks) if t.name in x["playing"]]
