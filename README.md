@@ -1,5 +1,7 @@
 # Mix Prep
 
+**User guide:** [Mix-Prep-User-Guide.pdf](docs/Mix-Prep-User-Guide.pdf) (also attached to every release).
+
 Point it at a folder of edited, normalized stems. It analyzes every track against the others and writes a
 starting-point mix script, plus a Fat Channel XT preset for each track that loads in Fender Studio Pro.
 
