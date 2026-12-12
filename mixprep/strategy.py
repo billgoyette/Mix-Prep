@@ -723,6 +723,26 @@ def _levels(recs, tracks, st, pairs):
         pl = prio_label(t)
         if not (t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront"):
             r["_fader"] += 3.0 * depth(t)
+    # clicky percussion: integrated LUFS under-reads short hits (a quarter-note stick reads very quiet),
+    # so its hits may not stand out above the other percussion's hits
+    PERC = ("percussion", "shaker", "tambourine")
+    perc = [(r, t) for r, t in zip(recs, tracks) if t.role in PERC]
+    snap = {id(t): r["_fader"] for r, t in perc}
+    crest = {id(t): t.m["peak_db"] - t.m["lufs"] for r, t in perc}
+    for r, t in perc:
+        others = [t2 for r2, t2 in perc if t2 is not t]
+        if not others or crest[id(t)] < float(np.median([crest[id(t2)] for t2 in others])) + 3.0:
+            continue     # only parts whose loudness reading is out of line with their hits
+        peers = [snap[id(t2)] + t2.m["peak_db"] for t2 in others]
+        cap = float(np.median(peers)) - t.m["peak_db"] - (1.5 * max(0.0, -depth(t)))
+        if r["_fader"] > cap + 0.5:
+            r["_fader"] = cap
+            r["level_why"] += "; held so its hits don't stand out above the other percussion"
+    # a track that needs a huge boost is nearly silent or only clicks: don't let it set the whole mix
+    for r, t in zip(recs, tracks):
+        if r["_fader"] > 10.0 and t.role != "lead_vocal":
+            r["_fader"] = 10.0
+            r["level_why"] += "; boost limited to +10 dB (very quiet track - raise its clip gain if it needs more)"
     leads = [(r, t) for r, t in zip(recs, tracks) if t.role == "lead_vocal"]
     if leads:
         lr, lt = leads[0]
@@ -760,7 +780,13 @@ def _late_layers(recs, tracks):
     n = min(len(t.frame_active) for t in tracks)
     pw = [(10 ** (t.band_db[:, :n] / 10)).sum(axis=0) for t in tracks]
     act = [t.frame_active[:n] for t in tracks]
-    share = [a.mean() for a in act]
+    # how much of the song a part covers, in ~4 s blocks (a click loop is 'on' all song even between hits)
+    blk = max(int(4.0 / tracks[0].frame_dt), 1)
+
+    def cover(a):
+        b = [a[k:k + blk].mean() > 0.05 for k in range(0, n, blk)]
+        return float(np.mean(b)) if b else 0.0
+    share = [cover(a) for a in act]
     fam = [PAN_FAMILY.get(t.role) or t.role for t in tracks]
     for i, (r, t) in enumerate(zip(recs, tracks)):
         if t.role in ("lead_vocal", "bgv", "choir", "lead_guitar", "kick", "snare", "toms", "bass", "overheads",
