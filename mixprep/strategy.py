@@ -15,7 +15,8 @@ SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
-                panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None)
+                panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
+                match=100)
 
 # Fat Channel XT (Standard EQ) usable ranges, kept conservative
 FC_BANDS = {1: (30, 500), 2: (60, 2000), 3: (300, 8000), 4: (1000, 18000)}
@@ -45,12 +46,44 @@ _LEVEL_OFF = {"Front": 3.0, "Normal": 0.0, "Back": -3.0}
 _VERB_OFF = {"Front": -2, "Normal": 0, "Back": 3}
 
 
+_PLACE_DEPTH = {"Front": 1.0, "Normal": 0.0, "Back": -1.0}
+
+
+def depth(t):
+    """Front/back placement from the track list: +1 = all the way front, 0 = nominal, -1 = all the way back."""
+    ov = getattr(t, "override", {}) or {}
+    d = ov.get("depth")
+    if d is None:
+        d = _PLACE_DEPTH.get(ov.get("priority") or "Normal", 0.0)
+    return max(-1.0, min(1.0, float(d)))
+
+
 def prio_label(t):
-    return (getattr(t, "override", {}) or {}).get("priority") or "Normal"
+    d = depth(t)
+    return "Front" if d >= 0.5 else "Back" if d <= -0.5 else "Normal"
 
 
 def prio(t):
-    return t.info["priority"] + _PRIO_OFF.get(prio_label(t), 0)
+    return t.info["priority"] + 20 * depth(t)
+
+
+def _depth_tone(recs, tracks):
+    """Soundstage: parts up front a little brighter, parts in back a little warmer (more reverb is in _sends)."""
+    for r, t in zip(recs, tracks):
+        d = depth(t)
+        if abs(d) < 0.25 or t.role in ("kick", "bass"):
+            continue
+        if d > 0:
+            g, f, why = round(1.5 * d, 1), 10000, "Up front: a little brighter and closer"
+        else:
+            g, f, why = round(2.0 * d, 1), 8000, "In the back: softer top so it sits behind the front parts"
+        for c in r["eq_candidates"]:
+            if c.get("shelf") and c["freq"] >= 5000:
+                c["gain"] = round(max(-6.0, min(4.5, c["gain"] + g)), 1)
+                c["why"] += "; " + why
+                break
+        else:
+            r["eq_candidates"].append(dict(freq=f, gain=g, q=0.7, shelf=True, prio=44, why=why))
 
 
 def _pow_sum(dbs):
@@ -536,7 +569,8 @@ def _sends(t, st):
             lvl -= 3
         if st["vocal"] == "Upfront" and t.role != "lead_vocal":
             lvl += 1
-        lvl += _VERB_OFF.get(prio_label(t), 0)
+        dd = depth(t)
+        lvl += -2 * dd if dd > 0 else -3 * dd      # drier up front, more reverb in back
         target = "Reverb A" if t.info["family"] == "vocal" or t.role == "snare" else "Reverb B"
         sends.append(dict(fx=target, level_db=round(lvl)))
     wd = t.info["delay"]
@@ -683,7 +717,7 @@ def _levels(recs, tracks, st, pairs):
     for r, t in zip(recs, tracks):
         pl = prio_label(t)
         if not (t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront"):
-            r["_fader"] += _LEVEL_OFF.get(pl, 0.0)
+            r["_fader"] += 3.0 * depth(t)
     leads = [(r, t) for r, t in zip(recs, tracks) if t.role == "lead_vocal"]
     if leads:
         lr, lt = leads[0]
@@ -691,7 +725,7 @@ def _levels(recs, tracks, st, pairs):
         for r, t in zip(recs, tracks):
             if t.role in ("lead_vocal", "kick", "snare", "toms", "bass", "overheads", "room", "drums"):
                 continue
-            room = -6.0 if prio_label(t) == "Back" else -3.0
+            room = -3.0 + 3.0 * min(0.0, depth(t))
             cap = lead_hit + room - t.m["level_p98"]
             if r["_fader"] > cap + 0.5:
                 r["_fader"] = cap
@@ -802,9 +836,19 @@ def build_plan(result, settings):
     ctx = dict(settings=st, bpm=bpm)
     pairs = result.get("pairs", [])
     pair_names = {frozenset((p["primary"], p["secondary"])) for p in pairs}
+    # tracks without a placement from the track list (e.g. command line) get the default soundstage
+    _dp = default_places([dict(name=t.name, role=t.role, rms_db=t.m.get("lufs", -60)) for t in tracks], st["style"])
+    for t, pl in zip(tracks, _dp):
+        ov = getattr(t, "override", None)
+        if ov is None or not isinstance(ov, dict):
+            t.override = ov = {}
+        if ov.get("depth") is None and not ov.get("priority"):
+            ov["priority"] = pl
     recs = [plan_track(t, ctx) for t in tracks]
     for r, t in zip(recs, tracks):
         r["priority"] = prio_label(t)
+        r["depth"] = depth(t)
+    _depth_tone(recs, tracks)
     _pn = {p["primary"] for p in pairs} | {p["secondary"] for p in pairs}
     _bs = [(r, t) for r, t in zip(recs, tracks) if t.role == "bass" and t.name not in _pn]
     if len(_bs) >= 2:
@@ -877,7 +921,7 @@ def build_plan(result, settings):
 
 # ------------------------------------------------------------------ track-list defaults
 FRONT_ROLES = ("kick", "snare", "bass", "lead_vocal", "drums")
-BACK_ROLES = ("pad", "strings", "choir", "organ", "room", "percussion", "shaker", "tambourine", "other")
+BACK_ROLES = ("bgv", "pad", "strings", "choir", "organ", "room", "percussion", "shaker", "tambourine", "other")
 KEY_ORDER = {
     "Country": ("acoustic", "electric", "piano", "steel"), "Folk": ("acoustic", "piano", "mandolin"),
     "Alt Folk": ("acoustic", "piano", "electric"), "Americana": ("acoustic", "electric", "piano"),
@@ -889,21 +933,12 @@ KEY_ORDER = {
 
 def default_places(entries, style):
     """entries: list of dict(name, role, rms_db). Returns Front/Normal/Back per entry.
-    Front: kick, snare, bass, lead vocal and the one key instrument (by style, loudest of that kind).
-    Normal: supporting vocals and instruments. Back: pads, strings, choir, organ, room, loops, effects."""
+    Front: the lead vocal. Normal: the band (drums, bass, guitars, keys). Back: backing vocals, choir,
+    strings, pads, organ, room mics, percussion, loops and effects."""
     out = []
-    key = None
-    for role in KEY_ORDER.get(style, ("acoustic", "electric", "piano")):
-        cands = [i for i, e in enumerate(entries) if e["role"] == role]
-        if cands:
-            key = max(cands, key=lambda i: entries[i].get("rms_db", -99))
-            break
-    no_kit = not any(e["role"] in ("kick", "snare", "drums") for e in entries)
-    for i, e in enumerate(entries):
-        if e["role"] in FRONT_ROLES or i == key:
+    for e in entries:
+        if e["role"] == "lead_vocal":
             out.append("Front")
-        elif e["role"] in ("percussion", "shaker", "tambourine") and no_kit:
-            out.append("Normal")      # with no kick/snare the percussion is the rhythm section
         elif e["role"] in BACK_ROLES:
             out.append("Back")
         else:

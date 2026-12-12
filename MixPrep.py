@@ -34,9 +34,11 @@ def cli(argv):
     for key, label, opts in FIELDS:
         ap.add_argument("--" + key, choices=opts, default=DEFAULTS[key])
     ap.add_argument("--bpm", type=float, default=None)
+    ap.add_argument("--match", type=int, default=100, help="how hard to match the tonal target, 0-100 %%")
     a = ap.parse_args(argv)
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
+    settings["match"] = max(0, min(100, a.match))
     if not a.folder and not a.song:
         ap.error("give --folder or --song")
     out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"), None, a.song)
@@ -131,6 +133,11 @@ def gui():
             bpm.set(str(d["bpm"]))
         if "coarse" in d:
             coarse.set(bool(d["coarse"]))
+        if "match" in d:
+            try:
+                match.set(int(d["match"]))
+            except (TypeError, ValueError):
+                pass
     # Mix style follows the musical style unless you pick one; show which target will actually be used
     from mixprep.mixbalance import AUTO
     eff = tk.StringVar()
@@ -154,6 +161,20 @@ def gui():
     coarse = tk.BooleanVar(value=False)
     ttk.Checkbutton(sets, text="Coarse pans (L100 · L50 · C · R50 · R100)", variable=coarse).grid(
         row=r_ + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+    match = tk.IntVar(value=100)
+    match_txt = tk.StringVar()
+    ttk.Label(sets, text="Match the target").grid(row=r_ + 2, column=0, sticky="w", pady=(6, 0))
+    tk.Scale(sets, from_=0, to=100, resolution=5, orient="horizontal", variable=match, showvalue=False,
+             length=160).grid(row=r_ + 2, column=1, sticky="w", pady=(6, 0))
+    ttk.Label(sets, textvariable=match_txt, foreground="#2f6f9f").grid(row=r_ + 2, column=2, columnspan=2,
+                                                                         sticky="w", pady=(6, 0))
+
+    def show_match(*_):
+        v = match.get()
+        match_txt.set(f"{v}%  " + ("leave the tone alone" if v == 0 else "gentle nudge toward the target" if v <= 40
+                                   else "most of the way" if v < 90 else "all the way to the target"))
+    match.trace_add("write", show_match)
+    show_match()
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
@@ -170,6 +191,7 @@ def gui():
     canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
     # Windows drop-downs change value on the mouse wheel; make the wheel scroll the list instead
     root.bind_class("TCombobox", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
+    root.bind_class("Scale", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
     ORDER = ["lead_vocal", "bgv", "choir",
              "kick", "snare", "toms", "hats", "overheads", "room", "drums", "percussion", "shaker", "tambourine",
              "bass",
@@ -192,30 +214,34 @@ def gui():
         v = int(v)
         return "C" if v == 0 else (f"L{-v}" if v < 0 else f"R{v}")
 
+    DEPTH_TEXT = {-2: "Back", -1: "Far", 0: "Normal", 1: "Near", 2: "Front"}
+    PLACE_TO_V = {"Back": -2, "Normal": 0, "Front": 2}
+
+    def depth_label(v):
+        return "Front" if v >= 1 else "Back" if v <= -1 else "Normal"
+
     def apply_defaults(*_):
         """Fill in pan and place for every row you haven't set by hand, from roles, style and pan strategy."""
         if not rows:
             return
         from mixprep.strategy import default_pans, default_places
+        for m in metas:
+            m["panscale"].configure(resolution=50 if coarse.get() else 5)
         if coarse.get():
             for r, m in zip(rows, metas):      # coarse mode: snap hand-set pans too
                 if m["pan_set"]:
-                    v = pan_to_int(r[3].get())
-                    if v != "Auto":
-                        r[3].set(pan_text(min((-100, -50, 0, 50, 100), key=lambda c: abs(c - v))))
+                    v = int(r[3].get())
+                    r[3].set(min((-100, -50, 0, 50, 100), key=lambda c: abs(c - v)))
         entries = [dict(name=os.path.splitext(r[0])[0], role=LABEL_TO_ROLE.get(r[2].get(), "other"),
                         stereo=m["stereo"], rms_db=m["rms_db"]) for r, m in zip(rows, metas)]
         pans = default_pans(entries, vars_["panning"].get(), coarse=coarse.get())
-        choices = COARSE_PANS if coarse.get() else PAN_CHOICES
-        for m in metas:
-            m["panbox"].configure(values=choices, height=len(choices))
         places = default_places(entries, vars_["style"].get())
         for r, m, pv, pl, last in zip(rows, metas, pans, places, lasts):
             if not m["pan_set"]:
-                r[3].set(pan_text(pv))
+                r[3].set(int(pv))
             if not m["place_set"]:
-                r[4].set(pl)
-                last["place"] = pl
+                r[4].set(PLACE_TO_V[pl])
+                last["place"] = PLACE_TO_V[pl]
 
     def follow(idx, col, old, new):
         """Rows below with the same name stem that still had the old value take the new one."""
@@ -264,7 +290,7 @@ def gui():
         remembered.update(_load_json(song_memory_path(path)))
         if remembered.get("settings"):
             load_settings(remembered)
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan", "Place", "")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
@@ -283,8 +309,10 @@ def gui():
                 note = ("stereo; " + note) if note else "stereo"
             use = tk.BooleanVar(value=True)
             role = tk.StringVar(value=ROLES[rkey]["label"])
-            pan = tk.StringVar(value="C")
-            place = tk.StringVar(value="Normal")
+            pan = tk.IntVar(value=0)
+            place = tk.IntVar(value=0)
+            pan_lbl = tk.StringVar(value="C")
+            dep_lbl = tk.StringVar(value="Normal")
             ttk.Checkbutton(inner, variable=use).grid(row=i, column=0, padx=4)
             pbtn = ttk.Button(inner, text="▶", width=3)
             pbtn._is_play = True
@@ -294,18 +322,27 @@ def gui():
             cb = ttk.Combobox(inner, textvariable=role, values=role_labels, state="readonly", width=17,
                               height=len(role_labels))
             cb.grid(row=i, column=3, padx=4, pady=1)
-            panb = ttk.Combobox(inner, textvariable=pan, values=PAN_CHOICES, state="readonly", width=6,
-                                height=len(PAN_CHOICES))
-            panb.grid(row=i, column=4, padx=4)
-            pb = ttk.Combobox(inner, textvariable=place, values=PRIORITY_CHOICES, state="readonly", width=8)
-            pb.grid(row=i, column=5, padx=4)
+            pf = ttk.Frame(inner)
+            panb = tk.Scale(pf, from_=-100, to=100, resolution=5, orient="horizontal", variable=pan,
+                            showvalue=False, length=120, sliderlength=14, width=12)
+            panb.pack(side="left")
+            ttk.Label(pf, textvariable=pan_lbl, width=5).pack(side="left", padx=(4, 0))
+            pf.grid(row=i, column=4, padx=4)
+            df = ttk.Frame(inner)
+            pb = tk.Scale(df, from_=-2, to=2, resolution=1, orient="horizontal", variable=place,
+                          showvalue=False, length=90, sliderlength=14, width=12)
+            pb.pack(side="left")
+            ttk.Label(df, textvariable=dep_lbl, width=7).pack(side="left", padx=(4, 0))
+            df.grid(row=i, column=5, padx=4)
+            pan.trace_add("write", lambda *_a, v=pan, l=pan_lbl: l.set(pan_text(v.get())))
+            place.trace_add("write", lambda *_a, v=place, l=dep_lbl: l.set(DEPTH_TEXT.get(int(v.get()), "Normal")))
             ttk.Label(inner, text=note, foreground="#b06000" if "check" in note else "#777").grid(
                 row=i, column=6, sticky="w", padx=6)
             idx = len(rows)
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
             metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
-                              pan_set=False, place_set=False, panbox=panb))
+                              pan_set=False, place_set=False, panscale=panb))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
@@ -313,6 +350,8 @@ def gui():
                 apply_defaults()
 
             def on_place(_e=None, idx=idx, var=place, last=last):
+                if var.get() == last["place"]:
+                    return
                 metas[idx]["place_set"] = True
                 follow(idx, 4, last["place"], var.get())
                 last["place"] = var.get()
@@ -320,8 +359,9 @@ def gui():
             def on_pan(_e=None, idx=idx):
                 metas[idx]["pan_set"] = True
             cb.bind("<<ComboboxSelected>>", on_role)
-            pb.bind("<<ComboboxSelected>>", on_place)
-            panb.bind("<<ComboboxSelected>>", on_pan)
+            for ev in ("<ButtonRelease-1>", "<KeyRelease>"):
+                pb.bind(ev, on_place, add="+")
+                panb.bind(ev, on_pan, add="+")
             rows.append((name, use, role, pan, place))
         # only one lead vocal: 'VOX harm L', 'VOX dbl'... become backing vocals, the plainest name stays lead
         from mixprep.roles import resolve_leads
@@ -350,12 +390,15 @@ def gui():
             if t.get("role") in ROLES:
                 r[2].set(ROLES[t["role"]]["label"])
                 last["role"] = r[2].get()
-            if t.get("pan_set") and t.get("pan"):
-                r[3].set(t["pan"])
-                m["pan_set"] = True
-            if t.get("place_set") and t.get("place"):
-                r[4].set(t["place"])
-                last["place"] = t["place"]
+            if t.get("pan_set") and t.get("pan") not in (None, ""):
+                pv = t["pan"] if isinstance(t["pan"], int) else pan_to_int(str(t["pan"]))
+                if pv != "Auto":
+                    r[3].set(int(pv))
+                    m["pan_set"] = True
+            if t.get("place_set") and t.get("place") not in (None, ""):
+                dv = t["place"] if isinstance(t["place"], int) else PLACE_TO_V.get(t["place"], 0)
+                r[4].set(int(dv))
+                last["place"] = int(dv)
                 m["place_set"] = True
             if "use" in t:
                 r[1].set(bool(t["use"]))
@@ -425,20 +468,23 @@ def gui():
         if not rows:
             scan(path)
         settings = {k: v.get() for k, v in vars_.items()}
+        settings["match"] = int(match.get())
         try:
             settings["bpm"] = float(bpm.get()) if bpm.get().strip() else None
         except ValueError:
             messagebox.showwarning("Mix Prep", "Tempo should be a number, or blank.")
             return
         overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
-                                pan=pan_to_int(pan.get()), priority=place.get())
+                                pan=int(pan.get()), priority=depth_label(int(place.get())),
+                                depth=int(place.get()) / 2.0)
                      for name, use, role, pan, place in rows}
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
+                   match=int(match.get()),
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"])
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
-        _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"]))
+        _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"]))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
@@ -461,6 +507,35 @@ def gui():
     go.pack(side="left", padx=4)
     folder.trace_add("write", lambda *a: None)
     load_settings(_load_json(SETTINGS_FILE))
+    test_dir = os.environ.get("MIXPREP_SELFTEST")      # build check: scan a folder, move sliders, analyze, quit
+    if test_dir:
+        def _selftest():
+            folder.set(test_dir)
+            scan(test_dir)
+            rows[0][3].set(-35)
+            metas[0]["pan_set"] = True
+            rows[0][4].set(-1)
+            metas[0]["place_set"] = True
+            shot = os.environ.get("MIXPREP_SHOT")
+            if shot:
+                try:
+                    from PIL import ImageGrab
+                    root.update()
+                    x, y = root.winfo_rootx(), root.winfo_rooty()
+                    ImageGrab.grab(bbox=(x, y, x + root.winfo_width(), y + root.winfo_height())).save(shot)
+                except Exception as e:
+                    print("screenshot failed:", e)
+            start()
+
+        def _finish():
+            if state.get("report") or "Error" in status.get():
+                print("SELFTEST", status.get())
+                root.destroy()
+            else:
+                root.after(500, _finish)
+        webbrowser.open = lambda *a, **k: None
+        root.after(400, _selftest)
+        root.after(1500, _finish)
     root.after(150, poll)
     root.mainloop()
 

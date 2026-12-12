@@ -153,7 +153,11 @@ def balance(tracks, recs, st, prio, pairs=()):
     name = st.get("mix_style") or "Auto (from style)"
     if name not in MIX_STYLES:
         name = AUTO.get(st["style"], "Natural / Americana")
-    tgt = target_curve(name)
+    tgt_style = target_curve(name)
+    # match strength: 100% aims at the style target, 50% halfway from the mix as it stands, 0% leaves it alone
+    s = max(0.0, min(1.0, float(st.get("match", 100) or 0) / 100.0))
+    rel0 = relative_to_1k(predict(tracks, recs)[0])
+    tgt = rel0 + s * (tgt_style - rel0)
     log = {}
     done = set()
     trims = {}
@@ -206,7 +210,10 @@ def balance(tracks, recs, st, prio, pairs=()):
                 cands += [i for i in np.argsort(-shares) if tracks[i].role in TOP_HELPERS and i not in cands
                           and shares[i] >= 0.02]
             lifted = log.get((f, "lift"), set())
+            from .strategy import depth as _depth
             for i in cands:
+                if f >= 4000 and _depth(tracks[i]) <= -0.5:
+                    continue   # parts placed in back keep their softer top
                 if len(lifted) >= MAX_LIFTED and tracks[i].name not in lifted:
                     continue   # don't spread the same lift over every part - the Main EQ takes the rest
                 if f >= 8000 and tracks[i].role in ("overheads", "hats") and any(
@@ -269,20 +276,24 @@ def balance(tracks, recs, st, prio, pairs=()):
     main_eq = _main_eq(total, tgt)
     rel = relative_to_1k(total * 10 ** (eq_curve(main_eq) / 10))
     oct_rel = _octaves(rel)
-    oct_tgt = _octaves(tgt)
+    oct_tgt = _octaves(tgt_style)
     if main_eq:
         actions.append("Main bus Pro EQ (gentle, whole mix): " + "; ".join(_band_text(b) for b in main_eq))
     short = []
-    anchor = oct_rel[OCT.index(1000)] - oct_tgt[OCT.index(1000)]
-    for c, a, b in zip(OCT, oct_rel, oct_tgt):
+    oct_eff = _octaves(tgt)        # what this match strength aims for
+    anchor = oct_rel[OCT.index(1000)] - oct_eff[OCT.index(1000)]
+    for c, a, b in zip(OCT, oct_rel, oct_eff):
         g = (a - b) - anchor
         if abs(g) >= 1.5:
             lab = f"{c} Hz" if c < 1000 else f"{c // 1000} kHz"
             short.append(f"{lab} still {abs(g):.1f} dB {'over' if g > 0 else 'under'} the target")
     if short:
-        actions.append("Not reached with track EQ and faders alone (the moves hit their limits): " + "; ".join(short)
-                       + ". Check by ear; a gentle EQ on the busses or Main can close the rest.")
-    return dict(style=name, octaves=OCT, predicted=oct_rel, target=oct_tgt, actions=actions,
+        actions.append("Not reached even with the gentle Main EQ (it stays within +/-3 dB): " + "; ".join(short)
+                       + ". Check by ear - the arrangement may simply sit differently from this style.")
+    if s < 1.0:
+        actions.insert(0, f"Match strength {s * 100:.0f}%: the moves go {s * 100:.0f}% of the way from the mix "
+                          f"as it stands toward the {name} target")
+    return dict(style=name, octaves=OCT, predicted=oct_rel, target=oct_tgt, actions=actions, match=round(s * 100),
                 tracks_only=tracks_only, main_eq=main_eq)
 
 
