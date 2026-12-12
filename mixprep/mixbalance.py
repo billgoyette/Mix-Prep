@@ -170,9 +170,9 @@ def balance(tracks, recs, st, prio, pairs=()):
             order = [i for i in np.argsort(-shares) if shares[i] >= 0.05]
             for i in order:
                 t = tracks[i]
-                if t.role in NEVER_CUT and (f >= 500 or any(c["gain"] <= -2 and abs(math.log2(c["freq"] / f)) < 0.5
+                if t.role in NEVER_CUT and (f >= 500 or any(c["gain"] <= -3 and abs(math.log2(c["freq"] / f)) < 0.5
                                                               for c in recs[i]["eq_candidates"])):
-                    continue   # the lead vocal gives up at most ~2 dB, and only below 500 Hz
+                    continue   # the lead vocal gives up at most ~3 dB, and only below 500 Hz
                 if f in (250,) and t.role in PROTECT_BODY:
                     continue
                 if f <= 125 and t.role not in LOW_OWNERS and shares[i] < 0.2:
@@ -218,9 +218,12 @@ def balance(tracks, recs, st, prio, pairs=()):
             # many small contributors (big arrangements): a little off each supporting part that adds here
             for i in [i for i in np.argsort(-shares) if shares[i] >= 0.02]:
                 t = tracks[i]
-                if t.role in NEVER_CUT or t.role in LOW_OWNERS or (f == 250 and t.role in PROTECT_BODY) \
-                        or prio(t) >= 85:
+                if t.role in NEVER_CUT or (f == 250 and t.role in PROTECT_BODY):
                     continue
+                if t.role in LOW_OWNERS or prio(t) >= 85:
+                    if f > 500 or any(c["gain"] <= -4 and abs(math.log2(c["freq"] / f)) < 0.34
+                                      for c in recs[i]["eq_candidates"]):
+                        continue   # kick / bass / core parts give up at most ~4 dB, only at 250-500 Hz
                 shelf = f >= 8000
                 why = (f"Mix too heavy at {f if f < 1000 else str(f // 1000) + 'k'}"
                        f"{' Hz' if f < 1000 else 'Hz'} vs the {name} target (shared out over the parts that add there)")

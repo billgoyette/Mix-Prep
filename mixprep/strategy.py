@@ -262,8 +262,15 @@ def plan_track(t, ctx):
     if t.role == "acoustic" and st["style"] in ("Folk", "Country", "Americana", "Praise & Worship", "Ballad") and z["air"] < -26:
         r["eq_candidates"].append(dict(freq=10000, gain=1.5, q=0.7, shelf=True, prio=40, why="Sparkle on strums"))
     if t.role == "bass" and z["mid"] < -20:
-        r["eq_candidates"].append(dict(freq=800, gain=2.0, q=1.0, prio=45,
+        # narrow and a little higher, so the lift doesn't spill back into the 300-600 Hz mud zone
+        r["eq_candidates"].append(dict(freq=1000, gain=2.0, q=1.6, prio=45,
                                        why="Bass definition so it reads on small speakers"))
+    if t.role == "bass":
+        r["eq_candidates"].append(dict(freq=250, gain=-2.0, q=1.0, prio=52,
+                                       why="Clear the low-mid mud zone (250 Hz) so guitars, keys and vocals have room"))
+    if t.role == "kick":
+        r["eq_candidates"].append(dict(freq=400, gain=-3.0, q=1.4, prio=52,
+                                       why="Take out the boxy 'cardboard' zone (300-500 Hz); thump below, beater above"))
     if t.role in ("mandolin", "banjo", "acoustic", "dobro") and z["uppermid"] > z["mid"] + 4 and not r["dynamic_eq"]:
         r["dynamic_eq"].append(dict(freq=3000, range_db=-3.0, q=1.2, key="self",
                                     why="Pick harshness in 2-5 kHz rises above the mids on hard strums"))
