@@ -109,6 +109,19 @@ def _text(plan):
             L.append("  Moments to check (sudden jumps at starts/stops/entries):")
             for m in tf["moments"]:
                 L.append(f"    {m['time']}  +{m['jump_db']} dB  ({m['tracks']})")
+    au = plan.get("automation") or {}
+    if au.get("lanes") or au.get("thin"):
+        L.append("")
+        L.append(f"VOLUME AUTOMATION ({au.get('mode')}; offsets from each fader, written to the Volume lanes)")
+        for a in au["actions"]:
+            L.append(f"  {a}")
+        for name, ln in au["lanes"].items():
+            moves = [p for p in ln["points"] if abs(p[1]) >= 0.5]
+            lo = min(p[1] for p in ln["points"]); hi = max(p[1] for p in ln["points"])
+            L.append(f"  {name}: {len(ln['points'])} points, {lo:+.1f} to {hi:+.1f} dB")
+        for t in au["thin"]:
+            L.append(f"  Idea - section {t['section']} at {t['at']} has {t['parts']} parts; to thin it for effect try "
+                     "dropping or muting: " + ", ".join(t["candidates"]))
     mo = plan.get("mono")
     if mo:
         L.append("")
@@ -250,6 +263,34 @@ def _timefit_html(plan):
                f"<th>Biggest contributors</th></tr>{mom}</table>" if mom else ""))
 
 
+def _automation_html(plan):
+    au = plan.get("automation") or {}
+    if not (au.get("lanes") or au.get("thin")):
+        return ""
+    rows = ""
+    for name, ln in au["lanes"].items():
+        pts = ln["points"]
+        lo, hi = min(p[1] for p in pts), max(p[1] for p in pts)
+        moves = []
+        for a, b in zip(pts, pts[1:]):
+            if b[1] != a[1]:
+                moves.append(f"{int(b[0] // 60)}:{int(b[0] % 60):02d} {b[1]:+.1f}")
+        rows += (f"<tr><td>{_e(name)}</td><td class=n>{lo:+.1f} / {hi:+.1f}</td>"
+                 f"<td class=why>{_e(', '.join(moves[:14]) + (' ...' if len(moves) > 14 else ''))}</td></tr>")
+    thin = "".join(f"<li>Section <b>{_e(t['section'])}</b> at {_e(t['at'])} has {t['parts']} parts playing. "
+                   f"To thin it out for effect, try dropping or muting: {_e(', '.join(t['candidates']))}</li>"
+                   for t in au["thin"])
+    acts = "".join(f"<li>{_e(a)}</li>" for a in au["actions"])
+    return (f"<h2>Volume automation</h2><p class=meta>{_e(au.get('mode', ''))}: written to each track's Volume lane "
+            "as offsets from its fader (lane = fader + offset), changing per phrase with short ramps. "
+            "Edit or delete any of it in Studio Pro.</p>"
+            + (f"<ul>{acts}</ul>" if acts else "")
+            + (f"<table><tr><th>Track</th><th class=n>Range (dB)</th><th>Changes (time, offset)</th></tr>{rows}</table>"
+               if rows else "")
+            + (f"<h4>Ideas to thin the mix</h4><p class=meta>Suggestions only - nothing is muted for you.</p><ul>{thin}</ul>"
+               if thin else ""))
+
+
 def _mono_master_html(plan):
     out = ""
     mo = plan.get("mono")
@@ -368,6 +409,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 
 {_balance_html(plan)}
 {_timefit_html(plan)}
+{_automation_html(plan)}
 {_mono_master_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}

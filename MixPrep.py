@@ -13,7 +13,7 @@ import webbrowser
 from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
-from mixprep.strategy import DEFAULTS, DELAYS, DYNAMICS, FEELS, PANNING, SPACES, STYLES, VOCALS
+from mixprep.strategy import AUTOMATION, DEFAULTS, DELAYS, DYNAMICS, FEELS, PANNING, SPACES, STYLES, VOCALS
 
 FIELDS = [
     ("style", "Musical style", STYLES),
@@ -24,6 +24,7 @@ FIELDS = [
     ("space", "Depth / ambience", SPACES),
     ("delay", "Delay use", DELAYS),
     ("mix_style", "Mix style (tonal target)", MIX_STYLE_CHOICES),
+    ("automation", "Volume automation", AUTOMATION),
 ]
 
 
@@ -133,6 +134,9 @@ def gui():
             bpm.set(str(d["bpm"]))
         if "coarse" in d:
             coarse.set(bool(d["coarse"]))
+        for k, v in (d.get("auto") or {}).items():
+            if k in auto_vars:
+                auto_vars[k].set(bool(v))
         if "match" in d:
             try:
                 match.set(int(d["match"]))
@@ -175,6 +179,13 @@ def gui():
                                    else "most of the way" if v < 90 else "all the way to the target"))
     match.trace_add("write", show_match)
     show_match()
+    autof = ttk.Frame(sets)
+    autof.grid(row=r_ + 3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+    ttk.Label(autof, text="Automation layers:").pack(side="left")
+    auto_vars = {k: tk.BooleanVar(value=True) for k in ("auto_rides", "auto_fills", "auto_sections")}
+    for k, lab in (("auto_rides", "Rides (loud/soft bits)"), ("auto_fills", "Fills between vocal phrases"),
+                   ("auto_sections", "Section shape")):
+        ttk.Checkbutton(autof, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
@@ -469,6 +480,7 @@ def gui():
             scan(path)
         settings = {k: v.get() for k, v in vars_.items()}
         settings["match"] = int(match.get())
+        settings.update({k: bool(v.get()) for k, v in auto_vars.items()})
         try:
             settings["bpm"] = float(bpm.get()) if bpm.get().strip() else None
         except ValueError:
@@ -479,12 +491,13 @@ def gui():
                                 depth=int(place.get()) / 2.0)
                      for name, use, role, pan, place in rows}
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
-                   match=int(match.get()),
+                   match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"])
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
-        _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"]))
+        _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
+                                       auto=mem["auto"]))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")

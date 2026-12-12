@@ -219,6 +219,51 @@ def _apply_fx(xml, files, plan, report):
     return xml
 
 
+def _write_automation(xml, files, plan, report):
+    """Volume-lane automation: fill each track's existing Volume envelope and set the channel to Read."""
+    from . import envelope
+    au = plan.get("automation") or {}
+    lanes = au.get("lanes") or {}
+    if not lanes:
+        return xml
+    if envelope.vol_value(0.0) is None:
+        report["missing"].append("Volume automation is planned (see the report) but not written yet: "
+                                 "the volume-lane scale isn't calibrated in this version")
+        return xml
+    sname = "Song/song.xml"
+    if sname not in files:
+        return xml
+    sx = files[sname].decode("utf-8-sig")
+    segs = envelope.tempo_map(sx)
+    by_norm = {_norm(k): v for k, v in lanes.items()}
+    written = 0
+    for m in re.finditer(r"<MediaTrack\b[^>]*>(.*?)</MediaTrack>", sx, re.S):
+        nm = re.search(r'\bname="([^"]*)"', m.group(0))
+        ln = by_norm.get(_norm(nm.group(1))) if nm else None
+        if not ln:
+            continue
+        reg = re.search(r'<AutomationRegion title="Volume" identity="param:///AudioMixer/(\{[^}]+\})/volume"'
+                        r'.*?url="media:///([^"]+)"', m.group(1), re.S)
+        if not reg:
+            report["missing"].append(f"{nm.group(1)}: no Volume lane in the song - automation not written")
+            continue
+        uid, path = reg.group(1), reg.group(2).replace("%20", " ")
+        pts = [(envelope.sec_to_beats(t, segs), envelope.vol_value(ln["fader_db"] + d)) for t, d in ln["points"]]
+        files[path] = envelope.encode(pts)
+        # channel to Read so the lane plays
+        cm = re.search(r'(<UID x:id="uniqueID" uid="' + re.escape(uid) + r'"/>.*?)(<Attributes x:id="Inserts")', xml, re.S)
+        if cm and '<Attributes x:id="Automation"' not in cm.group(1):
+            xml = xml[:cm.start(2)] + '<Attributes x:id="Automation" mode="1"/>\r\n\t\t\t\t' + xml[cm.start(2):]
+        elif cm:
+            seg = re.sub(r'<Attributes x:id="Automation" mode="\d+"/>', '<Attributes x:id="Automation" mode="1"/>',
+                         cm.group(1), count=1)
+            xml = xml[:cm.start(1)] + seg + xml[cm.end(1):]
+        written += 1
+    if written:
+        report["fx"].append(f"Volume automation written on {written} tracks (lanes set to Read)")
+    return xml
+
+
 def apply_to_song(song_path, plan, out_path=None, progress=None):
     if out_path is None:
         base, ext = os.path.splitext(song_path)
@@ -395,6 +440,7 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             report["missing"].append("Main has a reverb insert: with ReverbA/B as sends it puts reverb on the kick "
                                      "and bass too - consider removing it")
     report["unmatched_tracks"] = [r["name"] for r in plan["tracks"] if _norm(r["name"]) not in seen]
+    xml = _write_automation(xml, files, plan, report)
     files[MIXER] = (b"\xef\xbb\xbf" if bom else b"") + xml.encode("utf-8")
     files.update(edits_presets)
     with zipfile.ZipFile(out_path, "w") as zout:

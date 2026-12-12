@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.14"
+VERSION = "0.15"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -154,6 +154,9 @@ table([
      "Worship, Indie Pop, Folk, Modern Alt Folk",
      "The overall frequency balance the mix aims for. Auto picks one from the Musical style; the "
      "<i>target:</i> label shows which one will be used."],
+    ["Volume automation", "Off, Gentle, Normal, Strong",
+     "How much volume-lane automation is written (section 7). The three layer switches below it turn rides, "
+     "fills and section shape on or off."],
     ["Tempo (BPM)", "Number, or blank", "Leave blank to detect it. Entering it makes delay and release "
      "times exact."],
 ], [1.35, 2.25, 3.0])
@@ -211,7 +214,25 @@ P("Defaults: lead vocal <b>Front</b>; the band (drums, bass, guitars, keys) <b>N
 
 
 # ---------------- 7 ----------------
-P("7. How it builds the mix", h1)
+P("7. Volume automation", h1)
+P("Mix Prep writes volume-lane automation into the song copy so the mix moves with the song. It works "
+  "on top of the fader levels: each lane starts at the fader and moves a few dB around it, changing per "
+  "phrase (about every two bars) with short ramps. The channels are set to Read so you hear it straight away.")
+table([
+    ["Layer", "What it does"],
+    ["Rides", "Holds the lead vocal steady against the band phrase by phrase (soft lines up, loud lines down, "
+              "up to +/-3 dB). Keeps backing-vocal stacks steady. Pulls back any other part where it jumps out."],
+    ["Fills", "Between vocal phrases, fill instruments (lead and electric guitar, piano, steel, fiddle, dobro, "
+              "mandolin, banjo, harmonica) come up about 1.5 dB. Pads, strings, organ and choir tuck down about "
+              "1 dB while the lead sings."],
+    ["Section shape", "The fullest sections (usually the choruses) get about +1 dB. Sections with many parts "
+                      "playing get ideas to thin the mix for effect: the parts that add least, listed in the "
+                      "report. Nothing is muted for you."],
+], [1.35, 5.25])
+P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
+  "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
+
+P("8. How it builds the mix", h1)
 P("You don't need to know this to use Mix Prep, but it helps when reading the report.")
 table([
     ["Stage", "What happens"],
@@ -240,7 +261,7 @@ table([
 ], [1.35, 5.25])
 
 # ---------------- 8 ----------------
-P("8. What it writes", h1)
+P("9. What it writes", h1)
 P("Everything goes into a <b>Mix Prep</b> folder next to the song (never inside Media):")
 table([
     ["File / folder", "Contents"],
@@ -254,11 +275,11 @@ table([
     ["mixprep-settings.json", "Your remembered choices for this song (saved when you run it from the window)."],
 ], [2.1, 4.5])
 P("The song copy has every channel's presets, fader, pan, polarity, track delay, sidechains and FX sends "
-  "set; the four FX channels' Mixverb and Beat Delay set; and the Main Compressor, Pro EQ and Limiter set.")
+  "set; the Volume lanes filled with the automation; the four FX channels' Mixverb and Beat Delay set; and the Main Compressor, Pro EQ and Limiter set.")
 
 
 # ---------------- 9 ----------------
-P("9. Reading the report", h1)
+P("10. Reading the report", h1)
 table([
     ["Section", "What to look at"],
     ["Settings line", "Confirms the style, the tonal target actually used, and the tempo."],
@@ -267,6 +288,7 @@ table([
     ["Mix balance", "Blue line: the predicted mix. Dashed: the target. Orange dotted: the tracks alone, "
                     "before the Main EQ. Below it, the tone moves and the Main EQ settings. If a band still "
                     "misses, it says so."],
+    ["Volume automation", "Each track's automation range and change times, and ideas to thin crowded sections."],
     ["Fit in time", "Stack and lead-clearance moves, and <b>Moments to check</b>: big jumps (entries after "
                     "stops, stacks coming in). Listen to those spots first."],
     ["Mono check", "Parts that lose level folded to mono (phones, store speakers) and what to do."],
@@ -276,7 +298,7 @@ table([
     ["Track by track", "Every stage of each track's chain with the reason for each setting."],
 ], [1.4, 5.2])
 
-P("10. Tips", h1)
+P("11. Tips", h1)
 bullets([
     "Listen first, then read. The report explains the mix; your ears decide it.",
     "Start with roles. A wrong role (a BGV marked as lead, a pad marked as guitar) skews everything else.",
@@ -288,7 +310,7 @@ bullets([
     "You can swap the Main Pro EQ for any EQ you like (e.g. a mastering EQ) and copy the moves by ear.",
 ])
 
-P("11. Troubleshooting", h1)
+P("12. Troubleshooting", h1)
 table([
     ["Problem", "What to do"],
     ["Windows blocks the app", "SmartScreen: <i>More info</i>, then <i>Run anyway</i>."],
@@ -300,11 +322,11 @@ table([
     ["The app closes with an error", "Details are in <b>MixPrep-error.log</b> in your user folder."],
 ], [2.3, 4.3])
 
-P("12. Command line", h1)
+P("13. Command line", h1)
 P("Everything can also run without the window:", body)
 S.append(Paragraph('<font face="Courier" size="9.5">MixPrep.exe --song "C:\\Songs\\My Song\\My Song.song" '
                    '--style Country --mix_style "Modern Nashville" --match 75 --bpm 131</font>', body))
-P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --delay. Without a track "
+P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --delay, --automation. Without a track "
   "list, the default roles, pans and depths are used.", small)
 
 doc = SimpleDocTemplate(OUT, pagesize=letter, leftMargin=0.9 * inch, rightMargin=0.9 * inch,

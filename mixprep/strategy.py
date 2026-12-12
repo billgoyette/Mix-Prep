@@ -13,10 +13,11 @@ VOCALS = ["Upfront", "Balanced", "Blended"]
 PANNING = ["Natural stage", "Wide", "LCR", "Narrow"]
 SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
+AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
                 panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
-                match=100)
+                match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True)
 
 # Fat Channel XT (Standard EQ) usable ranges, kept conservative
 FC_BANDS = {1: (30, 500), 2: (60, 2000), 3: (300, 8000), 4: (1000, 18000)}
@@ -912,9 +913,11 @@ def build_plan(result, settings):
                                 why=r.pop("level_why", "")))
         r.pop("eq_candidates", None)
         r.pop("eq_overflow", None)
+    from .automation import plan_automation
+    automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
-    return dict(settings=st, bpm=bpm, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 
