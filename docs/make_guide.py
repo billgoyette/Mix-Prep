@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.18"
+VERSION = "0.21"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -341,6 +341,20 @@ table([
 ], [1.35, 5.25])
 P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
+
+P("Send automation", h2)
+P("Effects that change with the song, written as send-level lanes on each track (shown under the track as "
+  "'Send Level - ReverbA' and so on, in Read). <b>Send automation</b> sets the strength (Off, Gentle, Normal, "
+  "Strong); three layers can be switched on and off:")
+bullets([
+    "<b>Section space (dry/wet)</b>: sparse sections get a little more reverb; the lead vocal goes a little drier "
+    "in the fullest sections so it stays clear.",
+    "<b>Delay throws</b>: the lead vocal's delay send jumps up on the last word before a vocal gap of a bar or more, "
+    "so the echoes trail into the space - at most one every 4 bars.",
+    "<b>Reverb swells into breaks</b>: the vocal reverb blooms on the last line before a long break.",
+])
+P("Every point is an offset from the send level Mix Prep sets, so moving a lane up or down in Studio Pro keeps "
+  "the shape. Edit, thin out or delete any of it by hand.", note)
 
 P("8. How it builds the mix", h1)
 P("You don't need to know this to use Mix Prep, but it helps when reading the report.")
