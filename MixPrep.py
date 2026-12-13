@@ -157,9 +157,41 @@ def gui():
     ttk.Label(frm, text="Stems folder").grid(row=3, column=0, sticky="w", pady=4)
     ttk.Entry(frm, textvariable=folder).grid(row=3, column=1, sticky="ew", padx=6)
 
+    # ---- settings fold: everything above the track list can be folded away to give the tracks the room
+    foldbar = ttk.Frame(frm)
+    foldbar.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+    body = ttk.Frame(frm)
+    body.grid(row=5, column=0, columnspan=3, sticky="ew")
+    body.columnconfigure(0, weight=1)
+    folded = tk.BooleanVar(value=False)
+    fold_btn = ttk.Button(foldbar, width=22)
+    fold_btn.pack(side="left")
+    summary = tk.StringVar()
+    ttk.Label(foldbar, textvariable=summary, foreground="#777").pack(side="left", padx=8)
+
+    def apply_fold(save=True):
+        if folded.get():
+            body.grid_remove()
+            fold_btn.configure(text="▸ Show settings")
+            try:
+                summary.set(" · ".join(v.get() for k, v in vars_.items() if k in ("style", "dynamics", "mix_style",
+                                                                                  "master"))
+                            + (f" · reference {os.path.basename(refpath.get())}" if refpath.get().strip() else ""))
+            except NameError:
+                summary.set("")
+        else:
+            body.grid()
+            fold_btn.configure(text="▾ Hide settings")
+            summary.set("")
+        if save:
+            d = _load_json(SETTINGS_FILE)
+            d["folded"] = bool(folded.get())
+            _save_json(SETTINGS_FILE, d)
+    fold_btn.configure(command=lambda: (folded.set(not folded.get()), apply_fold()))
+
     # ---- one-time track prep
     prep = ttk.LabelFrame(frm, text="Before analysis (one time)", padding=8)
-    prep.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+    prep.grid(in_=body, row=0, column=0, sticky="ew", pady=(4, 0))
     norm = tk.StringVar(value="Off")
     ttk.Label(prep, text="Normalize tracks").grid(row=0, column=0, sticky="w", padx=(0, 6))
     ttk.Combobox(prep, textvariable=norm, values=NORMALIZE, state="readonly", width=16).grid(row=0, column=1, sticky="w")
@@ -179,7 +211,7 @@ def gui():
 
     # ---- settings
     sets = ttk.LabelFrame(frm, text="Mix settings", padding=8)
-    sets.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(8, 4))
+    sets.grid(in_=body, row=1, column=0, sticky="ew", pady=(8, 4))
     vars_ = {}
     for i, (key, label, opts) in enumerate(FIELDS):
         r_, c_ = divmod(i, 2)
@@ -614,7 +646,7 @@ def gui():
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
-                                       auto=mem["auto"]))
+                                       auto=mem["auto"], folded=bool(folded.get())))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
@@ -668,6 +700,8 @@ def gui():
     go.pack(side="left", padx=4)
     folder.trace_add("write", lambda *a: None)
     load_settings(_load_json(SETTINGS_FILE))
+    folded.set(bool(_load_json(SETTINGS_FILE).get("folded", False)))
+    apply_fold(save=False)
     test_dir = os.environ.get("MIXPREP_SELFTEST")      # build check: scan a folder, move sliders, analyze, quit
     if test_dir:
         def _selftest():
@@ -677,6 +711,8 @@ def gui():
             metas[0]["pan_set"] = True
             rows[0][4].set(-1)
             metas[0]["place_set"] = True
+            folded.set(True); apply_fold(save=False)      # fold and unfold the settings once
+            folded.set(False); apply_fold(save=False)
             norm.set("-24 dBFS RMS")
             refpath.set(os.environ.get("MIXPREP_REF", ""))
             metas[-1]["prot"].set(True)

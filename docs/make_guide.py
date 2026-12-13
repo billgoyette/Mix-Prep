@@ -199,6 +199,10 @@ bullets([
     "cut-off.",
     "A reference is mastered and your mix may not be yet, but tone carries over well; only loudness differs.",
 ])
+P("Hide settings", h2)
+P("On a smaller screen, click <b>Hide settings</b> above the settings to fold them away and give the track "
+  "list the room; a one-line summary of the main settings stays in view. Click <b>Show settings</b> to bring "
+  "them back. Mix Prep remembers which way you left it.")
 P("Normalize tracks (before analysis, one time)", h2)
 P("Stems arrive at all sorts of levels. A loop exported at -50 LUFS needs a huge fader boost, which puts its "
   "fader far out of the normal range and makes its plug-ins work on a tiny signal. Normalizing brings every "
