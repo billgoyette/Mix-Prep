@@ -13,6 +13,9 @@ VOCALS = ["Upfront", "Balanced", "Blended"]
 PANNING = ["Natural stage", "Wide", "LCR", "Narrow"]
 SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
+# a drum mix's loudest moments vs the lead vocal's: set by ear on a real song (Running to You, EZdrummer mix -
+# right at 5.5 dB under; Mix Prep's +6 dB more was clearly too hot)
+KIT_UNDER_LEAD = -5.5
 DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
 DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
@@ -798,6 +801,21 @@ def _levels(recs, tracks, st, pairs):
                 r["_fader"] = cap
             r["level_why"] = "Room blended about 5 dB under the overheads"
 
+    # 3b) a drum mix is set by its hits too, like kick and snare tracks: its loudest moments sit where a
+    # separately-miked kit's hits sit, ~2 dB under the lead vocal's loudest moments. Very dynamic drum mixes
+    # (peaks far above the average) read low in LUFS, so the average alone would push them too hot.
+    leads = [(r, t) for r, t in zip(recs, tracks) if t.role == "lead_vocal"]
+    if leads:
+        lead_hit = _pow_sum([t.m["level_p98"] + r["_fader"] for r, t in leads])
+        for r, t in zip(recs, tracks):
+            if t.role == "drums":
+                cap = lead_hit + KIT_UNDER_LEAD - t.m["level_p98"]
+                if r["_fader"] > cap + 0.5:
+                    r["notes"].append(f"Held {r['_fader'] - cap:.1f} dB under its average-loudness level: its hits "
+                                      f"set the level (peaks {t.m['peak_db'] - t.m['lufs']:.0f} dB above its average)")
+                    r["_fader"] = cap
+                    r["level_why"] = "Drum mix's loudest moments about 5.5 dB under the lead vocal's"
+
     # 4) bass matched to the kick in the 40-125 Hz band (within 3 dB of its role level). With a drum mix
     # and no separate kick, the drum mix's low end (mostly kick) is the reference - same rule either way.
     low_ref = kicks or [t.name for t in tracks if t.role == "drums"]
@@ -805,7 +823,8 @@ def _levels(recs, tracks, st, pairs):
         k_low = _pow_sum([by[n][1].m["low_hit_db"] + by[n][0]["_fader"] for n in low_ref])
         for r, t in zip(recs, tracks):
             if t.role == "bass":
-                want = k_low + 2.0 - t.m["low_hit_db"]
+                # +2 dB over a kick track; over a whole drum mix's low end +5.5 (set by ear on Running to You)
+                want = k_low + (2.0 if kicks else 5.5) - t.m["low_hit_db"]
                 r["_fader"] = clamp(want, r["_fader"] - 3, r["_fader"] + 3)
                 r["level_why"] = ("Bass low end sitting just above the kick's, kick and bass deconflicted by EQ and "
                                   "ducking" if kicks else "Bass low end sitting just above the drum mix's kick")

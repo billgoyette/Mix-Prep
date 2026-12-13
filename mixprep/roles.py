@@ -25,7 +25,7 @@ ROLES = {
                          family="drums", transient=True, reverb=0.4, delay=0.0, mod=None),
     "room":         dict(label="Drum room", priority=30, level=-18.0, hpf=(100, 200), pan="wide", bus="Drums",
                          family="drums", transient=True, reverb=0.0, delay=0.0, mod=None),
-    "drums":        dict(label="Drum mix/bus", priority=85, level=-1.7, hpf=(25, 40), pan="center", bus="Drums",
+    "drums":        dict(label="Drum mix/bus", priority=85, level=-4.0, hpf=(25, 40), pan="center", bus="Drums",
                          family="drums", transient=True, reverb=0.3, delay=0.0, mod=None),
     "shaker":       dict(label="Shaker", priority=33, level=-15.0, hpf=(300, 600), pan="side", bus="Percussion",
                          family="drums", transient=True, reverb=0.5, delay=0.2, mod=None),
