@@ -16,6 +16,17 @@ DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
 # a drum mix's loudest moments vs the lead vocal's: set by ear on a real song (Running to You, EZdrummer mix -
 # right at 5.5 dB under; Mix Prep's +6 dB more was clearly too hot)
 KIT_UNDER_LEAD = -5.5
+TRACKED = ["No", "Yes (vocals and played parts)"]
+# parts usually recorded through a mic/DI chain (where a tracking compressor lives), not virtual instruments
+LIVE_ROLES = ("lead_vocal", "bgv", "choir", "acoustic", "electric", "lead_guitar", "mandolin", "banjo", "dobro",
+              "steel", "fiddle", "harmonica", "shaker", "tambourine", "percussion")
+
+
+def pre_squeezed(t, st):
+    """Recorded through a compressor (dbx etc.): it already has its squeeze - only light leveling here."""
+    return str(st.get("tracked_comp", "No")).startswith("Yes") and t.role in LIVE_ROLES
+
+
 DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
 DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
@@ -23,7 +34,7 @@ AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
                 panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
-                normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect",
+                normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="No",
                 main_comp=True, main_eq=True)
 
 MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
@@ -217,6 +228,10 @@ def _comp1(t, st, bpm):
     ratio = 2.0 if spread < 6 else 3.0 if spread < 10 else 4.0 if spread < 15 else 5.0
     ratio += {"Natural": -0.5, "Balanced": 0, "Controlled": 1.0, "Punchy": 0.5}[dyn]
     ratio = clamp(ratio, 1.5, 8)
+    squeezed = pre_squeezed(t, st)
+    if squeezed:        # already squeezed at tracking: gentle leveling only, slower attack keeps what's left of the attack
+        gr = min(gr, 1.5 if t.role == "lead_vocal" else 1.0)
+        ratio = min(ratio, 2.0)
     ref = t.m["level_p90"]
     if t.info["family"] == "drums":
         ratio = {"Natural": 3.0, "Balanced": 4.0, "Controlled": 4.0, "Punchy": 4.0}[dyn]
@@ -226,7 +241,7 @@ def _comp1(t, st, bpm):
     att = {"lead_vocal": 8, "bgv": 12, "bass": 25, "kick": 25, "snare": 15, "toms": 20, "drums": 25,
            "acoustic": 18, "mandolin": 15, "banjo": 15, "electric": 15, "lead_guitar": 15, "piano": 20,
            "pad": 30, "organ": 30, "strings": 30, "choir": 25}.get(t.role, 20)
-    if dyn == "Punchy":
+    if dyn == "Punchy" or squeezed:
         att *= 1.5
     if bpm:
         rel = note_ms(bpm, 0.5 if st["feel"] != "Laid-back" else 1.0)
@@ -238,7 +253,7 @@ def _comp1(t, st, bpm):
         rel *= 1.6
     rel = clamp(rel, 40, 800)
     return dict(threshold=round(thr, 1), ratio=round(ratio, 1), attack=round(att / 1000, 4),
-                release=round(rel / 1000, 3), gain=round(gr * 0.5, 1), gr=gr)
+                release=round(rel / 1000, 3), gain=round(gr * 0.5, 1), gr=gr, squeezed=squeezed)
 
 
 def _comp2_text(t, st, bpm):
@@ -250,7 +265,7 @@ def _comp2_text(t, st, bpm):
                        "dobro", "fiddle", "snare", "kick", "drums"),
         "Punchy": ("lead_vocal", "bass", "kick", "snare", "drums"),
     }[dyn]
-    if t.role not in wants:
+    if t.role not in wants or pre_squeezed(t, st):
         return None
     if dyn == "Punchy" and t.info["family"] == "drums":
         c = dict(threshold=round(clamp(t.m["level_p90"] - 14, -50, -6), 1), ratio=6.0, knee=3.0, attack_ms=1.0,
@@ -301,7 +316,9 @@ def plan_track(t, ctx):
         r["stages"].append(dict(stage="Comp 1", plugin="Fat Channel Compressor",
                                 setting=f"Threshold {c1['threshold']} dB, {c1['ratio']}:1, attack {c1['attack'] * 1000:.0f} ms, "
                                         f"release {c1['release'] * 1000:.0f} ms, gain +{c1['gain']} dB",
-                                why=f"Level spread {t.m['spread']:.1f} dB in active parts; aiming ~{c1['gr']:.0f} dB on peaks"))
+                                why=(f"Recorded through a compressor already: light leveling only, ~{c1['gr']:.0f} dB on peaks, 2:1, "
+                                     f"slow attack" if c1.get("squeezed") else
+                                     f"Level spread {t.m['spread']:.1f} dB in active parts; aiming ~{c1['gr']:.0f} dB on peaks")))
     else:
         r["stages"].append(dict(stage="Comp 1", plugin="-", setting="Off",
                                 why=f"Level already even (spread {t.m['spread']:.1f} dB) - no reason to compress it"))
@@ -1002,8 +1019,8 @@ def master_bus(recs, tracks, st, bpm):
     text = (f"Compressor on Main: threshold {thr} dB, {ratio}:1, soft knee, attack {attack:.0f} ms, release "
             f"{release:.0f} ms (timed to the song), sidechain low cut 100 Hz so the kick doesn't pump it, makeup +1 dB. "
             f"Aim for 1-2 dB of gain reduction on the loudest parts - adjust the threshold by the meter.")
-    lim = ("Limiter (optional) after it, ceiling -1 dB, only for loudness previews; bypass it when you export "
-           "the mix for mastering so the mastering stage gets the headroom")
+    lim = ("Limiter after it: ceiling -1 dB, threshold -1 dB, so it only catches stray peaks and doesn't squash "
+           "the mix; bypass it when you export for a separate mastering stage")
     out = dict(comp=comp, text=text, limiter=lim, est_lufs=round(est, 1), master=None)
     tgt = master_target(st.get("master"), st.get("reference"))
     gain_only = not st.get("main_comp", True)

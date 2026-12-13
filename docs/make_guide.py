@@ -164,8 +164,13 @@ table([
      "touch: level, pan, sends and a subsonic low cut only - no gate, compression, EQ fixes or cuts. Auto-detect "
      "treats a stereo drum mix, and any drum track peaking near 0 dBFS with less than 12 dB between peak and "
      "average, as processed."],
+    ["Recorded through a compressor", "No, Yes (vocals and played parts)",
+     "Yes if you tracked through a hardware compressor (a dbx, an 1176, a channel strip). Vocals, guitars, "
+     "mandolin, banjo, fiddle, harmonica and hand percussion then get only light leveling (about 1 dB at 2:1, "
+     "slower attack) and no second compressor, so they aren't squeezed twice. Bass, drums and virtual "
+     "instruments are treated as usual."],
     ["Main bus", "Compressor (glue), Tone EQ: on/off",
-     "Untick to leave that Main insert as you have it. With the Compressor off and Master for streaming on, "
+     "The Limiter is set to threshold -1 dB so it only catches stray peaks. Untick to leave that Main insert as you have it. With the Compressor off and Master for streaming on, "
      "it is set to 1:1 - no compression, only the gain into the limiter. With Tone EQ off, the tracks alone "
      "carry the tonal match."],
     ["Reference track", "Any finished song (WAV, MP3, FLAC)", "Optional. Its measured tone replaces the Mix style "
