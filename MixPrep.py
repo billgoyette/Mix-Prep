@@ -14,7 +14,7 @@ from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
-from mixprep.strategy import (AUTOMATION, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, master_target)
 
 FIELDS = [
@@ -27,6 +27,7 @@ FIELDS = [
     ("delay", "Delay use", DELAYS),
     ("mix_style", "Mix style (tonal target)", MIX_STYLE_CHOICES),
     ("automation", "Volume automation", AUTOMATION),
+    ("send_auto", "Send automation", SEND_AUTO),
     ("master", "Master for streaming", MASTER),
     ("drums", "Drum tracks", DRUM_SOURCES),
     ("tracked_comp", "Pre-processed tracks", TRACKED),
@@ -324,6 +325,13 @@ def gui():
     for k, lab in (("auto_rides", "Rides (loud/soft bits)"), ("auto_fills", "Fills between vocal phrases"),
                    ("auto_sections", "Section shape")):
         ttk.Checkbutton(autof, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
+    sendf = ttk.Frame(sets)
+    sendf.grid(row=r_ + 7, column=0, columnspan=4, sticky="w", pady=(4, 0))
+    ttk.Label(sendf, text="Send automation layers:").pack(side="left")
+    for k, lab in (("send_space", "Section space (dry/wet)"), ("send_throws", "Delay throws"),
+                   ("send_swells", "Reverb swells into breaks")):
+        auto_vars[k] = tk.BooleanVar(value=True)
+        ttk.Checkbutton(sendf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
     mainf = ttk.Frame(sets)
     mainf.grid(row=r_ + 5, column=0, columnspan=4, sticky="w", pady=(4, 0))
     ttk.Label(mainf, text="Main bus:").pack(side="left")
@@ -813,6 +821,7 @@ def gui():
             metas[0]["sq"].set(True)
             metas[0]["sq_set"] = True
             vars_["master"].set(MASTER[1])
+            vars_["send_auto"].set("Normal")
             shot = os.environ.get("MIXPREP_SHOT")
             if shot:
                 try:

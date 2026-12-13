@@ -60,6 +60,32 @@ def _blocks(active, dt, max_len):
     return out
 
 
+def lane_points(off, dt):
+    """Offsets per frame -> breakpoints (seconds, dB): hold each value, ramp RAMP seconds at each change."""
+    n = len(off)
+    o = np.round(off * 2) / 2
+    # no change may last less than half a second: absorb short runs into the run before them
+    minrun = max(int(0.5 / dt), 1)
+    k = 0
+    while k < n:
+        j = k
+        while j < n and o[j] == o[k]:
+            j += 1
+        if j - k < minrun and k > 0:
+            o[k:j] = o[k - 1]
+        k = j
+    if not np.any(np.abs(o) >= 0.5):
+        return None
+    pts = [(0.0, float(o[0]))]
+    for k in range(1, n):
+        if o[k] != o[k - 1]:
+            tk = k * dt
+            pts.append((max(tk - RAMP / 2, pts[-1][0] + 0.01), float(o[k - 1])))
+            pts.append((tk + RAMP / 2, float(o[k])))
+    pts.append((n * dt, float(o[-1])))
+    return [(round(a, 3), round(b, 1)) for a, b in pts]
+
+
 def plan_automation(tracks, recs, st, sections, depth, bpm):
     mode = st.get("automation", "Off")
     s = STRENGTH.get(mode, 0.0)
@@ -174,26 +200,9 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
     # breakpoints: hold each value, ramp RAMP seconds at each change
     lanes = {}
     for i, t in enumerate(tracks):
-        o = np.round(off[i] * 2) / 2
-        # no change may last less than half a second: absorb short runs into the run before them
-        minrun = max(int(0.5 / dt), 1)
-        k = 0
-        while k < n:
-            j = k
-            while j < n and o[j] == o[k]:
-                j += 1
-            if j - k < minrun and k > 0:
-                o[k:j] = o[k - 1]
-            k = j
-        if not np.any(np.abs(o) >= 0.5):
+        pts = lane_points(off[i], dt)
+        if not pts:
             continue
-        pts = [(0.0, float(o[0]))]
-        for k in range(1, n):
-            if o[k] != o[k - 1]:
-                tk = k * dt
-                pts.append((max(tk - RAMP / 2, pts[-1][0] + 0.01), float(o[k - 1])))
-                pts.append((tk + RAMP / 2, float(o[k])))
-        pts.append((n * dt, float(o[-1])))
-        lanes[t.name] = dict(fader_db=recs[i]["fader_db"], points=[(round(a, 3), round(b, 1)) for a, b in pts])
+        lanes[t.name] = dict(fader_db=recs[i]["fader_db"], points=pts)
         recs[i]["notes"].append("Volume automation: " + "; ".join(f"{k} ({v}x)" for k, v in why[i].items()))
     return dict(mode=mode, strength=s, layers=layers, lanes=lanes, actions=actions, thin=thin)

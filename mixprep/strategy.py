@@ -41,6 +41,7 @@ def pre_squeezed(t, st):
 
 DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
 DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
+SEND_AUTO = ["Off", "Gentle", "Normal", "Strong"]
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
@@ -48,7 +49,8 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
                 normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
                 eq_amount=100, comp_amount=100,
-                main_comp=True, main_eq=True)
+                main_comp=True, main_eq=True, send_auto="Off", send_space=True, send_throws=True,
+                send_swells=True)
 
 MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
           "-11 LUFS (loud)", "Match the reference track"]
@@ -1193,9 +1195,11 @@ def build_plan(result, settings):
         r.pop("eq_overflow", None)
     from .automation import plan_automation
     automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm)
+    from .sendauto import plan_sends
+    send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
-    return dict(settings=st, bpm=bpm, automation=automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 

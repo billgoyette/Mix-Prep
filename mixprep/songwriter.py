@@ -264,6 +264,84 @@ def _write_automation(xml, files, plan, report):
     return xml
 
 
+def _write_send_automation(xml, files, plan, report):
+    """Send-level lanes (section space, delay throws, tail swells): one AutomationRegion per send on the track,
+    identity .../Sends/SendNN/sendlevel, points on the same scale as the volume lane (0 dB = 0.316)."""
+    from . import envelope
+    sa = plan.get("send_automation") or {}
+    lanes = sa.get("lanes") or {}
+    sname = "Song/song.xml"
+    if not lanes or sname not in files:
+        return xml
+    sbom = files[sname].startswith(b"\xef\xbb\xbf")
+    sx = files[sname].decode("utf-8-sig")
+    segs = envelope.tempo_map(sx)
+    fx_uid = {}
+    for start, end, label in _channels(xml, "AudioEffectChannel"):
+        u = re.search(r'<UID x:id="uniqueID" uid="(\{[^}]*\})"', xml[start:end])
+        if u:
+            fx_uid[_fxkey(label)] = u.group(1)
+    by_norm = {_norm(k): v for k, v in lanes.items()}
+    written = 0
+    out, pos = [], 0
+    for m in re.finditer(r"<MediaTrack\b[^>]*>.*?</MediaTrack>", sx, re.S):
+        tr = m.group(0)
+        nm = re.search(r'\bname="([^"]*)"', tr)
+        by_fx = by_norm.get(_norm(nm.group(1))) if nm else None
+        cu = re.search(r'<UID x:id="channelID" uid="(\{[^}]*\})"', tr)
+        if not by_fx or not cu:
+            continue
+        uid = cu.group(1)
+        cm = re.search(r'<UID x:id="uniqueID" uid="' + re.escape(uid) + r'"/>.*?<Attributes x:id="Sends">(.*?)'
+                       r'<Attributes x:id="Presets"', xml, re.S)
+        if not cm:
+            continue
+        slots = dict((d, n) for n, d in re.findall(
+            r'<Attributes name="(Send\d+)"[^>]*>\s*<Connection x:id="destination" objectID="(\{[^}]*\})/Input"',
+            cm.group(1)))
+        new_tr = tr
+        for fx, ln in by_fx.items():
+            fu = fx_uid.get(_fxkey(fx))
+            slot = slots.get(fu) if fu else None
+            if not slot:
+                report["missing"].append(f"{nm.group(1)}: no send to {fx} in the song - its send automation skipped")
+                continue
+            ident = f"param:///AudioMixer/{uid}/Sends/{slot}/sendlevel"
+            reg = re.search(r'<AutomationRegion title="[^"]*" identity="' + re.escape(ident) + r'".*?url="media:///([^"]+)"',
+                            new_tr, re.S)
+            if reg:
+                path = reg.group(1).replace("%20", " ")
+            else:
+                path = f"Envelopes/{nm.group(1)}/MP Send {fx}.envelopex"
+                region = (f'\t<AutomationRegion title="Send Level" identity="{ident}"\n'
+                          f'\t\t\t\t\t                  metaIdentity="AudioSendSlot/sendlevel" userRenamed="0" '
+                          f'color="FF42FFC8" mute="0">\n'
+                          f'\t\t\t\t\t\t<Attributes x:id="attributes" paramVersion="1" height="80"/>\n'
+                          f'\t\t\t\t\t\t<Url x:id="points" type="1" url="media:///{path}"/>\n'
+                          f'\t\t\t\t\t</AutomationRegion>\n\t\t\t\t')
+                lm = re.search(r'(<Attributes x:id="AutomationRegionList"[^>]*>.*?)(</Attributes>)', new_tr, re.S)
+                if not lm:
+                    report["missing"].append(f"{nm.group(1)}: no automation list on the track - send automation skipped")
+                    continue
+                new_tr = new_tr[:lm.start(2)] + region + new_tr[lm.start(2):]
+            pts = [(envelope.sec_to_beats(t, segs), envelope.vol_value(ln["send_db"] + d)) for t, d in ln["points"]]
+            files[path] = envelope.encode(pts)
+            written += 1
+            # the track's automation mode covers its send lanes too
+            ch = re.search(r'(<UID x:id="uniqueID" uid="' + re.escape(uid) + r'"/>.*?)(<Attributes x:id="Inserts")', xml, re.S)
+            if ch and '<Attributes x:id="Automation"' not in ch.group(1):
+                xml = xml[:ch.start(2)] + '<Attributes x:id="Automation" mode="1"/>\r\n\t\t\t\t' + xml[ch.start(2):]
+        if new_tr != tr:
+            out.append(sx[pos:m.start()] + new_tr)
+            pos = m.end()
+    if out:
+        sx = "".join(out) + sx[pos:]
+        files[sname] = (b"\xef\xbb\xbf" if sbom else b"") + sx.encode("utf-8")
+    if written:
+        report["fx"].append(f"Send automation written on {written} sends (lanes set to Read)")
+    return xml
+
+
 def apply_to_song(song_path, plan, out_path=None, progress=None):
     if out_path is None:
         base, ext = os.path.splitext(song_path)
@@ -459,6 +537,7 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
                                      "and bass too - consider removing it")
     report["unmatched_tracks"] = [r["name"] for r in plan["tracks"] if _norm(r["name"]) not in seen]
     xml = _write_automation(xml, files, plan, report)
+    xml = _write_send_automation(xml, files, plan, report)
     files[MIXER] = (b"\xef\xbb\xbf" if bom else b"") + xml.encode("utf-8")
     files.update(edits_presets)
     with zipfile.ZipFile(out_path, "w") as zout:
