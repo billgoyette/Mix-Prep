@@ -75,12 +75,17 @@ class Track:
     def __init__(self, path):
         self.path = path
         self.name = re.sub(r"\(\d+\)$", "", os.path.splitext(os.path.basename(path))[0]).strip()
-        self.role = guess_role(self.name)
+        self.set_role(guess_role(self.name))
         self.side = side_hint(self.name)
-        self.info = ROLES[self.role]
         self.m = {}          # scalar measurements
         self.issues = []     # (kind, dict) found by analysis
         self.override = {}   # from the track list: role, pan, priority, skip
+
+    def set_role(self, role):
+        """A variant role (e.g. fingerpicked acoustic) follows its base role's rules with its own settings."""
+        self.variant = role
+        self.info = ROLES[role]
+        self.role = ROLES[role].get("base", role)
 
 
 def _band_matrix(freqs):
@@ -95,7 +100,7 @@ def _band_matrix(freqs):
 def analyse_track(path, role=None):
     t = Track(path)
     if role and role in ROLES:
-        t.role, t.info = role, ROLES[role]
+        t.set_role(role)
     x, sr = load_audio(path)
     t.sr = sr
     t.channels = x.shape[1]
@@ -505,7 +510,7 @@ def analyse_folder(folder, files, progress=None, overrides=None):
     fixed = resolve_leads([t.name for t in tracks], [t.role for t in tracks])
     for t, r in zip(tracks, fixed):
         if r != t.role and not (getattr(t, "override", {}) or {}).get("role"):
-            t.role, t.info = r, ROLES[r]
+            t.set_role(r)
     if not tracks:
         raise RuntimeError("None of the files could be analyzed: " + "; ".join(f"{x['file']} ({x['reason']})" for x in skipped))
     if progress:

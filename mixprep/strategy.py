@@ -29,6 +29,8 @@ def pre_squeezed(t, st):
     ov = getattr(t, "override", {}) or {}
     if "squeezed" in ov:
         return bool(ov["squeezed"])
+    if t.info.get("self_compressed"):      # distorted guitar, synth bass, loops: squeezed by nature
+        return True
     g = str(st.get("tracked_comp", "Raw"))
     if g.startswith("All"):
         return True

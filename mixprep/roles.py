@@ -25,7 +25,7 @@ ROLES = {
                          family="drums", transient=True, reverb=0.4, delay=0.0, mod=None),
     "room":         dict(label="Drum room", priority=30, level=-18.0, hpf=(100, 200), pan="wide", bus="Drums",
                          family="drums", transient=True, reverb=0.0, delay=0.0, mod=None),
-    "drums":        dict(label="Drum mix/bus", priority=85, level=-4.0, hpf=(25, 40), pan="center", bus="Drums",
+    "drums":        dict(label="Drum kit (stereo mix)", priority=85, level=-4.0, hpf=(25, 40), pan="center", bus="Drums",
                          family="drums", transient=True, reverb=0.3, delay=0.0, mod=None),
     "shaker":       dict(label="Shaker", priority=33, level=-15.0, hpf=(300, 600), pan="side", bus="Percussion",
                          family="drums", transient=True, reverb=0.5, delay=0.2, mod=None),
@@ -67,6 +67,41 @@ ROLES = {
                          family="other", transient=False, reverb=0.8, delay=0.5, mod=None),
 }
 
+# Variants: a more specific kind of a part. Each sits on a base role (all of the base's mixing rules apply)
+# and changes only what differs. Pick them in the track list's Role menu, or name files to match.
+VARIANTS = {
+    "cymbals":          dict(base="overheads", label="Cymbals (close mics)", level=-12.0, hpf=(300, 600),
+                             priority=40),
+    "acoustic_strum":   dict(base="acoustic", label="Acoustic guitar - strummed"),
+    "acoustic_picked":  dict(base="acoustic", label="Acoustic guitar - fingerpicked", level=-7.0, priority=66,
+                             hpf=(90, 160), reverb=0.9, delay=0.5),
+    "electric_clean":   dict(base="electric", label="Electric guitar - clean", reverb=0.8, delay=0.7),
+    "electric_dist":    dict(base="electric", label="Electric guitar - distorted", level=-5.0, hpf=(110, 180),
+                             reverb=0.5, delay=0.4, mod=None, self_compressed=True),
+    "upright_bass":     dict(base="bass", label="Upright / acoustic bass", transient=True, hpf=(35, 55)),
+    "synth_bass":       dict(base="bass", label="Synth bass / 808", hpf=(25, 35), self_compressed=True),
+    "electric_piano":   dict(base="piano", label="Electric piano (Rhodes/Wurli)", hpf=(80, 150), mod="tremolo"),
+    "synth_lead":       dict(base="lead_guitar", label="Synth lead", self_compressed=True),
+    "sax":              dict(base="lead_guitar", label="Sax / solo wind", hpf=(90, 160), delay=0.8),
+    "brass":            dict(base="strings", label="Brass / horns", priority=55, level=-10.0, hpf=(80, 160),
+                             reverb=0.9),
+    "woodwinds":        dict(base="strings", label="Woodwinds (flute, clarinet)", priority=50, level=-11.0,
+                             hpf=(150, 260)),
+    "solo_strings":     dict(base="fiddle", label="Solo strings (cello, violin)", hpf=(70, 200)),
+    "accordion":        dict(base="organ", label="Accordion", mod=None),
+    "claps":            dict(base="percussion", label="Claps / snaps", hpf=(250, 500), level=-15.0),
+    "perc_loop":        dict(base="percussion", label="Percussion loop", self_compressed=True),
+    "fx":               dict(base="pad", label="FX / risers / swells", level=-16.0, priority=25, mod=None),
+}
+for _k, _v in VARIANTS.items():
+    ROLES[_k] = dict(ROLES[_v["base"]], **_v)
+
+
+def base_role(role):
+    """The role whose mixing rules a (variant) role follows."""
+    return ROLES.get(role, {}).get("base", role)
+
+
 # Ordered patterns: the first match wins, so specific ones come first.
 _PATTERNS = [
     ("bgv", r"\b(bgv|bv|bvs|bgvs|backing|backup|bkg|harm|harms|harmon(y|ies)|hrm|hamony|double|dbl|dbls|stack|stacks|ooh|oohs|aah|aahs|gang)\b"),
@@ -76,23 +111,38 @@ _PATTERNS = [
     ("snare", r"\b(snare|snr|sn)\b"),
     ("hats", r"\b(hat|hats|hh|hihat|hi ?hat)\b"),
     ("toms", r"\b(tom|toms|floor ?tom|rack ?tom)\b"),
-    ("overheads", r"\b(oh|ohs|overhead|overheads|cymbals?)\b"),
+    ("fx", r"\b(fx|sfx|riser|risers|sweep|whoosh|impact|reverse|cymbal ?swell)\b"),
+    ("cymbals", r"\b(cymbals?|crash|ride|china|splash)\b"),
+    ("overheads", r"\b(oh|ohs|overhead|overheads)\b"),
     ("room", r"\b(room|amb|ambience)\b"),
     ("shaker", r"\b(shaker|shakers|shkr|egg)\b"),
     ("tambourine", r"\b(tamb|tambo|tambourine|tamborine|jingle)\b"),
+    ("claps", r"\b(clap|claps|snap|snaps)\b"),
+    ("perc_loop", r"\b(loop|loops|perc ?loop|stick ?loop)\b"),
     ("percussion", r"\b(perc|percussion|conga|bongo|cajon|clap|claps|cowbell|glock|glockenspiel|vibes|bells|chimes|swell|cymbal ?swell)\b"),
     ("drums", r"\b(drums?|kit|ezd|ezdrummer|drum ?bus)\b"),
-    ("bass", r"\b(bass|bs|upright|db)\b"),
+    ("upright_bass", r"\b(upright|double ?bass|acoustic ?bass|db)\b"),
+    ("synth_bass", r"\b(synth ?bass|sub ?bass|808|moog ?bass)\b"),
+    ("bass", r"\b(bass|bs)\b"),
     ("mandolin", r"\b(mando|mandolin)\b"),
     ("banjo", r"\b(banjo|bjo)\b"),
     ("dobro", r"\b(dobro|reso|resonator)\b"),
     ("steel", r"\b(steel|lap ?steel|pedal ?steel|psg|lap)\b"),
     ("fiddle", r"\b(fiddle|violin)\b"),
+    ("sax", r"\b(sax|saxophone|tenor ?sax|alto ?sax|bari ?sax)\b"),
+    ("brass", r"\b(brass|horns?|trumpet|tpt|trombone|tbn|flugel|flugelhorn|french ?horn)\b"),
+    ("woodwinds", r"\b(flute|clarinet|oboe|bassoon|woodwinds?|piccolo|whistle)\b"),
+    ("accordion", r"\b(accordion|accordian|squeeze ?box|concertina)\b"),
     ("harmonica", r"\b(harp|harmonica)\b"),
+    ("acoustic_picked", r"\b(fingerpick\w*|finger ?pick\w*|picked|fingerstyle|arp|arpeggio|fp)\b"),
     ("acoustic", r"\b(ag|ags|ac|acc|acou|acoustic|acgtr|ac ?gtr|ac ?guitar|aco|12 ?string|nashville)\b"),
     ("lead_guitar", r"\b(lead ?g(tr|uitar)?|ld ?gtr|solo|lead)\b"),
+    ("electric_dist", r"\b(dist|distorted|distortion|crunch|drive|od|fuzz|heavy|dirty)\b"),
+    ("electric_clean", r"\b(clean)\b"),
     ("electric", r"\b(eg|egs|elec|electric|egtr|e ?gtr|gtr|guitar|tele|strat|rhythm|rhy|crunch|clean)\b"),
     ("organ", r"\b(organ|b3|b ?3x|hammond|leslie)\b"),
+    ("electric_piano", r"\b(rhodes|wurli|wurlitzer|ep|e ?piano|electric ?piano)\b"),
+    ("synth_lead", r"\b(synth ?lead|lead ?synth|saw ?lead)\b"),
     ("piano", r"\b(piano|pno|keys|rhodes|wurli|grand|ep)\b"),
     ("strings", r"\b(strings?|str|cello|viola|violins|orch)\b"),
     ("pad", r"\b(pad|pads|synth|syn|ambient|atmos|mellotron|melotron|mellloton|mellltron|melllotron|tron|mello|mell+o?tron)\b"),

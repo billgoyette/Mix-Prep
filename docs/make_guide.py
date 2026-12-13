@@ -214,10 +214,24 @@ P("Mix Prep is meant to be run, listened to, adjusted and run again. A good orde
   "Pre-processed on the parts that came in compressed). Too processed or thin - lower EQ amount. Tone too far "
   "from where you want it - change Match the target or the Mix style / reference. Repeat until it is close, "
   "then finish by hand.")
-P("Hide settings", h2)
+P("Hide settings and Hide tracks", h2)
 P("On a smaller screen, click <b>Hide settings</b> above the settings to fold them away and give the track "
-  "list the room; a one-line summary of the main settings stays in view. Click <b>Show settings</b> to bring "
-  "them back. Mix Prep remembers which way you left it.")
+  "list the room; a one-line summary of the main settings stays in view. <b>Hide tracks</b> folds the track list "
+  "away the same way. Click again to bring either back. Mix Prep remembers which way you left them.")
+P("More specific roles", h2)
+P("Besides the basic roles, the Role menu has more specific kinds of parts. Each follows its basic role's "
+  "rules and changes only what differs:")
+bullets([
+    "Drums: <b>Drum kit (stereo mix)</b>, or the pieces - Kick, Snare, Toms, Hi-hat, <b>Cymbals (close mics)</b>, "
+    "Overheads, Drum room; Percussion, <b>Percussion loop</b>, Shaker, Tambourine, <b>Claps / snaps</b>.",
+    "Bass: Bass, <b>Upright / acoustic bass</b>, <b>Synth bass / 808</b>.",
+    "Guitars: Acoustic, <b>strummed</b> or <b>fingerpicked</b>; Electric, <b>clean</b> or <b>distorted</b>; Lead guitar.",
+    "Keys and more: Piano, <b>Electric piano (Rhodes/Wurli)</b>, Organ, <b>Accordion</b>, Pad/synth, "
+    "<b>Synth lead</b>, Strings, <b>Solo strings</b>, <b>Brass / horns</b>, <b>Woodwinds</b>, <b>Sax</b>, "
+    "<b>FX / risers / swells</b>.",
+    "Distorted electric, synth bass, synth lead and percussion loops are treated as pre-processed "
+    "automatically - they are squeezed by nature.",
+])
 P("Normalize tracks (before analysis, one time)", h2)
 P("Stems arrive at all sorts of levels. A loop exported at -50 LUFS needs a huge fader boost, which puts its "
   "fader far out of the normal range and makes its plug-ins work on a tiny signal. Normalizing brings every "

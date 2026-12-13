@@ -149,7 +149,7 @@ def gui():
     from tkinter import filedialog, messagebox, ttk
 
     from mixprep.audio_io import list_audio_files
-    from mixprep.roles import LABEL_TO_ROLE, ROLES, guess_role, side_hint
+    from mixprep.roles import LABEL_TO_ROLE, ROLES, base_role, guess_role, side_hint
     from mixprep.strategy import PRIORITY_CHOICES
 
     root = tk.Tk()
@@ -352,6 +352,25 @@ def gui():
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
     tl.grid(row=6, column=0, columnspan=3, sticky="nsew", pady=(8, 4))
+    tracks_hidden = tk.BooleanVar(value=False)
+    trk_btn = ttk.Button(foldbar, width=16)
+    trk_btn.pack(side="left", padx=(12, 0))
+
+    def apply_tracks(save=True):
+        if tracks_hidden.get():
+            tl.grid_remove()
+            frm.rowconfigure(6, weight=0)
+            trk_btn.configure(text="▸ Show tracks")
+        else:
+            tl.grid()
+            frm.rowconfigure(6, weight=1)
+            trk_btn.configure(text="▾ Hide tracks")
+        if save:
+            d = _load_json(SETTINGS_FILE)
+            d["tracks_hidden"] = bool(tracks_hidden.get())
+            _save_json(SETTINGS_FILE, d)
+    trk_btn.configure(command=lambda: (tracks_hidden.set(not tracks_hidden.get()), apply_tracks()))
+    apply_tracks(save=False)
     frm.rowconfigure(6, weight=1)
     canvas = tk.Canvas(tl, highlightthickness=0, height=300)
     sb = ttk.Scrollbar(tl, orient="vertical", command=canvas.yview)
@@ -366,10 +385,13 @@ def gui():
     root.bind_class("TCombobox", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
     root.bind_class("Scale", "<MouseWheel>", lambda e: (canvas.yview_scroll(int(-e.delta / 120), "units"), "break")[1])
     ORDER = ["lead_vocal", "bgv", "choir",
-             "kick", "snare", "toms", "hats", "overheads", "room", "drums", "percussion", "shaker", "tambourine",
-             "bass",
-             "acoustic", "electric", "lead_guitar", "steel", "dobro", "mandolin", "banjo", "fiddle", "harmonica",
-             "piano", "organ", "pad", "strings",
+             "drums", "kick", "snare", "toms", "hats", "cymbals", "overheads", "room",
+             "percussion", "perc_loop", "shaker", "tambourine", "claps",
+             "bass", "upright_bass", "synth_bass",
+             "acoustic", "acoustic_strum", "acoustic_picked", "electric", "electric_clean", "electric_dist",
+             "lead_guitar", "steel", "dobro", "mandolin", "banjo", "fiddle", "solo_strings", "harmonica",
+             "piano", "electric_piano", "organ", "accordion", "pad", "synth_lead", "strings", "brass", "woodwinds",
+             "sax", "fx",
              "other"]
     role_labels = [ROLES[k]["label"] for k in ORDER if k in ROLES] + \
                   [v["label"] for k, v in ROLES.items() if k not in ORDER]
@@ -396,7 +418,8 @@ def gui():
     def squeeze_default(role_key):
         """Tracked-comp box default: the usual live-played parts, when 'Recorded through a compressor' is Yes."""
         g = vars_["tracked_comp"].get()
-        return g.startswith("All") or (g.startswith("Played") and role_key in LIVE_ROLES)
+        return g.startswith("All") or (g.startswith("Played") and base_role(role_key) in LIVE_ROLES) or \
+            bool(ROLES.get(role_key, {}).get("self_compressed"))
 
     def on_tracked(*_):
         for r_, m_ in zip(rows, metas):
@@ -417,7 +440,7 @@ def gui():
                 if m["pan_set"]:
                     v = int(r[3].get())
                     r[3].set(min((-100, -50, 0, 50, 100), key=lambda c: abs(c - v)))
-        entries = [dict(name=os.path.splitext(r[0])[0], role=LABEL_TO_ROLE.get(r[2].get(), "other"),
+        entries = [dict(name=os.path.splitext(r[0])[0], role=base_role(LABEL_TO_ROLE.get(r[2].get(), "other")),
                         stereo=m["stereo"], rms_db=m["rms_db"]) for r, m in zip(rows, metas)]
         pans = default_pans(entries, vars_["panning"].get(), coarse=coarse.get())
         places = default_places(entries, vars_["style"].get())
@@ -507,7 +530,7 @@ def gui():
             pbtn.grid(row=i, column=1, padx=2)
             ttk.Label(inner, text=name[:34]).grid(row=i, column=2, sticky="w", padx=4)
             cb = ttk.Combobox(inner, textvariable=role, values=role_labels, state="readonly", width=17,
-                              height=len(role_labels))
+                              height=min(len(role_labels), 24))
             cb.grid(row=i, column=3, padx=4, pady=1)
             pf = ttk.Frame(inner)
             panb = tk.Scale(pf, from_=-100, to=100, resolution=5, orient="horizontal", variable=pan,
@@ -711,7 +734,8 @@ def gui():
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
-                                       auto=mem["auto"], amounts=mem["amounts"], folded=bool(folded.get())))
+                                       auto=mem["auto"], amounts=mem["amounts"], folded=bool(folded.get()),
+                                       tracks_hidden=bool(tracks_hidden.get())))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
@@ -767,6 +791,8 @@ def gui():
     load_settings(_load_json(SETTINGS_FILE))
     folded.set(bool(_load_json(SETTINGS_FILE).get("folded", False)))
     apply_fold(save=False)
+    tracks_hidden.set(bool(_load_json(SETTINGS_FILE).get("tracks_hidden", False)))
+    apply_tracks(save=False)
     test_dir = os.environ.get("MIXPREP_SELFTEST")      # build check: scan a folder, move sliders, analyze, quit
     if test_dir:
         def _selftest():
@@ -776,8 +802,10 @@ def gui():
             metas[0]["pan_set"] = True
             rows[0][4].set(-1)
             metas[0]["place_set"] = True
-            folded.set(True); apply_fold(save=False)      # fold and unfold the settings once
+            folded.set(True); apply_fold(save=False)      # fold and unfold the settings and the tracks once
             folded.set(False); apply_fold(save=False)
+            tracks_hidden.set(True); apply_tracks(save=False)
+            tracks_hidden.set(False); apply_tracks(save=False)
             norm.set("-24 dBFS RMS")
             refpath.set(os.environ.get("MIXPREP_REF", ""))
             metas[-1]["prot"].set(True)
