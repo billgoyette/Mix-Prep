@@ -79,6 +79,15 @@ Every file is listed with its guessed **role**, a **Pan** slider (L100 … C …
   (+3 / -4 dB at most); the broad remainder goes to a gentle Pro EQ on Main (within ±3 dB).
 - Your choices are remembered per song (in its Mix Prep folder), and the settings from your last run.
 
+## Processed drums and Main bus switches (0.18)
+- **Drum tracks: Auto-detect / Raw / Already processed.** Processed drums (a printed drum mix, or drum tracks
+  peaking near 0 dBFS with < 12 dB peak-to-average) get level, pan, sends and a subsonic low cut only - no
+  gate, compression, EQ fixes, balance moves or conflict cuts.
+- The kick-keyed bass Compressor's sidechain filter passes 30-150 Hz, or 40-120 Hz when the key is a full
+  drum mix, so only the kick's low end triggers it.
+- **Main bus: Compressor / Tone EQ** tickboxes. Untick to leave that insert alone; with Master for streaming on,
+  an unticked Compressor becomes a 1:1 gain stage into the limiter.
+
 ## Reference track (0.17)
 Pick a finished song in **Reference track**: its measured octave balance (relative to 1 kHz, quiet intros and
 breaks skipped) becomes the tonal target in place of the Mix style; **Match the target** still sets how far to

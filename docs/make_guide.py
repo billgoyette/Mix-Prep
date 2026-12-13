@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.17"
+VERSION = "0.18"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -157,6 +157,15 @@ table([
     ["Volume automation", "Off, Gentle, Normal, Strong",
      "How much volume-lane automation is written (section 7). The three layer switches below it turn rides, "
      "fills and section shape on or off."],
+    ["Drum tracks", "Auto-detect, Raw (multitrack), Already processed",
+     "Already-processed drums (a printed drum mix, or close mics that arrive compressed or limited) get a light "
+     "touch: level, pan, sends and a subsonic low cut only - no gate, compression, EQ fixes or cuts. Auto-detect "
+     "treats a stereo drum mix, and any drum track peaking near 0 dBFS with less than 12 dB between peak and "
+     "average, as processed."],
+    ["Main bus", "Compressor (glue), Tone EQ: on/off",
+     "Untick to leave that Main insert as you have it. With the Compressor off and Master for streaming on, "
+     "it is set to 1:1 - no compression, only the gain into the limiter. With Tone EQ off, the tracks alone "
+     "carry the tonal match."],
     ["Reference track", "Any finished song (WAV, MP3, FLAC)", "Optional. Its measured tone replaces the Mix style "
      "target (see Reference track below)."],
     ["Master for streaming", "Off, -14 LUFS (Spotify, YouTube, Amazon), -16 LUFS (Apple Music), -11 LUFS (loud), "
@@ -301,8 +310,9 @@ table([
                         "Pan, Level. HPF, gate, Comp 1 and EQ live in the Fat Channel."],
     ["Low end", "Only kick and bass own the lows. Everything else gets as much high-pass as it can take, "
                 "and a low shelf where it overlaps them. Bass is matched to the kick and ducked by it "
-                "(sidechain on the bass Compressor). Kick loses some 'cardboard' around 400 Hz, bass some "
-                "mud around 250 Hz."],
+                "(sidechain on the bass Compressor, its sidechain filter passing only 30-150 Hz - 40-120 Hz when "
+                "the key is a full drum mix - so only the kick's low end triggers it). Kick loses some "
+                "'cardboard' around 400 Hz, bass some mud around 250 Hz (not on already-processed drums)."],
     ["Mic pairs", "Kick In/Out, Snare Top/Bottom, DI/Amp and similar pairs are treated as one instrument. "
                   "Polarity and timing are checked and written into the song (polarity flip, track delay)."],
     ["Drum balance", "Kick and snare level-matched, toms to the snare, overheads set the cymbals, "

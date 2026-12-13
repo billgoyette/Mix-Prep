@@ -13,12 +13,15 @@ VOCALS = ["Upfront", "Balanced", "Blended"]
 PANNING = ["Natural stage", "Wide", "LCR", "Narrow"]
 SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
+DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
+DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
                 panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
-                normalize="Off", master="Off (leave it for mastering)")
+                normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect",
+                main_comp=True, main_eq=True)
 
 MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
           "-11 LUFS (loud)", "Match the reference track"]
@@ -82,6 +85,26 @@ def protected(t):
     return bool(ov.get("protect", t.role == "lead_vocal"))
 
 
+def light(t):
+    """Already-processed drums (a printed drum mix, or close mics that arrive compressed/limited): touch lightly."""
+    return bool(getattr(t, "light", False))
+
+
+def _mark_processed(tracks, st):
+    mode = st.get("drums", "Auto-detect")
+    for t in tracks:
+        t.light, t.light_why = False, ""
+        if t.role not in DRUM_ROLES or mode.startswith("Raw"):
+            continue
+        if mode.startswith("Already"):
+            t.light, t.light_why = True, "Drum tracks set to Already processed"
+        elif t.role == "drums":
+            t.light, t.light_why = True, "A stereo drum mix is usually printed with its processing"
+        elif t.m["crest_db"] < 12 and t.m["peak_db"] > -3:
+            t.light, t.light_why = True, (f"Already compressed/limited: peaks {t.m['peak_db']:.1f} dBFS, only "
+                                          f"{t.m['crest_db']:.1f} dB above its average")
+
+
 def prio_label(t):
     d = depth(t)
     return "Front" if d >= 0.5 else "Back" if d <= -0.5 else "Normal"
@@ -95,7 +118,7 @@ def _depth_tone(recs, tracks):
     """Soundstage: parts up front a little brighter, parts in back a little warmer (more reverb is in _sends)."""
     for r, t in zip(recs, tracks):
         d = depth(t)
-        if abs(d) < 0.25 or t.role in ("kick", "bass"):
+        if abs(d) < 0.25 or t.role in ("kick", "bass") or light(t):
             continue
         if d > 0:
             g, f, why = round(1.5 * d, 1), 10000, "Up front: a little brighter and closer"
@@ -240,11 +263,19 @@ def plan_track(t, ctx):
              eq_candidates=[], fat={})
     # HPF
     hpf = _hpf(t)
+    if light(t):
+        hpf = min(hpf, 30) if t.role in ("kick", "drums", "toms") else min(hpf, 80)
     r["fat"]["hpf"] = hpf
     r["stages"].append(dict(stage="HPF", plugin="Fat Channel HPF",
                             setting=f"{hpf} Hz",
                             why=f"Lowest useful content starts near {fmt_hz(t.m['low_3pct_hz'])}"
                                 + (f"; fundamental around {fmt_hz(t.m['fundamental_hz'])}" if t.role in ("bass", "kick") else "")))
+    if light(t):
+        r["light"] = t.light_why
+        r["stages"].append(dict(stage="Comp 1", plugin="-", setting="Off",
+                                why=f"Already processed - light touch: level, pan and sends only ({t.light_why})"))
+        r["notes"].append(f"Light touch: {t.light_why}. No gate, compression or corrective EQ.")
+        return r
     # gate for close drum mics with bleed
     if t.role in ("toms",) or (t.role in ("kick", "snare") and t.m["level_p10"] < t.m["level_p90"] - 25):
         g_thr = clamp(t.m["level_p10"] + 6, -60, -10)
@@ -379,7 +410,9 @@ def _assign_fat_eq(r):
         why = " | ".join(b["why"] for b in r["fat"]["eq"])
         r["stages"].append(dict(stage="EQ", plugin="Fat Channel EQ", setting=txt, why=why))
     else:
-        r["stages"].append(dict(stage="EQ", plugin="-", setting="Flat", why="No problems found; balance looks right for the role"))
+        r["stages"].append(dict(stage="EQ", plugin="-", setting="Flat",
+                                why="Already processed - its tone is a choice" if r.get("light")
+                                else "No problems found; balance looks right for the role"))
     r["eq_overflow"] = overflow
     for c in overflow:
         r["notes"].append(f"Extra EQ (in the Pro EQ 'Fix' preset): {c['gain']:+.1f} dB @ {fmt_hz(c['freq'])} - {c['why']}")
@@ -403,11 +436,14 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                 bpm = st.get("_bpm")
                 rel = round(clamp(note_ms(bpm, 0.25) * 0.6, 50, 120)) if bpm else 80
                 thr = round(clamp(a.m["level_p98"] - 10, -50, -6), 1)
+                # a full drum mix as the key: narrow the filter so snare/tom body can't trigger the duck
+                lo, hi = (40.0, 120.0) if a.role == "drums" or light(a) else (30.0, 150.0)
                 rb["ducking"] = rb.get("ducking", []) + [dict(
                     source=a.name, plugin="Compressor (sidechain from kick)",
                     comp=dict(threshold=thr, ratio=4.0, knee=3.0, attack_ms=1.0, release_ms=rel, makeup=0.0,
-                              sc_filter=True, sc_low=30.0, sc_high=150.0, lookahead=True, mix=1.0),
-                    setting=f"Threshold {thr} dB, 4:1, attack 1 ms, release {rel} ms, look ahead, sidechain filter 30-150 Hz; "
+                              sc_filter=True, sc_low=lo, sc_high=hi, lookahead=True, mix=1.0),
+                    setting=f"Threshold {thr} dB, 4:1, attack 1 ms, release {rel} ms, look ahead, sidechain filter "
+                            f"{lo:.0f}-{hi:.0f} Hz (only the kick's low end triggers it); "
                             f"adjust threshold for 2-3 dB reduction on kick hits",
                     why=f"Bass is sounding on {c['score'] * 100:.0f}% of kick hits at 40-125 Hz")]
                 shown.append(dict(c, action=f"Duck {b.name} from {a.name} (sidechain)"))
@@ -423,6 +459,10 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
             return (p_, prio(t))
         win, lose = (a, b) if rank(a, b) >= rank(b, a) else (b, a)
         rw, rl = by_name[win.name], by_name[lose.name]
+        if light(lose) and lose.role != win.role:
+            shown.append(dict(c, action=f"{lose.name} is already processed - no cut on it; {win.name} keeps its place "
+                                        f"by level and pan"))
+            continue
         if protected(lose) and lose.role != win.role:
             if win.role == "lead_vocal" and c["score"] >= 0.45:
                 rl["dynamic_eq"].append(dict(freq=c["center"], range_db=-2.0, q=1.4, key=win.name,
@@ -483,7 +523,8 @@ def _kick_bass_eq(recs, tracks):
     k = max(kicks, key=lambda t: t.m["low_hit_db"])
     fk = k.m["low_peak_hz"] or 60.0
     fk = clamp(fk, 45, 100)
-    by_name[k.name]["eq_candidates"].append(dict(freq=round(fk), gain=1.5, q=1.4, prio=50,
+    if not light(k):
+        by_name[k.name]["eq_candidates"].append(dict(freq=round(fk), gain=1.5, q=1.4, prio=50,
                                                  why=f"Kick owns {fmt_hz(fk)} (bass is dipped there)"))
     for b in basses:
         fb = b.m["low_peak_hz"] or 80.0
@@ -538,6 +579,8 @@ def _pair_stages(recs, pairs):
 
 def _transient_stage(r, t, st):
     out = []
+    if light(t):
+        return out
     if t.info["family"] == "vocal" or t.role in ("lead_vocal", "bgv"):
         s = t.sibilance
         if s["events_per_min"] > 2 or s["ratio_db"] > -2:
@@ -929,15 +972,25 @@ def master_bus(recs, tracks, st, bpm):
            "the mix for mastering so the mastering stage gets the headroom")
     out = dict(comp=comp, text=text, limiter=lim, est_lufs=round(est, 1), master=None)
     tgt = master_target(st.get("master"), st.get("reference"))
+    gain_only = not st.get("main_comp", True)
+    if gain_only:
+        comp.update(threshold=0.0, ratio=1.0, knee=6.0, sc_filter=False, makeup=0.0)
+        text = ("Main Compressor turned off in Mix Prep: left as you have it" if tgt is None else
+                "Main Compressor at 1:1 - no compression, used only as a clean gain stage into the limiter, makeup +1 dB")
+        out["text"] = text
+        if tgt is None:
+            out["comp"] = None
     if tgt is not None:
         # exported mixes (no limiting) have landed at the stems' summed loudness + makeup - 0.5 dB on average
         # (7 exports of Lies and Fighter, spread +/-1.5 dB); the limiter takes back ~0.5 dB more
-        mk = round(clamp(tgt - raw + 1.0, 0.0, 12.0), 1)
+        need = tgt - raw + (0.5 if gain_only else 1.0)     # no glue = no gain reduction to make up
+        mk = round(clamp(need, 0.0, 12.0), 1)
         comp["makeup"] = mk
-        short = (tgt - raw + 1.0) - mk
+        short = need - mk
         out["master"] = dict(target=tgt, makeup=mk, est_before=round(raw, 1), ceiling=-1.0, from_export=False,
                              short=round(short, 1) if short > 0.5 else 0.0)
         out["text"] = text.replace("makeup +1 dB", f"makeup +{mk:.1f} dB (drives the limiter toward {tgt:.0f} LUFS)")
+        out["comp"] = comp
         out["limiter"] = (f"Limiter after the Pro EQ: ceiling -1 dB, True Peak on, threshold 0 - the Compressor's "
                           f"makeup gain pushes into it. Mix measured from the stems at about {raw:.1f} LUFS, so "
                           f"+{mk:.1f} dB aims at {tgt:.0f} LUFS (estimate, +/- 2 dB). Keep the limiter ON when you "
@@ -968,6 +1021,7 @@ def build_plan(result, settings):
             t.override = ov = {}
         if ov.get("depth") is None and not ov.get("priority"):
             ov["priority"] = pl
+    _mark_processed(tracks, st)
     recs = [plan_track(t, ctx) for t in tracks]
     for r, t in zip(recs, tracks):
         r["priority"] = prio_label(t)
@@ -993,7 +1047,7 @@ def build_plan(result, settings):
         r.setdefault("ducking", [])
         ducks = [d for d in r["ducking"] if d.get("comp")]
         r["ducking"] = ducks[:1] + [d for d in r["ducking"] if not d.get("comp")]
-        c2 = None if ducks else _comp2_text(t, st, bpm)
+        c2 = None if ducks or light(t) else _comp2_text(t, st, bpm)
         r["comp2"] = c2[2] if c2 else None
         if ducks:
             d = ducks[0]

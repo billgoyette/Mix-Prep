@@ -399,7 +399,9 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
         block = xml[start:end]
         slots = _inserts(block)
         comps = [s_ for s_ in slots if s_["cls"] == "Compressor"]
-        if comps:
+        if not ms.get("comp"):
+            report["fx"].append("Main: Compressor left as you have it (turned off in Mix Prep)")
+        elif comps:
             s_ = comps[0]
             files[s_["preset_path"]] = json.dumps(compressor.build_data(ms["comp"]), indent="\t").encode("utf-8")
             body = block[s_["start"]:s_["end"]]
@@ -409,13 +411,16 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             xml = xml[:start] + block + xml[end:]
             end = start + len(block)
             slots = _inserts(block)          # offsets moved with the edit
-            report["fx"].append("Main: glue Compressor set")
+            report["fx"].append("Main: glue Compressor set" if ms["comp"]["ratio"] > 1 else
+                                "Main: Compressor at 1:1 (gain stage only, no compression)")
         else:
             report["missing"].append("Main has no Compressor insert - add one and rerun to get the glue compressor set")
         mb = plan.get("mix_balance") or {}
         meq = mb.get("main_eq") or []
         eqs = [s_ for s_ in slots if s_["cls"] == "Pro EQ"]
-        if eqs:
+        if not plan.get("settings", {}).get("main_eq", True):
+            report["fx"].append("Main: Pro EQ left as you have it (Main tone EQ turned off in Mix Prep)")
+        elif eqs:
             s_ = eqs[0]
             files[s_["preset_path"]] = json.dumps(proeq.build_data(dict(bands=meq)), indent="\t").encode("utf-8")
             block = xml[start:end]

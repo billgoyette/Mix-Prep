@@ -14,8 +14,8 @@ from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
-from mixprep.strategy import (AUTOMATION, DEFAULTS, DELAYS, DYNAMICS, FEELS, MASTER, PANNING, SPACES, STYLES, VOCALS,
-                              master_target)
+from mixprep.strategy import (AUTOMATION, DEFAULTS, DELAYS, DRUM_SOURCES, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+                              STYLES, VOCALS, master_target)
 
 FIELDS = [
     ("style", "Musical style", STYLES),
@@ -28,6 +28,7 @@ FIELDS = [
     ("mix_style", "Mix style (tonal target)", MIX_STYLE_CHOICES),
     ("automation", "Volume automation", AUTOMATION),
     ("master", "Master for streaming", MASTER),
+    ("drums", "Drum tracks", DRUM_SOURCES),
 ]
 
 
@@ -44,6 +45,8 @@ def cli(argv):
     ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
     ap.add_argument("--reference", default=None, metavar="FILE",
                     help="a finished song whose tone (and, with --master 'Match the reference track', loudness) to aim for")
+    ap.add_argument("--no-main-comp", action="store_true", help="leave the Main Compressor as it is")
+    ap.add_argument("--no-main-eq", action="store_true", help="leave the Main Pro EQ as it is")
     ap.add_argument("--restore", action="store_true", help="put the original (un-normalized) files back and stop")
     ap.add_argument("--finetune", default=None, metavar="EXPORT",
                     help="measure this export of the mix and set the Main makeup in the song's Mix Prep copy")
@@ -69,6 +72,8 @@ def cli(argv):
     settings["match"] = max(0, min(100, a.match))
     settings["normalize"] = a.normalize
     settings["reference_path"] = a.reference
+    settings["main_comp"] = not a.no_main_comp
+    settings["main_eq"] = not a.no_main_eq
     if not a.folder and not a.song:
         ap.error("give --folder or --song")
     prot = {x.strip().lower() for x in a.protect.split(",") if x.strip()}
@@ -263,6 +268,14 @@ def gui():
     for k, lab in (("auto_rides", "Rides (loud/soft bits)"), ("auto_fills", "Fills between vocal phrases"),
                    ("auto_sections", "Section shape")):
         ttk.Checkbutton(autof, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
+    mainf = ttk.Frame(sets)
+    mainf.grid(row=r_ + 5, column=0, columnspan=4, sticky="w", pady=(4, 0))
+    ttk.Label(mainf, text="Main bus:").pack(side="left")
+    for k, lab in (("main_comp", "Compressor (glue)"), ("main_eq", "Tone EQ")):
+        auto_vars[k] = tk.BooleanVar(value=True)
+        ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
+    ttk.Label(mainf, text="untick to leave that Main insert as you have it", foreground="#777").pack(
+        side="left", padx=8)
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)

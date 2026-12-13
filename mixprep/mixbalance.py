@@ -147,8 +147,8 @@ def _octave_diff(tracks, recs, tgt):
 
 def _guarded(t):
     """Protected parts (other than the lead vocal, which keeps its own rules) are never cut or turned down here."""
-    from .strategy import protected
-    return protected(t) and t.role not in NEVER_CUT
+    from .strategy import light, protected
+    return (protected(t) or light(t)) and t.role not in NEVER_CUT
 
 
 def balance(tracks, recs, st, prio, pairs=()):
@@ -223,8 +223,10 @@ def balance(tracks, recs, st, prio, pairs=()):
                 cands += [i for i in np.argsort(-shares) if tracks[i].role in TOP_HELPERS and i not in cands
                           and shares[i] >= 0.02]
             lifted = log.get((f, "lift"), set())
-            from .strategy import depth as _depth
+            from .strategy import depth as _depth, light as _light
             for i in cands:
+                if _light(tracks[i]):
+                    continue   # already-processed drums keep their printed tone
                 if f >= 4000 and _depth(tracks[i]) <= -0.5:
                     continue   # parts placed in back keep their softer top
                 if len(lifted) >= MAX_LIFTED and tracks[i].name not in lifted:
@@ -286,7 +288,7 @@ def balance(tracks, recs, st, prio, pairs=()):
         actions.append(f"{'Cut' if kind == 'cut' else 'Lift'} around {lab} on " + ", ".join(sorted(names)))
     diff, total, per = _octave_diff(tracks, recs, tgt)
     tracks_only = _octaves(relative_to_1k(total))
-    main_eq = _main_eq(total, tgt)
+    main_eq = _main_eq(total, tgt) if st.get("main_eq", True) else []
     rel = relative_to_1k(total * 10 ** (eq_curve(main_eq) / 10))
     oct_rel = _octaves(rel)
     oct_tgt = _octaves(tgt_style)
@@ -300,7 +302,10 @@ def balance(tracks, recs, st, prio, pairs=()):
         if abs(g) >= 1.5:
             lab = f"{c} Hz" if c < 1000 else f"{c // 1000} kHz"
             short.append(f"{lab} still {abs(g):.1f} dB {'over' if g > 0 else 'under'} the target")
-    if short:
+    if short and not st.get("main_eq", True):
+        actions.append("Main tone EQ is off, so the tracks alone carry the match: " + "; ".join(short)
+                       + ". Tick Main tone EQ to close the rest gently on the whole mix.")
+    elif short:
         actions.append("Not reached even with the gentle Main EQ (it stays within +/-3 dB): " + "; ".join(short)
                        + ". Check by ear - the arrangement may simply sit differently from this style.")
     if s < 1.0:
