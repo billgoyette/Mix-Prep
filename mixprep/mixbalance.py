@@ -227,6 +227,8 @@ def balance(tracks, recs, st, prio, pairs=()):
             for i in cands:
                 if _light(tracks[i]):
                     continue   # already-processed drums keep their printed tone
+                if tracks[i].role == "bass" and f <= 125:
+                    continue   # the bass keeps its dip for the kick; extra lows come from the Main EQ shelf
                 if f >= 4000 and _depth(tracks[i]) <= -0.5:
                     continue   # parts placed in back keep their softer top
                 if len(lifted) >= MAX_LIFTED and tracks[i].name not in lifted:

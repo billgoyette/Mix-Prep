@@ -459,6 +459,12 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
             return (p_, prio(t))
         win, lose = (a, b) if rank(a, b) >= rank(b, a) else (b, a)
         rw, rl = by_name[win.name], by_name[lose.name]
+        if light(lose) and lose.role != win.role and win.role == "lead_vocal" and c["score"] >= 0.45:
+            rl["dynamic_eq"].append(dict(freq=c["center"], range_db=-1.5, q=1.4, key=win.name,
+                                         why="Already processed: only a light dip while the vocal sings"))
+            shown.append(dict(c, action=f"{lose.name} is already processed: light 1.5 dB dynamic dip keyed from "
+                                        f"{win.name} @ {fmt_hz(c['center'])}, no static cut"))
+            continue
         if light(lose) and lose.role != win.role:
             shown.append(dict(c, action=f"{lose.name} is already processed - no cut on it; {win.name} keeps its place "
                                         f"by level and pan"))
@@ -516,7 +522,7 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
 def _kick_bass_eq(recs, tracks):
     """Kick gets its thump, bass steps aside there and keeps its definition higher up."""
     by_name = {r["name"]: r for r in recs}
-    kicks = [t for t in tracks if t.role == "kick"]
+    kicks = [t for t in tracks if t.role == "kick"] or [t for t in tracks if t.role == "drums"]
     basses = [t for t in tracks if t.role == "bass"]
     if not kicks or not basses:
         return
@@ -786,14 +792,17 @@ def _levels(recs, tracks, st, pairs):
                 r["_fader"] = cap
             r["level_why"] = "Room blended about 5 dB under the overheads"
 
-    # 4) bass matched to the kick in the 40-125 Hz band (within 4 dB of its role level)
-    if kicks:
-        k_low = _pow_sum([by[n][1].m["low_hit_db"] + by[n][0]["_fader"] for n in kicks])
+    # 4) bass matched to the kick in the 40-125 Hz band (within 3 dB of its role level). With a drum mix
+    # and no separate kick, the drum mix's low end (mostly kick) is the reference - same rule either way.
+    low_ref = kicks or [t.name for t in tracks if t.role == "drums"]
+    if low_ref:
+        k_low = _pow_sum([by[n][1].m["low_hit_db"] + by[n][0]["_fader"] for n in low_ref])
         for r, t in zip(recs, tracks):
             if t.role == "bass":
                 want = k_low + 2.0 - t.m["low_hit_db"]
                 r["_fader"] = clamp(want, r["_fader"] - 3, r["_fader"] + 3)
-                r["level_why"] = "Bass low end sitting just above the kick's, kick and bass deconflicted by EQ and ducking"
+                r["level_why"] = ("Bass low end sitting just above the kick's, kick and bass deconflicted by EQ and "
+                                  "ducking" if kicks else "Bass low end sitting just above the drum mix's kick")
 
     # 4b) late layers: a part that only comes in for part of the song on top of parts of the same family
     # that already carry it (EG 3/4 doubling EG 1/2 in the last chorus) adds energy, it doesn't lead:
