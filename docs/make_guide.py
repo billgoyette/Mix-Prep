@@ -139,8 +139,10 @@ table([
     ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad",
      "Overall approach: compression character, which tonal target Auto picks, default pans and places."],
     ["Dynamics", "Natural, Balanced, Controlled, Punchy",
-     "How much compression. Natural leaves already-even parts alone; Controlled holds levels tighter; "
-     "Punchy keeps attacks."],
+     "How much compression. A part is compressed only when its level actually moves around (lead vocal and "
+     "bass always, to hold them steady against the band); a part that is barely uneven gets only a light "
+     "touch. Natural compresses least, Controlled holds levels tighter, Punchy uses slower attacks so hits "
+     "come through."],
     ["Feel", "Laid-back, Steady, Driving", "Compressor and delay timing (releases follow the tempo)."],
     ["Vocal position", "Upfront, Balanced, Blended",
      "Lead vocal level and presence against the band. Blended also skips the complementary EQ that "
@@ -306,6 +308,9 @@ P("8. How it builds the mix", h1)
 P("You don't need to know this to use Mix Prep, but it helps when reading the report.")
 table([
     ["Stage", "What happens"],
+    ["Process for a reason", "Every move comes from a measurement: a compressor only where the level swings, an "
+                             "EQ cut only where there is a resonance, mud or a clash, a lift only where the mix "
+                             "is short of the target. Balance (faders and pans) carries the mix; processing helps."],
     ["Chain per track", "HPF, Comp 1, EQ, Comp 2, Transient / Sibilance / Harshness, Mod FX, Delay, Reverb, "
                         "Pan, Level. HPF, gate, Comp 1 and EQ live in the Fat Channel."],
     ["Low end", "Only kick and bass own the lows. Everything else gets as much high-pass as it can take, "

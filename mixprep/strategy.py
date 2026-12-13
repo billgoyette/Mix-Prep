@@ -200,9 +200,15 @@ def _hpf(t):
 def _comp1(t, st, bpm):
     dyn = st["dynamics"]
     spread = t.m["spread"]
-    if dyn == "Natural" and spread < 5 and t.role not in ("lead_vocal", "bass"):
+    # compress for a reason (Senior): only when the level actually moves around. Lead vocal and bass are the
+    # exceptions - they have to hold steady against the whole band.
+    need = {"Natural": 6.0, "Balanced": 5.0, "Controlled": 3.0, "Punchy": 5.0}[dyn]
+    always = t.role in ("lead_vocal", "bass")
+    if spread < need and not always:
         return None
     gr = {"Natural": 2.0, "Balanced": 3.0, "Controlled": 5.0, "Punchy": 4.0}[dyn]
+    if not always:
+        gr = min(gr, 1.0 + 0.5 * (spread - need))     # barely uneven -> barely compressed
     if t.role in ("room", "overheads", "hats"):
         gr *= 0.6
     ratio = 2.0 if spread < 6 else 3.0 if spread < 10 else 4.0 if spread < 15 else 5.0
@@ -295,7 +301,7 @@ def plan_track(t, ctx):
                                 why=f"Level spread {t.m['spread']:.1f} dB in active parts; aiming ~{c1['gr']:.0f} dB on peaks"))
     else:
         r["stages"].append(dict(stage="Comp 1", plugin="-", setting="Off",
-                                why=f"Already even (spread {t.m['spread']:.1f} dB) for a {st['dynamics'].lower()} mix"))
+                                why=f"Level already even (spread {t.m['spread']:.1f} dB) - no reason to compress it"))
     # EQ candidates (corrective + tone); conflicts added later
     z = t.zones
     if t.role not in ("bass", "kick", "drums", "toms") and z["lowmid"] > z["mid"] + 4:
