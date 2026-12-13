@@ -208,6 +208,13 @@ def build_fx_channels(st, bpm):
                        settings=f"Dotted 1/8{dq}, feedback {max(fb - 5, 10)}%, low cut 300 Hz, high cut 4.5 kHz, "
                                 f"100% wet; try it into Reverb B",
                        params=dict(kind="delay", beats=0.75, feedback=max(fb - 5, 10), locut=300, hicut=4500)))
+    # optional: a dedicated echo for the vocal's delay throws, used only if the song has an FX channel named Throw
+    fx.append(dict(name="Throw", use="vocal delay throws", plugin="Beat Delay (tempo sync)", optional=True,
+                   settings=f"Optional - add it to your template for a dedicated echo on the vocal's delay throws. "
+                            f"1/4 note{q}, feedback 35% (about four repeats), low cut 400 Hz, high cut 4.5 kHz, "
+                            f"100% wet; route its output to Reverb B for echoes that bloom. Its send stays off except "
+                            f"on the throws.",
+                   params=dict(kind="delay", beats=1.0, feedback=35, locut=400, hicut=4500)))
     return fx
 
 

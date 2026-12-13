@@ -198,7 +198,12 @@ def _apply_fx(xml, files, plan, report):
             else:
                 report["fx"].append(f"{label}: {cls.group(1)} left as is (Mix Prep writes Mixverb and Beat Delay settings)")
     for k, f in fxdefs.items():
-        if k not in found:
+        if k not in found and f.get("optional"):
+            if any(snd["fx"] == f["name"] for r in plan["tracks"] for snd in r.get("sends", [])):
+                report["fx"].append(f"No FX channel named '{f['name']}': the vocal's delay throws ride its normal "
+                                    f"delay send instead (add an FX channel named {f['name']} with a Beat Delay for "
+                                    f"a dedicated echo)")
+        elif k not in found:
             report["missing"].append(f"No FX channel named '{f['name']}' - its sends were skipped")
     # clear old sends to these FX channels, then add the plan's
     for uid, _ in found.values():
@@ -270,6 +275,12 @@ def _write_send_automation(xml, files, plan, report):
     from . import envelope
     sa = plan.get("send_automation") or {}
     lanes = sa.get("lanes") or {}
+    has_throw = any(_fxkey(lab) == _fxkey("Throw") for _, _, lab in _channels(xml, "AudioEffectChannel"))
+    if has_throw and sa.get("throws"):
+        # dedicated echo: the normal sends keep only the space/swell moves; the Throw send opens on the throws
+        lanes = {k: dict(v) for k, v in (sa.get("lanes_base") or {}).items()}
+        for name, th in sa["throws"].items():
+            lanes.setdefault(name, {})["Throw"] = dict(send_db=th["on_db"], points=th["points"], absolute=True)
     sname = "Song/song.xml"
     if not lanes or sname not in files:
         return xml
@@ -281,7 +292,16 @@ def _write_send_automation(xml, files, plan, report):
         u = re.search(r'<UID x:id="uniqueID" uid="(\{[^}]*\})"', xml[start:end])
         if u:
             fx_uid[_fxkey(label)] = u.group(1)
-    by_norm = {_norm(k): v for k, v in lanes.items()}
+    by_norm = {_norm(k): dict(v) for k, v in lanes.items()}
+    # tracks with sends but no planned moves: any send lane already in the song is reset flat to the send level,
+    # so old hand-drawn points can't override the level Mix Prep set
+    end_s = max([ln["points"][-1][0] for by in lanes.values() for ln in by.values()] or [1.0])
+    for r in plan.get("tracks", []):
+        by = by_norm.setdefault(_norm(r["name"]), {})
+        for snd in r.get("sends", []):
+            if snd["fx"] not in by and not snd.get("throw"):
+                by[snd["fx"]] = dict(send_db=snd["level_db"], points=[(0.0, 0.0), (max(end_s, 1.0), 0.0)],
+                                     flat=True)
     written = 0
     out, pos = [], 0
     for m in re.finditer(r"<MediaTrack\b[^>]*>.*?</MediaTrack>", sx, re.S):
@@ -311,6 +331,8 @@ def _write_send_automation(xml, files, plan, report):
                             new_tr, re.S)
             if reg:
                 path = reg.group(1).replace("%20", " ")
+            elif ln.get("flat"):
+                continue            # nothing to reset, and no reason to add an empty lane
             else:
                 path = f"Envelopes/{nm.group(1)}/MP Send {fx}.envelopex"
                 region = (f'\t<AutomationRegion title="Send Level" identity="{ident}"\n'
@@ -324,9 +346,13 @@ def _write_send_automation(xml, files, plan, report):
                     report["missing"].append(f"{nm.group(1)}: no automation list on the track - send automation skipped")
                     continue
                 new_tr = new_tr[:lm.start(2)] + region + new_tr[lm.start(2):]
-            pts = [(envelope.sec_to_beats(t, segs), envelope.vol_value(ln["send_db"] + d)) for t, d in ln["points"]]
+            if ln.get("absolute"):      # throw send: silent, opened to send_db on the throws
+                pts = [(envelope.sec_to_beats(t, segs), envelope.vol_value(ln["send_db"]) if d >= 0.5 else 0.0)
+                       for t, d in ln["points"]]
+            else:
+                pts = [(envelope.sec_to_beats(t, segs), envelope.vol_value(ln["send_db"] + d)) for t, d in ln["points"]]
             files[path] = envelope.encode(pts)
-            written += 1
+            written += 0 if ln.get("flat") else 1
             # the track's automation mode covers its send lanes too
             ch = re.search(r'(<UID x:id="uniqueID" uid="' + re.escape(uid) + r'"/>.*?)(<Attributes x:id="Inserts")', xml, re.S)
             if ch and '<Attributes x:id="Automation"' not in ch.group(1):

@@ -356,6 +356,11 @@ bullets([
     "ends too. The echo type is the track's delay send (set by Delay).",
     "<b>Reverb swells into breaks</b>: the vocal reverb +2 dB on the last line before a long break.",
 ])
+P("<b>A dedicated throw echo (optional).</b> Add an FX channel named <b>Throw</b> with a Beat Delay to your "
+  "template (route its output to ReverbB if you like echoes that bloom). Mix Prep then sets it - 1/4 note, "
+  "about four repeats, filtered 400 Hz-4.5 kHz - and gives the lead vocal a send to it that stays off except "
+  "on the throws, opening to the vocal's delay level plus the throw amount. The normal Delay A send keeps "
+  "doing its everyday job. Without a Throw channel, the throws ride Delay A.")
 P("Every point is an offset from the send level Mix Prep sets, so moving a lane up or down in Studio Pro keeps "
   "the shape. Edit, thin out or delete any of it by hand.", note)
 

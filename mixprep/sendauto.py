@@ -28,17 +28,27 @@ def plan_sends(tracks, recs, st, sections, bpm):
     dt = tracks[0].frame_dt
     bar = 4 * 60.0 / bpm if bpm else 2.0
     beat = bar / 4
-    off = {}            # (track index, fx) -> offset array
+    off = {}            # (track index, fx) -> offset array, throws included (fallback: throws ride the delay send)
+    off_nt = {}         # the same without the throws (used when the song has a Throw channel)
+    thr = {}            # track index -> (delay fx, 0/1 array of throw windows)
     why = {}
     actions = []
 
-    def add(i, fx, a, b, db_, reason):
+    def add(i, fx, a, b, db_, reason, throw=False):
         if abs(db_) < 0.5 or b <= a:
             return
         key = (i, fx)
         if key not in off:
             off[key] = np.zeros(n)
         off[key][a:b] += db_
+        if throw:
+            if i not in thr:
+                thr[i] = (fx, np.zeros(n))
+            thr[i][1][a:b] = 1.0
+        else:
+            if key not in off_nt:
+                off_nt[key] = np.zeros(n)
+            off_nt[key][a:b] += db_
         why.setdefault(key, {})
         why[key][reason] = why[key].get(reason, 0) + 1
 
@@ -122,7 +132,7 @@ def plan_sends(tracks, recs, st, sections, bpm):
                     continue
                 a = max(int((t_end - 0.6) / dt), 0)
                 b = min(int((t_end + beat) / dt), n)       # hold a beat into the gap, then back to the baseline
-                add(i, fx, a, b, amount, "trailing echo on the last note before a gap")
+                add(i, fx, a, b, amount, "trailing echo on the last note before a gap", throw=True)
                 thrown += 1
                 last = t_end
             if thrown:
@@ -149,6 +159,23 @@ def plan_sends(tracks, recs, st, sections, bpm):
         if swelled:
             actions.append(f"Tail swells: vocal reverb +{2.0 * s:.1f} dB into {swelled} long breaks")
 
+    def lanes_of(offs):
+        out = {}
+        for (i, fx), o in offs.items():
+            pts = lane_points(o, dt)
+            if pts:
+                base = next(x["level_db"] for x in recs[i]["sends"] if x["fx"] == fx)
+                out.setdefault(tracks[i].name, {})[fx] = dict(send_db=base, points=pts)
+        return out
+
+    throws = {}
+    for i, (fx, w) in thr.items():
+        pts = lane_points(w, dt)
+        if pts:
+            base = next(x["level_db"] for x in recs[i]["sends"] if x["fx"] == fx)
+            throws[tracks[i].name] = dict(delay_fx=fx, on_db=round(base + amount, 1), points=pts)
+            if not any(x["fx"] == "Throw" for x in recs[i]["sends"]):
+                recs[i]["sends"].append(dict(fx="Throw", level_db=-80.0, throw=True))
     lanes = {}
     for (i, fx), o in off.items():
         pts = lane_points(o, dt)
@@ -157,4 +184,5 @@ def plan_sends(tracks, recs, st, sections, bpm):
         base = next(x["level_db"] for x in recs[i]["sends"] if x["fx"] == fx)
         lanes.setdefault(tracks[i].name, {})[fx] = dict(send_db=base, points=pts)
         recs[i]["notes"].append(f"{fx} send automation: " + "; ".join(f"{k} ({v}x)" for k, v in why[(i, fx)].items()))
-    return dict(mode=mode, strength=s, layers=layers, lanes=lanes, actions=actions)
+    return dict(mode=mode, strength=s, layers=layers, lanes=lanes, lanes_base=lanes_of(off_nt), throws=throws,
+                actions=actions)
