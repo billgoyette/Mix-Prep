@@ -256,6 +256,9 @@ table([
     ["Depth", "Slider: Back, Far, Normal, Near, Front (see section 6)."],
     ["Protect", "Tick for the must-haves of the song, the parts the mix is built around (see below). "
                 "The lead vocal is ticked by default."],
+    ["Tracked comp", "Tick a part you recorded through a hardware compressor: it gets only light leveling "
+                     "(about 1 dB at 2:1, slow attack) and no second compressor. Setting 'Recorded through a "
+                     "compressor' to Yes ticks the usual played parts for you; tick or untick any track after."],
     ["Note", "<i>stereo</i> for stereo files; <i>by sound - check</i> when the role was guessed from the "
              "audio rather than the name."],
 ], [1.1, 5.5])

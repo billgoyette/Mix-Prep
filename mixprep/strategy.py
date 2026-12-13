@@ -23,7 +23,11 @@ LIVE_ROLES = ("lead_vocal", "bgv", "choir", "acoustic", "electric", "lead_guitar
 
 
 def pre_squeezed(t, st):
-    """Recorded through a compressor (dbx etc.): it already has its squeeze - only light leveling here."""
+    """Recorded through a compressor (dbx etc.): it already has its squeeze - only light leveling here.
+    The track list's 'Tracked comp' box decides per track; without it, the global setting and the role do."""
+    ov = getattr(t, "override", {}) or {}
+    if "squeezed" in ov:
+        return bool(ov["squeezed"])
     return str(st.get("tracked_comp", "No")).startswith("Yes") and t.role in LIVE_ROLES
 
 

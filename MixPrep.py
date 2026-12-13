@@ -14,7 +14,7 @@ from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
-from mixprep.strategy import (AUTOMATION, DEFAULTS, DELAYS, DRUM_SOURCES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (AUTOMATION, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, master_target)
 
 FIELDS = [
@@ -43,6 +43,8 @@ def cli(argv):
     ap.add_argument("--match", type=int, default=100, help="how hard to match the tonal target, 0-100 %%")
     ap.add_argument("--normalize", choices=NORMALIZE, default="Off",
                     help="rewrite the WAVs to this level first (originals kept in Mix Prep/Originals)")
+    ap.add_argument("--squeezed", default="",
+                    help="comma-separated track names recorded through a compressor (overrides --tracked_comp per track)")
     ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
     ap.add_argument("--reference", default=None, metavar="FILE",
                     help="a finished song whose tone (and, with --master 'Match the reference track', loudness) to aim for")
@@ -78,12 +80,21 @@ def cli(argv):
     if not a.folder and not a.song:
         ap.error("give --folder or --song")
     prot = {x.strip().lower() for x in a.protect.split(",") if x.strip()}
+    sqz = {x.strip().lower() for x in a.squeezed.split(",") if x.strip()}
     overrides = None
-    if prot:
+    if prot or sqz:
         from mixprep.audio_io import list_audio_files
         folder = a.folder or os.path.join(os.path.dirname(a.song), "Media")
-        overrides = {os.path.basename(f): dict(protect=True) for f in list_audio_files(folder)
-                     if os.path.splitext(os.path.basename(f))[0].lower() in prot}
+        overrides = {}
+        for f in list_audio_files(folder):
+            stem = os.path.splitext(os.path.basename(f))[0].lower()
+            ov = {}
+            if stem in prot:
+                ov["protect"] = True
+            if sqz:
+                ov["squeezed"] = stem in sqz
+            if ov:
+                overrides[os.path.basename(f)] = ov
     out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"), overrides, a.song)
     print("Report:", report)
 
@@ -354,6 +365,17 @@ def gui():
     def depth_label(v):
         return "Front" if v >= 1 else "Back" if v <= -1 else "Normal"
 
+    def squeeze_default(role_key):
+        """Tracked-comp box default: the usual live-played parts, when 'Recorded through a compressor' is Yes."""
+        return vars_["tracked_comp"].get().startswith("Yes") and role_key in LIVE_ROLES
+
+    def on_tracked(*_):
+        for r_, m_ in zip(rows, metas):
+            if not m_["sq_set"]:
+                m_["sq"].set(squeeze_default(LABEL_TO_ROLE.get(r_[2].get())))
+
+    vars_["tracked_comp"].trace_add("write", on_tracked)
+
     def apply_defaults(*_):
         """Fill in pan and place for every row you haven't set by hand, from roles, style and pan strategy."""
         if not rows:
@@ -426,7 +448,7 @@ def gui():
             load_settings(remembered)
         norm.set(remembered.get("normalize") or "Off")
         refpath.set(remembered.get("reference") or "")
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Tracked\ncomp", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
@@ -475,13 +497,17 @@ def gui():
             prot = tk.BooleanVar(value=(rkey == "lead_vocal"))
             ttk.Checkbutton(inner, variable=prot, command=lambda idx=len(rows): metas[idx].__setitem__(
                 "prot_set", True)).grid(row=i, column=6, padx=4)
+            sq = tk.BooleanVar(value=squeeze_default(rkey))
+            ttk.Checkbutton(inner, variable=sq, command=lambda idx=len(rows): metas[idx].__setitem__(
+                "sq_set", True)).grid(row=i, column=7, padx=4)
             ttk.Label(inner, text=note, foreground="#b06000" if "check" in note else "#777").grid(
-                row=i, column=7, sticky="w", padx=6)
+                row=i, column=8, sticky="w", padx=6)
             idx = len(rows)
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
             metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
-                              pan_set=False, place_set=False, panscale=panb, prot=prot, prot_set=False))
+                              pan_set=False, place_set=False, panscale=panb, prot=prot, prot_set=False,
+                              sq=sq, sq_set=False))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
@@ -489,6 +515,8 @@ def gui():
                 for r_, m_ in zip(rows, metas):      # the lead vocal is protected unless you say otherwise
                     if not m_["prot_set"]:
                         m_["prot"].set(LABEL_TO_ROLE.get(r_[2].get()) == "lead_vocal")
+                    if not m_["sq_set"]:
+                        m_["sq"].set(squeeze_default(LABEL_TO_ROLE.get(r_[2].get())))
                 apply_defaults()
 
             def on_place(_e=None, idx=idx, var=place, last=last):
@@ -547,6 +575,9 @@ def gui():
             if "protect" in t:
                 m["prot"].set(bool(t["protect"]))
                 m["prot_set"] = True
+            if "squeezed" in t:
+                m["sq"].set(bool(t["squeezed"]))
+                m["sq_set"] = True
     vars_["panning"].trace_add("write", apply_defaults)
     coarse.trace_add("write", apply_defaults)
     vars_["style"].trace_add("write", apply_defaults)
@@ -622,7 +653,8 @@ def gui():
             return
         overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
                                 pan=int(pan.get()), priority=depth_label(int(place.get())),
-                                depth=int(place.get()) / 2.0, protect=bool(m["prot"].get()))
+                                depth=int(place.get()) / 2.0, protect=bool(m["prot"].get()),
+                                squeezed=bool(m["sq"].get()))
                      for (name, use, role, pan, place), m in zip(rows, metas)}
         settings["normalize"] = norm.get()
         rp = refpath.get().strip()
@@ -643,7 +675,8 @@ def gui():
                    normalize=norm.get(), reference=refpath.get().strip(),
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
-                                      **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}))
+                                      **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}),
+                                      **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}))
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
@@ -718,6 +751,8 @@ def gui():
             refpath.set(os.environ.get("MIXPREP_REF", ""))
             metas[-1]["prot"].set(True)
             metas[-1]["prot_set"] = True
+            metas[0]["sq"].set(True)
+            metas[0]["sq_set"] = True
             vars_["master"].set(MASTER[1])
             shot = os.environ.get("MIXPREP_SHOT")
             if shot:
