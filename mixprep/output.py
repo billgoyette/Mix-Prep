@@ -122,6 +122,15 @@ def _text(plan):
         for t in au["thin"]:
             L.append(f"  Idea - section {t['section']} at {t['at']} has {t['parts']} parts; to thin it for effect try "
                      "dropping or muting: " + ", ".join(t["candidates"]))
+    sa = plan.get("send_automation") or {}
+    if sa.get("lanes"):
+        L.append("")
+        L.append(f"SEND AUTOMATION ({sa.get('mode')}; offsets from each send level)")
+        for a in sa["actions"]:
+            L.append(f"  {a}")
+        for name, by_fx in sa["lanes"].items():
+            for fx, ln in by_fx.items():
+                L.append(f"  {name} -> {fx}: {len(ln['points'])} points")
     nz = plan.get("normalize")
     if nz and nz.get("files"):
         L.append("")
@@ -301,6 +310,25 @@ def _automation_html(plan):
                if thin else ""))
 
 
+def _sendauto_html(plan):
+    sa = plan.get("send_automation") or {}
+    if not sa.get("lanes"):
+        return ""
+    rows = ""
+    for name, by_fx in sa["lanes"].items():
+        for fx, ln in by_fx.items():
+            pts = ln["points"]
+            moves = [f"{int(b[0] // 60)}:{int(b[0] % 60):02d} {b[1]:+.1f}" for a, b in zip(pts, pts[1:]) if b[1] != a[1]]
+            rows += (f"<tr><td>{_e(name)}</td><td>{_e(fx)} ({ln['send_db']:+.0f} dB)</td>"
+                     f"<td class=why>{_e(', '.join(moves[:14]) + (' ...' if len(moves) > 14 else ''))}</td></tr>")
+    acts = "".join(f"<li>{_e(a)}</li>" for a in sa["actions"])
+    note = sa.get("written_note") or ("Written to each send's automation lane as offsets from the send level "
+                                      "(lane = send + offset).")
+    return (f"<h2>Send automation</h2><p class=meta>{_e(sa.get('mode', ''))}: {_e(note)} Edit or delete any of it "
+            "in Studio Pro.</p>" + (f"<ul>{acts}</ul>" if acts else "")
+            + f"<table><tr><th>Track</th><th>Send</th><th>Changes (time, offset)</th></tr>{rows}</table>")
+
+
 def _normalize_html(plan):
     nz = plan.get("normalize")
     if not nz or not nz.get("files"):
@@ -437,6 +465,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {_balance_html(plan)}
 {_timefit_html(plan)}
 {_automation_html(plan)}
+{_sendauto_html(plan)}
 {_normalize_html(plan)}
 {_mono_master_html(plan)}
 {_song_html(plan)}
