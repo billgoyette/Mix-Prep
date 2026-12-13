@@ -29,6 +29,8 @@ MIX_STYLES = {
     # warm and roomy, low-mid body, rolled-off intimate top
     "Modern Alt Folk": [4.5, 4.5, 3.5, 2.0, 0.0, -1.5, -4.0, -7.0, -11.5],
 }
+from .vibes import VIBES
+MIX_STYLES.update({name: v["curve"] for name, v in VIBES.items()})
 AUTO = {"Country": "Modern Nashville", "Folk": "Folk", "Americana": "Natural / Americana",
         "Praise & Worship": "Worship", "Pop": "Modern Pop", "Rock": "Classic (70s/80s)", "Ballad": "Natural / Americana",
         "Indie Pop": "Indie Pop", "Alt Folk": "Modern Alt Folk"}

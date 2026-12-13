@@ -195,6 +195,20 @@ bullets([
 ])
 P("Busy arrangements (many guitars, keys, strings, big vocal stacks) usually sit a little darker and "
   "fuller than a style average. 60-80% is a good place to start for those.", note)
+P("Era vibes", h2)
+P("The Mix style list also has era vibes. Picking one sets both the tonal target and the ambience - the two "
+  "reverbs and two delays are set to that era's sound - and shows a <b>Use this vibe's settings</b> button that "
+  "also sets panning, space, delay style, dynamics and vocal placement to match:")
+bullets([
+    "<b>50s</b> (mono, tape, echo chamber): near-mono stage, tape slapback, dark echo chamber, no deep lows or air.",
+    "<b>60s</b> (Motown / Beatles): LCR panning, bright EMT plate on the vocal, echo chamber on the band, tape slap.",
+    "<b>70s</b> (Eagles / Jackson Browne): warm and smooth, plate with a long pre-delay, dark hall, dark delays.",
+    "<b>80s</b> (big, bright, gated): wide, bright plate and big hall, ambient dotted-1/8 delays.",
+    "<b>90s Grunge</b> (Nirvana / Pearl Jam): big low-mid guitars, punchy drums in a live room, little obvious reverb.",
+    "<b>90s Alt Rock</b> (Counting Crows): organic band in a warm wood room, natural plate on the vocal.",
+])
+P("The vibe curves come from each era's character (tape and tube roll-off, plates and chambers), not from "
+  "measuring particular records. For a specific record's sound, use a Reference track.", note)
 P("Reference track", h2)
 P("Pick a finished song whose sound you want to aim for, ideally one in the same style and arrangement size. "
   "Mix Prep measures its frequency balance octave by octave (relative to 1 kHz, skipping quiet intros and "

@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from .mixbalance import MIX_STYLE_CHOICES, balance
+from .vibes import VIBES
 from .roles import ROLES
 
 STYLES = ["Country", "Folk", "Alt Folk", "Americana", "Praise & Worship", "Pop", "Indie Pop", "Rock", "Ballad"]
@@ -208,6 +209,33 @@ def build_fx_channels(st, bpm):
                        settings=f"Dotted 1/8{dq}, feedback {max(fb - 5, 10)}%, low cut 300 Hz, high cut 4.5 kHz, "
                                 f"100% wet; try it into Reverb B",
                        params=dict(kind="delay", beats=0.75, feedback=max(fb - 5, 10), locut=300, hicut=4500)))
+    vibe = VIBES.get(st.get("mix_style"))
+    if vibe:      # the era's ambience replaces the generic reverbs and delays (Space still sets how much is sent)
+        def rv(name, spec, scale):
+            use, sz, damp, pre_ms = spec
+            sz = round(clamp(sz * scale, 0.1, 0.95), 3)
+            return dict(name=name, use=use, plugin="Mixverb (or Room Reverb)",
+                        settings=f"{use}: Mixverb size {sz * 100:.0f}%, damping {damp * 100:.0f}%, "
+                                 f"pre-delay {pre_ms:.0f} ms, 100% wet",
+                        params=dict(kind="reverb", predelay=pre_ms / 1000, size=sz, damp=damp))
+
+        def dl(name, spec):
+            use, t, fbk, lo, hi = spec
+            if isinstance(t, str):                       # a time in ms (tape slap): into beats at this tempo
+                ms = float(t[:-2])
+                beats = round(ms / 1000 * (bpm or 120) / 60.0, 4)
+                txt = f"~{ms:.0f} ms"
+            else:
+                beats = t
+                txt = (f"{'dotted 1/8' if t == 0.75 else '1/4 note' if t == 1.0 else f'{t} beats'}"
+                       + (f" = {note_ms(bpm, t):.0f} ms" if bpm else ""))
+            return dict(name=name, use=use, plugin="Beat Delay (tempo sync)",
+                        settings=f"{use}: {txt}, feedback {fbk}%, low cut {lo} Hz, high cut {hi / 1000:g} kHz, 100% wet",
+                        params=dict(kind="delay", beats=beats, feedback=fbk, locut=lo, hicut=hi))
+        # Space nudges the reverb sizes a little around the era's sound
+        scale = {"Dry": 0.8, "Intimate": 0.9, "Room": 1.0, "Spacious": 1.1, "Big": 1.2}[space]
+        fx = [rv("Reverb A", vibe["reverb_a"], scale), rv("Reverb B", vibe["reverb_b"], scale),
+              dl("Delay A", vibe["delay_a"]), dl("Delay B", vibe["delay_b"])]
     # optional: a dedicated echo for the vocal's delay throws, used only if the song has an FX channel named Throw
     fx.append(dict(name="Throw", use="vocal delay throws", plugin="Beat Delay (tempo sync)", optional=True,
                    settings=f"Optional - add it to your template for a dedicated echo on the vocal's delay throws. "

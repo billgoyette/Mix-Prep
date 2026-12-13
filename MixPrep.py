@@ -307,6 +307,36 @@ def gui():
                                    else "most of the way" if v < 90 else "all the way to the target"))
     match.trace_add("write", show_match)
     show_match()
+    from mixprep.vibes import VIBES
+    vibef = ttk.Frame(sets)
+    vibef.grid(row=r_ + 9, column=0, columnspan=4, sticky="w", pady=(6, 0))
+    vibe_txt = tk.StringVar()
+
+    def use_vibe():
+        v = VIBES.get(vars_["mix_style"].get())
+        if not v:
+            return
+        ms = vars_["mix_style"].get()
+        for k, val in v["suggest"].items():
+            if k in vars_:
+                vars_[k].set(val)
+        vars_["mix_style"].set(ms)          # changing Style resets the mix style - keep the vibe
+        status.set(f"Using the {ms} settings: " + ", ".join(f"{k} {val}" for k, val in v["suggest"].items()))
+    vibe_btn = ttk.Button(vibef, text="Use this vibe's settings", command=use_vibe)
+    vibe_lbl = ttk.Label(vibef, textvariable=vibe_txt, foreground="#777", wraplength=700)
+
+    def show_vibe(*_):
+        v = VIBES.get(vars_["mix_style"].get())
+        if v:
+            vibe_txt.set(f"Vibe: {v['note']}. Its reverbs and delays are set to match. Suggested: "
+                         + ", ".join(f"{k} {val}" for k, val in v["suggest"].items()))
+            vibe_btn.pack(side="left")
+            vibe_lbl.pack(side="left", padx=8)
+        else:
+            vibe_btn.pack_forget()
+            vibe_lbl.pack_forget()
+    vars_["mix_style"].trace_add("write", show_vibe)
+    show_vibe()
     reff = ttk.Frame(sets)
     reff.grid(row=r_ + 4, column=0, columnspan=4, sticky="ew", pady=(6, 0))
     ttk.Label(reff, text="Reference track").pack(side="left")
@@ -844,6 +874,8 @@ def gui():
             metas[0]["sq_set"] = True
             vars_["master"].set(MASTER[1])
             vars_["send_auto"].set("Normal")
+            vars_["mix_style"].set("60s (Motown / Beatles, plate and chamber)")
+            use_vibe()
             shot = os.environ.get("MIXPREP_SHOT")
             if shot:
                 try:
