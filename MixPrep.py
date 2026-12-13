@@ -29,7 +29,7 @@ FIELDS = [
     ("automation", "Volume automation", AUTOMATION),
     ("master", "Master for streaming", MASTER),
     ("drums", "Drum tracks", DRUM_SOURCES),
-    ("tracked_comp", "Recorded through a compressor", TRACKED),
+    ("tracked_comp", "Pre-processed tracks", TRACKED),
 ]
 
 
@@ -40,11 +40,13 @@ def cli(argv):
     for key, label, opts in FIELDS:
         ap.add_argument("--" + key, choices=opts, default=DEFAULTS[key])
     ap.add_argument("--bpm", type=float, default=None)
+    ap.add_argument("--eq-amount", type=int, default=100, help="EQ amount, 0-150 %%")
+    ap.add_argument("--comp-amount", type=int, default=100, help="compression amount, 0-150 %%")
     ap.add_argument("--match", type=int, default=100, help="how hard to match the tonal target, 0-100 %%")
     ap.add_argument("--normalize", choices=NORMALIZE, default="Off",
                     help="rewrite the WAVs to this level first (originals kept in Mix Prep/Originals)")
     ap.add_argument("--squeezed", default="",
-                    help="comma-separated track names recorded through a compressor (overrides --tracked_comp per track)")
+                    help="comma-separated pre-processed track names (overrides --tracked_comp per track)")
     ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
     ap.add_argument("--reference", default=None, metavar="FILE",
                     help="a finished song whose tone (and, with --master 'Match the reference track', loudness) to aim for")
@@ -73,6 +75,8 @@ def cli(argv):
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
     settings["match"] = max(0, min(100, a.match))
+    settings["eq_amount"] = max(0, min(150, a.eq_amount))
+    settings["comp_amount"] = max(0, min(150, a.comp_amount))
     settings["normalize"] = a.normalize
     settings["reference_path"] = a.reference
     settings["main_comp"] = not a.no_main_comp
@@ -233,8 +237,16 @@ def gui():
         vars_[key] = v
     def load_settings(d):
         for k, v in (d.get("settings") or {}).items():
+            if k == "tracked_comp" and v not in TRACKED:      # saved by 0.18.4/0.18.5
+                v = "Played parts pre-processed" if str(v).startswith("Yes") else "Raw"
             if k in vars_ and v:
                 vars_[k].set(v)
+        for k, v in (d.get("amounts") or {}).items():
+            if k in amounts:
+                try:
+                    amounts[k].set(int(v))
+                except (TypeError, ValueError):
+                    pass
         if d.get("bpm"):
             bpm.set(str(d["bpm"]))
         if "coarse" in d:
@@ -320,6 +332,22 @@ def gui():
         ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
     ttk.Label(mainf, text="untick to leave that Main insert as you have it", foreground="#777").pack(
         side="left", padx=8)
+    amtf = ttk.Frame(sets)
+    amtf.grid(row=r_ + 6, column=0, columnspan=4, sticky="w", pady=(6, 0))
+    amounts = {}
+
+    def amount_word(v):
+        return ("off" if v == 0 else "very light" if v <= 25 else "light" if v <= 75 else "as planned" if v <= 100
+                else "firmer" if v <= 125 else "strong")
+    for k, lab in (("eq_amount", "EQ amount"), ("comp_amount", "Compression amount")):
+        amounts[k] = tk.IntVar(value=100)
+        txt = tk.StringVar()
+        ttk.Label(amtf, text=lab).pack(side="left", padx=(0, 4))
+        tk.Scale(amtf, from_=0, to=150, resolution=25, orient="horizontal", variable=amounts[k], showvalue=False,
+                 length=110).pack(side="left")
+        ttk.Label(amtf, textvariable=txt, foreground="#2f6f9f", width=16).pack(side="left", padx=(4, 12))
+        amounts[k].trace_add("write", lambda *_a, v=amounts[k], t_=txt: t_.set(f"{v.get()}% {amount_word(v.get())}"))
+        txt.set("100% as planned")
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
@@ -367,7 +395,8 @@ def gui():
 
     def squeeze_default(role_key):
         """Tracked-comp box default: the usual live-played parts, when 'Recorded through a compressor' is Yes."""
-        return vars_["tracked_comp"].get().startswith("Yes") and role_key in LIVE_ROLES
+        g = vars_["tracked_comp"].get()
+        return g.startswith("All") or (g.startswith("Played") and role_key in LIVE_ROLES)
 
     def on_tracked(*_):
         for r_, m_ in zip(rows, metas):
@@ -448,7 +477,7 @@ def gui():
             load_settings(remembered)
         norm.set(remembered.get("normalize") or "Off")
         refpath.set(remembered.get("reference") or "")
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Tracked\ncomp", "")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Pre-\nprocessed", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
@@ -645,6 +674,7 @@ def gui():
             scan(path)
         settings = {k: v.get() for k, v in vars_.items()}
         settings["match"] = int(match.get())
+        settings.update({k: int(v.get()) for k, v in amounts.items()})
         settings.update({k: bool(v.get()) for k, v in auto_vars.items()})
         try:
             settings["bpm"] = float(bpm.get()) if bpm.get().strip() else None
@@ -672,6 +702,7 @@ def gui():
                 return
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
                    match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},
+                   amounts={k: int(v.get()) for k, v in amounts.items()},
                    normalize=norm.get(), reference=refpath.get().strip(),
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
@@ -680,7 +711,7 @@ def gui():
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
-                                       auto=mem["auto"], folded=bool(folded.get())))
+                                       auto=mem["auto"], amounts=mem["amounts"], folded=bool(folded.get())))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")

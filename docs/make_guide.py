@@ -164,11 +164,15 @@ table([
      "touch: level, pan, sends and a subsonic low cut only - no gate, compression, EQ fixes or cuts. Auto-detect "
      "treats a stereo drum mix, and any drum track peaking near 0 dBFS with less than 12 dB between peak and "
      "average, as processed."],
-    ["Recorded through a compressor", "No, Yes (vocals and played parts)",
-     "Yes if you tracked through a hardware compressor (a dbx, an 1176, a channel strip). Vocals, guitars, "
-     "mandolin, banjo, fiddle, harmonica and hand percussion then get only light leveling (about 1 dB at 2:1, "
-     "slower attack) and no second compressor, so they aren't squeezed twice. Bass, drums and virtual "
-     "instruments are treated as usual."],
+    ["Pre-processed tracks", "Raw, Played parts pre-processed, All pre-processed",
+     "Sets the Pre-processed box in the track list for you. Played parts = vocals, guitars, mandolin, banjo, "
+     "fiddle, harmonica, hand percussion (outboard at tracking); All = also VST instruments that come with their "
+     "own compression and EQ. Tick or untick any track after."],
+    ["EQ amount", "0-150 %", "How hard the per-track EQ works: the sound-shaping and clash moves, and each "
+     "track's share of the tone balance (the gentle Main EQ takes what the tracks leave). Match the target "
+     "still sets how close the whole mix goes to the target."],
+    ["Compression amount", "0-150 %", "Scales every track compressor's gain reduction; at 50 % or less the "
+     "second compressors are left out. The Main glue compressor isn't affected."],
     ["Main bus", "Compressor (glue), Tone EQ: on/off",
      "The Limiter is set to threshold -1 dB so it only catches stray peaks. Untick to leave that Main insert as you have it. With the Compressor off and Master for streaming on, "
      "it is set to 1:1 - no compression, only the gain into the limiter. With Tone EQ off, the tracks alone "
@@ -204,6 +208,12 @@ bullets([
     "cut-off.",
     "A reference is mastered and your mix may not be yet, but tone carries over well; only loudness differs.",
 ])
+P("Dialing it in", h2)
+P("Mix Prep is meant to be run, listened to, adjusted and run again. A good order: set the track roles, Depth, "
+  "Protect and Pre-processed boxes first; then run and listen. Too squeezed - lower Compression amount (or tick "
+  "Pre-processed on the parts that came in compressed). Too processed or thin - lower EQ amount. Tone too far "
+  "from where you want it - change Match the target or the Mix style / reference. Repeat until it is close, "
+  "then finish by hand.")
 P("Hide settings", h2)
 P("On a smaller screen, click <b>Hide settings</b> above the settings to fold them away and give the track "
   "list the room; a one-line summary of the main settings stays in view. Click <b>Show settings</b> to bring "
@@ -256,9 +266,11 @@ table([
     ["Depth", "Slider: Back, Far, Normal, Near, Front (see section 6)."],
     ["Protect", "Tick for the must-haves of the song, the parts the mix is built around (see below). "
                 "The lead vocal is ticked by default."],
-    ["Tracked comp", "Tick a part you recorded through a hardware compressor: it gets only light leveling "
-                     "(about 1 dB at 2:1, slow attack) and no second compressor. Setting 'Recorded through a "
-                     "compressor' to Yes ticks the usual played parts for you; tick or untick any track after."],
+    ["Pre-processed", "Tick a part that arrives already compressed and EQ'd - tracked through outboard gear, "
+                      "or a VST preset with its own processing. It still gets what it needs to fit the mix "
+                      "(clash carving, room for the vocal and the kick, front/back tone, level), but only light "
+                      "leveling (about 1 dB at 2:1, slow attack), no second compressor, sound-shaping cuts at "
+                      "half strength, no brightening lifts, and half-size tone-balance moves."],
     ["Note", "<i>stereo</i> for stereo files; <i>by sound - check</i> when the role was guessed from the "
              "audio rather than the name."],
 ], [1.1, 5.5])

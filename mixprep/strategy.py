@@ -16,19 +16,25 @@ DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
 # a drum mix's loudest moments vs the lead vocal's: set by ear on a real song (Running to You, EZdrummer mix -
 # right at 5.5 dB under; Mix Prep's +6 dB more was clearly too hot)
 KIT_UNDER_LEAD = -5.5
-TRACKED = ["No", "Yes (vocals and played parts)"]
+TRACKED = ["Raw", "Played parts pre-processed", "All pre-processed"]
 # parts usually recorded through a mic/DI chain (where a tracking compressor lives), not virtual instruments
 LIVE_ROLES = ("lead_vocal", "bgv", "choir", "acoustic", "electric", "lead_guitar", "mandolin", "banjo", "dobro",
               "steel", "fiddle", "harmonica", "shaker", "tambourine", "percussion")
 
 
 def pre_squeezed(t, st):
-    """Recorded through a compressor (dbx etc.): it already has its squeeze - only light leveling here.
-    The track list's 'Tracked comp' box decides per track; without it, the global setting and the role do."""
+    """Pre-processed: recorded through outboard compression/EQ, or a VST preset that already has its own -
+    only light leveling, half-strength sound-shaping EQ and no brightening lifts here; the mix-fit moves stay.
+    The track list's 'Pre-processed' box decides per track; without it, the global setting and the role do."""
     ov = getattr(t, "override", {}) or {}
     if "squeezed" in ov:
         return bool(ov["squeezed"])
-    return str(st.get("tracked_comp", "No")).startswith("Yes") and t.role in LIVE_ROLES
+    g = str(st.get("tracked_comp", "Raw"))
+    if g.startswith("All"):
+        return True
+    if g.startswith("Played") or g.startswith("Yes"):       # "Yes" = setting saved by 0.18.4/0.18.5
+        return t.role in LIVE_ROLES
+    return False
 
 
 DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
@@ -38,7 +44,8 @@ AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
                 panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
-                normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="No",
+                normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
+                eq_amount=100, comp_amount=100,
                 main_comp=True, main_eq=True)
 
 MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
@@ -227,6 +234,9 @@ def _comp1(t, st, bpm):
     gr = {"Natural": 2.0, "Balanced": 3.0, "Controlled": 5.0, "Punchy": 4.0}[dyn]
     if not always:
         gr = min(gr, 1.0 + 0.5 * (spread - need))     # barely uneven -> barely compressed
+    gr *= st.get("comp_amount", 100) / 100.0
+    if gr < 0.5:
+        return None
     if t.role in ("room", "overheads", "hats"):
         gr *= 0.6
     ratio = 2.0 if spread < 6 else 3.0 if spread < 10 else 4.0 if spread < 15 else 5.0
@@ -269,7 +279,7 @@ def _comp2_text(t, st, bpm):
                        "dobro", "fiddle", "snare", "kick", "drums"),
         "Punchy": ("lead_vocal", "bass", "kick", "snare", "drums"),
     }[dyn]
-    if t.role not in wants or pre_squeezed(t, st):
+    if t.role not in wants or pre_squeezed(t, st) or st.get("comp_amount", 100) <= 50:
         return None
     if dyn == "Punchy" and t.info["family"] == "drums":
         c = dict(threshold=round(clamp(t.m["level_p90"] - 14, -50, -6), 1), ratio=6.0, knee=3.0, attack_ms=1.0,
@@ -394,7 +404,39 @@ def plan_track(t, ctx):
                                     why="Pick harshness in 2-5 kHz rises above the mids on hard strums"))
     if t.role in ("electric", "lead_guitar") and z["uppermid"] > z["mid"] + 1:
         r["eq_candidates"].append(dict(freq=3200, gain=-2.0, q=1.2, prio=50, why="Fizz/harsh upper mids"))
+    for c in r["eq_candidates"]:
+        c.setdefault("kind", "sound")      # shaping this part's own sound (vs fitting it to the others)
     return r
+
+
+def _throttle_eq(tracks, recs, st):
+    """EQ amount scales the sound-shaping and clash moves (the tone-balance moves follow Match the target).
+    Pre-processed parts: sound-shaping cuts at half strength, no brightening lifts - their preset or outboard
+    EQ already chose that tone. Locked moves (mono, timing) are left alone."""
+    amt = st.get("eq_amount", 100) / 100.0
+    for r, t in zip(recs, tracks):
+        pre = pre_squeezed(t, st)
+        r["_bal_scale"] = amt * (0.5 if pre else 1.0)
+        keep = []
+        for c in r["eq_candidates"]:
+            if c.get("locked"):
+                keep.append(c)
+                continue
+            g = c["gain"] * amt
+            if pre and c.get("kind") == "sound":
+                if g > 0:
+                    continue
+                g *= 0.5
+            if abs(g) < 0.5:
+                continue
+            keep.append(dict(c, gain=round(g, 1)))
+        r["eq_candidates"] = keep
+        dyn = []
+        for d in r.get("dynamic_eq", []):
+            rg = d["range_db"] * amt * (0.5 if pre and d.get("key") == "self" else 1.0)
+            if abs(rg) >= 1.0:
+                dyn.append(dict(d, range_db=round(rg, 1)))
+        r["dynamic_eq"] = dyn
 
 
 def _assign_fat_eq(r):
@@ -1095,6 +1137,7 @@ def build_plan(result, settings):
     _levels(recs, tracks, st, pairs)
     from .timefit import fit as fit_in_time
     time_fit = fit_in_time(tracks, recs, st, prio_label)
+    _throttle_eq(tracks, recs, st)
     mix_balance = balance(tracks, recs, st, prio, pairs)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)

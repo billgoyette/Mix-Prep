@@ -110,12 +110,17 @@ TOP_HELPERS = ("piano", "electric", "mandolin", "keys", "strings", "organ", "sha
 MAX_CUT, MAX_BOOST = -6.0, 4.5
 # the balance step only nudges parts gently; the broad remainder goes to one Pro EQ on Main
 BAL_CUT, BAL_BOOST = -4.0, 3.0
+_CUT, _BOOST = BAL_CUT, BAL_BOOST
 MAX_LIFTED = 6          # at most this many parts get a balance lift in any one octave
 MAIN_MAX = 3.0          # Main bus EQ stays gentle: no band beyond +/-3 dB
 
 
 def _adjust(r, freq, gain, q, shelf, why):
     """Add gain to the track's EQ move at this spot (or create one). Returns the gain actually added."""
+    k = r.get("_bal_scale", 1.0)          # EQ amount, and half again on pre-processed parts
+    if k <= 0.05:
+        return 0.0
+    BAL_CUT, BAL_BOOST = _CUT * k, _BOOST * k
     for c in r["eq_candidates"]:
         if bool(c.get("shelf")) == shelf and abs(math.log2(c["freq"] / freq)) < 0.34:
             old = c["gain"]
