@@ -41,6 +41,10 @@ def cli(argv):
     for key, label, opts in FIELDS:
         ap.add_argument("--" + key, choices=opts, default=DEFAULTS[key])
     ap.add_argument("--bpm", type=float, default=None)
+    ap.add_argument("--throw-where", default="At most every 4 bars",
+                    help="delay throws: 'After every phrase', 'At most every 2 bars', 'At most every 4 bars', 'Section ends only'")
+    ap.add_argument("--throw-db", type=int, default=6, help="delay throw size over the send baseline, 3-12 dB")
+    ap.add_argument("--throw-leads", action="store_true", help="delay throws on lead instruments too")
     ap.add_argument("--eq-amount", type=int, default=100, help="EQ amount, 0-150 %%")
     ap.add_argument("--comp-amount", type=int, default=100, help="compression amount, 0-150 %%")
     ap.add_argument("--match", type=int, default=100, help="how hard to match the tonal target, 0-100 %%")
@@ -77,6 +81,7 @@ def cli(argv):
     settings["bpm"] = a.bpm
     settings["match"] = max(0, min(100, a.match))
     settings["eq_amount"] = max(0, min(150, a.eq_amount))
+    settings.update(throw_where=a.throw_where, throw_db=max(3, min(12, a.throw_db)), throw_leads=a.throw_leads)
     settings["comp_amount"] = max(0, min(150, a.comp_amount))
     settings["normalize"] = a.normalize
     settings["reference_path"] = a.reference
@@ -332,6 +337,23 @@ def gui():
                    ("send_swells", "Reverb swells into breaks")):
         auto_vars[k] = tk.BooleanVar(value=True)
         ttk.Checkbutton(sendf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
+    amounts = {}
+    from mixprep.sendauto import THROW_WHERE
+    thrf = ttk.Frame(sets)
+    thrf.grid(row=r_ + 8, column=0, columnspan=4, sticky="w", pady=(4, 0))
+    ttk.Label(thrf, text="Delay throws (trailing echoes):").pack(side="left")
+    vars_["throw_where"] = tk.StringVar(value=THROW_WHERE[2])
+    ttk.Combobox(thrf, textvariable=vars_["throw_where"], values=THROW_WHERE, state="readonly", width=20).pack(
+        side="left", padx=(8, 8))
+    ttk.Label(thrf, text="amount").pack(side="left")
+    amounts["throw_db"] = tk.IntVar(value=6)
+    thr_txt = tk.StringVar(value="+6 dB over the baseline")
+    tk.Scale(thrf, from_=3, to=12, resolution=1, orient="horizontal", variable=amounts["throw_db"], showvalue=False,
+             length=90).pack(side="left", padx=(4, 4))
+    ttk.Label(thrf, textvariable=thr_txt, foreground="#2f6f9f", width=22).pack(side="left")
+    amounts["throw_db"].trace_add("write", lambda *_a: thr_txt.set(f"+{amounts['throw_db'].get()} dB over the baseline"))
+    auto_vars["throw_leads"] = tk.BooleanVar(value=False)
+    ttk.Checkbutton(thrf, text="Lead instruments too", variable=auto_vars["throw_leads"]).pack(side="left", padx=(8, 0))
     mainf = ttk.Frame(sets)
     mainf.grid(row=r_ + 5, column=0, columnspan=4, sticky="w", pady=(4, 0))
     ttk.Label(mainf, text="Main bus:").pack(side="left")
@@ -342,7 +364,6 @@ def gui():
         side="left", padx=8)
     amtf = ttk.Frame(sets)
     amtf.grid(row=r_ + 6, column=0, columnspan=4, sticky="w", pady=(6, 0))
-    amounts = {}
 
     def amount_word(v):
         return ("off" if v == 0 else "very light" if v <= 25 else "light" if v <= 75 else "as planned" if v <= 100
@@ -706,6 +727,7 @@ def gui():
         settings = {k: v.get() for k, v in vars_.items()}
         settings["match"] = int(match.get())
         settings.update({k: int(v.get()) for k, v in amounts.items()})
+        settings["throw_where"] = vars_["throw_where"].get()
         settings.update({k: bool(v.get()) for k, v in auto_vars.items()})
         try:
             settings["bpm"] = float(bpm.get()) if bpm.get().strip() else None

@@ -343,15 +343,18 @@ P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume 
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
 
 P("Send automation", h2)
-P("Effects that change with the song, written as send-level lanes on each track (shown under the track as "
-  "'Send Level - ReverbA' and so on, in Read). <b>Send automation</b> sets the strength (Off, Gentle, Normal, "
-  "Strong); three layers can be switched on and off:")
+P("Subtle effects that change with the song, on the vocals, written as send-level lanes under each track "
+  "('Send Level - ReverbA' and so on, in Read). <b>Send automation</b> sets the strength - Off, Gentle, Normal "
+  "(subtle), Strong - and three layers can be switched on and off:")
 bullets([
-    "<b>Section space (dry/wet)</b>: sparse sections get a little more reverb; the lead vocal goes a little drier "
-    "in the fullest sections so it stays clear.",
-    "<b>Delay throws</b>: the lead vocal's delay send jumps up on the last word before a vocal gap of a bar or more, "
-    "so the echoes trail into the space - at most one every 4 bars.",
-    "<b>Reverb swells into breaks</b>: the vocal reverb blooms on the last line before a long break.",
+    "<b>Section space (dry/wet)</b>: vocal reverb +1.5 dB in the sparse sections; the lead vocal 1 dB drier in "
+    "the fullest ones so it stays clear. The band's reverb is left alone.",
+    "<b>Delay throws (trailing echoes)</b>: the lead vocal's delay send rises on the last word before a gap of a "
+    "bar or more, so the echoes trail into the space. Choose where (after every phrase, at most every 2 or 4 "
+    "bars, or section ends only), the amount (+3 to +12 dB over the baseline, default +6), and whether lead "
+    "instruments (lead guitar, steel, fiddle, harmonica, dobro, sax, synth lead) get throws on their own phrase "
+    "ends too. The echo type is the track's delay send (set by Delay).",
+    "<b>Reverb swells into breaks</b>: the vocal reverb +2 dB on the last line before a long break.",
 ])
 P("Every point is an offset from the send level Mix Prep sets, so moving a lane up or down in Studio Pro keeps "
   "the shape. Edit, thin out or delete any of it by hand.", note)

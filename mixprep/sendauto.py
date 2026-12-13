@@ -1,7 +1,7 @@
 """Send automation: effects that change with the song (Mike Senior: automate effects when sections need it).
 
 Three layers, each switchable, all relative to the send level Mix Prep sets (lane value = send + offset):
-  1. Section space - sparse sections (intros, breakdowns, quiet verses) a little wetter; the lead vocal a
+  1. Section space - vocals a little wetter in sparse sections (intros, breakdowns, quiet verses); the lead vocal a
                      little drier in the fullest sections so it stays clear when the band is busy.
   2. Delay throws  - the lead vocal's delay send jumps up on the last word before a vocal gap of at least a
                      bar, so the echoes fill the gap; at most one throw every 4 bars.
@@ -12,8 +12,9 @@ import numpy as np
 
 from .automation import STRENGTH, _blocks, _mmss, lane_points
 
-SPACE_ROLES = ("lead_vocal", "bgv", "choir", "acoustic", "piano", "electric", "lead_guitar", "steel", "fiddle",
-               "mandolin", "dobro", "strings", "pad", "organ", "snare")
+THROW_WHERE = ["After every phrase", "At most every 2 bars", "At most every 4 bars", "Section ends only"]
+THROW_LEAD_ROLES = ("lead_guitar", "steel", "fiddle", "harmonica", "dobro")
+SPACE_ROLES = ("lead_vocal", "bgv", "choir")      # subtle, and on the vocals: the band keeps its space
 
 
 def plan_sends(tracks, recs, st, sections, bpm):
@@ -62,59 +63,71 @@ def plan_sends(tracks, recs, st, sections, bpm):
                 for i, t in enumerate(tracks):
                     fx = send(i, "Reverb")
                     if fx and t.role in SPACE_ROLES:
-                        add(i, fx, a, b, round(2.0 * s * 2) / 2, "wetter in the sparse sections")
+                        add(i, fx, a, b, round(1.5 * s * 2) / 2, "wetter in the sparse sections")
                 wet.append(f"{x['label']} at {_mmss(x['start'])}")
             elif x["level_db"] >= hi and hi - lo >= 3:
                 for i in lead:
                     fx = send(i, "Reverb")
                     if fx:
-                        add(i, fx, a, b, round(-1.5 * s * 2) / 2, "drier in the fullest sections, for clarity")
+                        add(i, fx, a, b, round(-1.0 * s * 2) / 2, "drier in the fullest sections, for clarity")
                 dry.append(f"{x['label']} at {_mmss(x['start'])}")
         if wet:
-            actions.append(f"Section space: reverb sends +{2.0 * s:.1f} dB in the sparse sections (" +
+            actions.append(f"Section space: vocal reverb +{1.5 * s:.1f} dB in the sparse sections (" +
                            ", ".join(wet) + ")")
         if dry:
-            actions.append(f"Section space: lead vocal reverb {-1.5 * s:.1f} dB in the fullest sections (" +
+            actions.append(f"Section space: lead vocal reverb {-1.0 * s:.1f} dB in the fullest sections (" +
                            ", ".join(dry) + ")")
 
-    # vocal gaps: (end of phrase frame, length of the gap in s)
-    gaps = []
-    if lead and lead_act.any():
+    def phrase_gaps(act):
+        """(end-of-phrase frame, gap length in s) for gaps of about a bar or more."""
         k, ends = 0, []
         while k < n:
-            if lead_act[k]:
+            if act[k]:
                 j = k
-                while j < n and lead_act[j]:
+                while j < n and act[j]:
                     j += 1
                 g = j
-                while g < n and not lead_act[g]:
+                while g < n and not act[g]:
                     g += 1
                 if j < n or g == n:
                     ends.append((j, (g - j) * dt))
                 k = g
             else:
                 k += 1
-        gaps = [(e, L) for e, L in ends if L >= bar * 0.95 and e > 0]
+        return [(e, L) for e, L in ends if L >= bar * 0.95 and e > 0]
 
-    # 2) delay throws on the last word before a gap
-    if layers["throws"] and gaps:
-        thrown, last = 0, -1e9
-        for i in lead:
+    gaps = phrase_gaps(lead_act) if lead and lead_act.any() else []
+
+    # 2) delay throws (trailing echoes) on the last word / note before a gap
+    where = st.get("throw_where", THROW_WHERE[2])
+    spacing = {THROW_WHERE[0]: 0.0, THROW_WHERE[1]: 2 * bar, THROW_WHERE[2]: 4 * bar}.get(where, 0.0)
+    ends_only = where.startswith("Section")
+    amount = float(st.get("throw_db", 6)) * (s / 1.0 if s < 1 else 1.0) * (1.15 if s > 1 else 1.0)
+    amount = round(max(1.0, min(amount, 14.0)) * 2) / 2
+    throwers = list(lead)
+    if st.get("throw_leads", False):
+        throwers += [i for i, t in enumerate(tracks) if t.role in THROW_LEAD_ROLES]
+    if layers["throws"]:
+        for i in throwers:
             fx = send(i, "Delay")
             if not fx:
                 continue
-            for e, L in gaps:
+            g_i = gaps if i in lead else phrase_gaps(tracks[i].frame_active[:n])
+            thrown, last = 0, -1e9
+            for e, L in g_i:
                 t_end = e * dt
-                if t_end - last < 4 * bar:
+                if ends_only and L < 2 * bar:
+                    continue
+                if t_end - last < spacing:
                     continue
                 a = max(int((t_end - 0.6) / dt), 0)
-                b = min(int((t_end + beat) / dt), n)       # hold a beat into the gap, then back
-                add(i, fx, a, b, round(min(8.0 * s, 10.0) * 2) / 2, "delay throw on the last word before a gap")
+                b = min(int((t_end + beat) / dt), n)       # hold a beat into the gap, then back to the baseline
+                add(i, fx, a, b, amount, "trailing echo on the last note before a gap")
                 thrown += 1
                 last = t_end
             if thrown:
-                actions.append(f"Delay throws: {tracks[i].name} delay send +{min(8.0 * s, 10.0):.0f} dB on the last "
-                               f"word before {thrown} vocal gaps (at most one every 4 bars)")
+                actions.append(f"Delay throws: {tracks[i].name} {fx} send +{amount:.1f} dB over its baseline on the "
+                               f"last {'word' if i in lead else 'note'} before {thrown} gaps ({where.lower()})")
 
     # 3) tail swells before long breaks
     if layers["swells"] and gaps:
@@ -129,12 +142,12 @@ def plan_sends(tracks, recs, st, sections, bpm):
                     continue
                 a = max(int((t_end - 1.0) / dt), 0)
                 b = min(int((t_end + min(L, 2 * bar)) / dt), n)
-                add(i, fx, a, b, round(3.0 * s * 2) / 2, "reverb swell into the break")
+                add(i, fx, a, b, round(2.0 * s * 2) / 2, "reverb swell into the break")
                 if tracks[i].role == "lead_vocal":
                     swelled += 1
                     last = t_end
         if swelled:
-            actions.append(f"Tail swells: vocal reverb +{3.0 * s:.1f} dB into {swelled} long breaks")
+            actions.append(f"Tail swells: vocal reverb +{2.0 * s:.1f} dB into {swelled} long breaks")
 
     lanes = {}
     for (i, fx), o in off.items():

@@ -49,7 +49,8 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
                 normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
                 eq_amount=100, comp_amount=100,
-                main_comp=True, main_eq=True, send_auto="Off", send_space=True, send_throws=True,
+                main_comp=True, main_eq=True, send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
+                throw_leads=False,
                 send_swells=True)
 
 MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
