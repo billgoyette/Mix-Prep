@@ -89,8 +89,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           body: |
-            Download **MixPrep.exe** below and run it (no install needed). The **Mix-Prep-User-Guide.pdf** explains every setting and the report.
+            Download **MixPrep.exe** below and run it (no install needed). The **Mix-Prep-User-Guide-${{ steps.ver.outputs.version }}.pdf** explains every setting and the report.
             Windows may show a SmartScreen warning because the app isn't code-signed: click "More info" then "Run anyway".
           files: |
             dist/MixPrep.exe
-            docs/Mix-Prep-User-Guide.pdf
+            docs/Mix-Prep-User-Guide-${{ steps.ver.outputs.version }}.pdf

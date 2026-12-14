@@ -5,9 +5,17 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak,
                                 ListFlowable, ListItem, KeepTogether, CondPageBreak)
 
+import glob
 import os
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.29.1"
+import re as _re
+_HERE = os.path.dirname(os.path.abspath(__file__))
+# the guide's version is the app's version, and the file is named for it
+VERSION = _re.search(r'__version__ = "([^"]+)"',
+                     open(os.path.join(_HERE, "..", "mixprep", "__init__.py")).read()).group(1)
+OUT = os.path.join(_HERE, f"Mix-Prep-User-Guide-{VERSION}.pdf")
+for _old in glob.glob(os.path.join(_HERE, "Mix-Prep-User-Guide*.pdf")):
+    if os.path.abspath(_old) != os.path.abspath(OUT):
+        os.remove(_old)
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -649,7 +657,7 @@ P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --d
   "Without a track list, the default roles, pans and depths are used.", small)
 
 doc = SimpleDocTemplate(OUT, pagesize=letter, leftMargin=0.9 * inch, rightMargin=0.9 * inch,
-                        topMargin=0.85 * inch, bottomMargin=0.85 * inch, title="Mix Prep User Guide",
+                        topMargin=0.85 * inch, bottomMargin=0.85 * inch, title=f"Mix Prep {VERSION} User Guide",
                         author="Mix Prep")
 doc.build(S, onFirstPage=lambda c, d: None, onLaterPages=footer)
 print("ok")
