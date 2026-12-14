@@ -8,7 +8,7 @@ from .vibes import VIBES
 from .roles import ROLES
 
 STYLES = ["Country", "Folk", "Alt Folk", "Americana", "Praise & Worship", "Pop", "Indie Pop", "Rock", "Ballad"]
-DYNAMICS = ["Natural", "Balanced", "Controlled", "Punchy"]
+DYNAMICS = ["Light", "Natural", "Balanced", "Controlled", "Punchy"]
 FEELS = ["Laid-back", "Steady", "Driving"]
 VOCALS = ["Upfront", "Balanced", "Blended"]
 PANNING = ["Natural stage", "Wide", "LCR", "Narrow"]
@@ -271,11 +271,11 @@ def _comp1(t, st, bpm):
     spread = t.m["spread"]
     # compress for a reason (Senior): only when the level actually moves around. Lead vocal and bass are the
     # exceptions - they have to hold steady against the whole band.
-    need = {"Natural": 6.0, "Balanced": 5.0, "Controlled": 3.0, "Punchy": 5.0}[dyn]
+    need = {"Light": 7.5, "Natural": 6.0, "Balanced": 5.0, "Controlled": 3.0, "Punchy": 5.0}[dyn]
     always = t.role in ("lead_vocal", "bass")
     if spread < need and not always:
         return None
-    gr = {"Natural": 2.0, "Balanced": 3.0, "Controlled": 5.0, "Punchy": 4.0}[dyn]
+    gr = {"Light": 1.5, "Natural": 2.0, "Balanced": 3.0, "Controlled": 5.0, "Punchy": 4.0}[dyn]
     if not always:
         gr = min(gr, 1.0 + 0.5 * (spread - need))     # barely uneven -> barely compressed
     gr *= st.get("comp_amount", 100) / 100.0
@@ -284,7 +284,7 @@ def _comp1(t, st, bpm):
     if t.role in ("room", "overheads", "hats"):
         gr *= 0.6
     ratio = 2.0 if spread < 6 else 3.0 if spread < 10 else 4.0 if spread < 15 else 5.0
-    ratio += {"Natural": -0.5, "Balanced": 0, "Controlled": 1.0, "Punchy": 0.5}[dyn]
+    ratio += {"Light": -1.0, "Natural": -0.5, "Balanced": 0, "Controlled": 1.0, "Punchy": 0.5}[dyn]
     ratio = clamp(ratio, 1.5, 8)
     squeezed = pre_squeezed(t, st)
     if squeezed:        # already squeezed at tracking: gentle leveling only, slower attack keeps what's left of the attack
@@ -292,14 +292,14 @@ def _comp1(t, st, bpm):
         ratio = min(ratio, 2.0)
     ref = t.m["level_p90"]
     if t.info["family"] == "drums":
-        ratio = {"Natural": 3.0, "Balanced": 4.0, "Controlled": 4.0, "Punchy": 4.0}[dyn]
+        ratio = {"Light": 2.5, "Natural": 3.0, "Balanced": 4.0, "Controlled": 4.0, "Punchy": 4.0}[dyn]
         ref = t.m["level_p98"]
     thr = ref - gr / (1 - 1 / ratio)
     thr = clamp(thr, -50, -2)
     att = {"lead_vocal": 8, "bgv": 12, "bass": 25, "kick": 25, "snare": 15, "toms": 20, "drums": 25,
            "acoustic": 18, "mandolin": 15, "banjo": 15, "electric": 15, "lead_guitar": 15, "piano": 20,
            "pad": 30, "organ": 30, "strings": 30, "choir": 25}.get(t.role, 20)
-    if dyn == "Punchy" or squeezed:
+    if dyn in ("Punchy", "Light") or squeezed:
         att *= 1.5
     if bpm:
         rel = note_ms(bpm, 0.5 if st["feel"] != "Laid-back" else 1.0)
@@ -317,6 +317,7 @@ def _comp1(t, st, bpm):
 def _comp2_text(t, st, bpm):
     dyn = st["dynamics"]
     wants = {
+        "Light": (),
         "Natural": ("lead_vocal",),
         "Balanced": ("lead_vocal", "bass"),
         "Controlled": ("lead_vocal", "bgv", "bass", "acoustic", "electric", "piano", "mandolin", "banjo", "steel",
@@ -1121,7 +1122,7 @@ def master_bus(recs, tracks, st, bpm):
     """Gentle glue compressor for Main, plus limiter advice."""
     raw = 10 * math.log10(sum(10 ** ((t.m["lufs"] + r["fader_db"]) / 10) for r, t in zip(recs, tracks)))
     est = raw - 1.5
-    ratio = {"Natural": 1.5, "Balanced": 2.0, "Controlled": 3.0, "Punchy": 2.0}[st["dynamics"]]
+    ratio = {"Light": 1.25, "Natural": 1.5, "Balanced": 2.0, "Controlled": 3.0, "Punchy": 2.0}[st["dynamics"]]
     attack = 30.0 if st["dynamics"] != "Punchy" else 30.0
     release = clamp(note_ms(bpm, 0.5), 100, 400) if bpm else 200.0
     thr = round(clamp(est + 2.0, -40, -6), 1)

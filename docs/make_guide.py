@@ -138,10 +138,10 @@ table([
     ["Setting", "Choices", "What it changes"],
     ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad",
      "Overall approach: compression character, which tonal target Auto picks, default pans and places."],
-    ["Dynamics", "Natural, Balanced, Controlled, Punchy",
+    ["Dynamics", "Light, Natural, Balanced, Controlled, Punchy",
      "How much compression. A part is compressed only when its level actually moves around (lead vocal and "
      "bass always, to hold them steady against the band); a part that is barely uneven gets only a light "
-     "touch. Natural compresses least, Controlled holds levels tighter, Punchy uses slower attacks so hits "
+     "touch. Light is the gentlest (about 1.5 dB on the parts that need it, no second compressor, lighter Main glue - compression adds up across tracks and the bus); Natural is next, Controlled holds levels tighter, Punchy uses slower attacks so hits "
      "come through."],
     ["Feel", "Laid-back, Steady, Driving", "Compressor and delay timing (releases follow the tempo)."],
     ["Vocal position", "Upfront, Balanced, Blended",
