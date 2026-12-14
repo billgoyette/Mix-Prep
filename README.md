@@ -143,3 +143,8 @@ Insert order per track: Fat Channel → Compressor (Comp 2) → Pro EQ (Fix) →
 ## Load presets in Studio Pro
 Copy them to the folders where Studio Pro keeps your Fat Channel and Compressor presets (where your own
 saved presets live), or load them from each plug-in's preset menu.
+
+---
+Copyright (c) 2026 Bill Goyette. All rights reserved. See [LICENSE](LICENSE) and
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Mix Prep is not affiliated with or endorsed by
+Fender or PreSonus; Fender and Studio Pro are trademarks of their owners.

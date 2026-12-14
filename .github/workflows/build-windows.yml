@@ -94,3 +94,5 @@ jobs:
           files: |
             dist/MixPrep.exe
             docs/Mix-Prep-User-Guide-${{ steps.ver.outputs.version }}.pdf
+            LICENSE
+            THIRD-PARTY-NOTICES.txt
