@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.28"
+VERSION = "0.29"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")

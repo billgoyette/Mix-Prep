@@ -20,7 +20,10 @@ TRACK_COLOR = ["Auto", "None", "Exciter", "Double", "Exciter + Double", "Grit"]
 FORCED = {"Exciter": {"lead_vocal": -18, "bgv": -20, "choir": -22, "_": -22},
           "Double": {"lead_vocal": -16, "bgv": -12, "choir": -14, "_": -14},
           "Bass Grit": {"bass": -14, "_": -18}}
-BACK_DB = -12.0     # "Choruses and bridge": how far the color sits back in the other sections
+BACK_DB = -12.0
+# by-ear calibration (Running to You): the buses' sends wanted this much more than the tables above
+TRIM = {"Exciter": 20.0, "Double": 15.0, "Bass Grit": 0.0}
+SEND_MAX = 10.0         # Studio Pro's send level tops out at +10 dB     # "Choruses and bridge": how far the color sits back in the other sections
 
 # send dB at "Normal" for each tonal target: (lead exciter, bgv exciter, acoustic exciter, bass grit, lead double,
 # bgv double). None = no send. Lead double: "always" style (60s ADT) gets 'A' suffix handled below.
@@ -60,11 +63,11 @@ def color_sends(t, st, squeezed=False):
         o = COLOR_OFFSET.get(amt, 0.0)
         want = {"Exciter": ["Exciter"], "Double": ["Double"], "Exciter + Double": ["Exciter", "Double"],
                 "Grit": ["Bass Grit"]}.get(pick, [])
-        auto = {x["fx"]: x["level_db"] - o for x in color_sends(_Auto(t), dict(st, color="Normal"), squeezed)}
+        auto = {x["fx"]: x["level_db"] - TRIM[x["fx"]] for x in color_sends(_Auto(t), dict(st, color="Normal"), squeezed)}
         out = []
         for fx in want:
             lv = auto.get(fx, FORCED[fx].get(t.role, FORCED[fx]["_"]) - (3.0 if squeezed else 0.0))
-            out.append(dict(fx=fx, level_db=round(lv + o), color=True, chosen=True))
+            out.append(dict(fx=fx, level_db=round(min(SEND_MAX, lv + o + TRIM[fx])), color=True, chosen=True))
         return out
     if amt not in COLOR_OFFSET:
         return []
@@ -74,7 +77,7 @@ def color_sends(t, st, squeezed=False):
 
     def add(fx, lv, extra=0.0):
         if lv is not None:
-            out.append(dict(fx=fx, level_db=round(lv + o + extra), color=True))
+            out.append(dict(fx=fx, level_db=round(min(SEND_MAX, lv + o + extra + TRIM[fx])), color=True))
     v = getattr(t, "variant", t.role)
     if t.role == "lead_vocal":
         add("Exciter", lead_x, -3.0 if squeezed else 0.0)

@@ -10,7 +10,7 @@ Three layers, each switchable, all relative to the send level Mix Prep sets (lan
 """
 import numpy as np
 
-from .automation import STRENGTH, _blocks, _mmss, lane_points
+from .automation import RAMP, STRENGTH, _blocks, _mmss, lane_points
 
 THROW_WHERE = ["After every phrase", "At most every 2 bars", "At most every 4 bars", "Section ends only"]
 THROW_LEAD_ROLES = ("lead_guitar", "steel", "fiddle", "harmonica", "dobro")
@@ -57,6 +57,27 @@ def plan_sends(tracks, recs, st, sections, bpm):
             off_nt[key][a:b] += db_
         why.setdefault(key, {})
         why[key][reason] = why[key].get(reason, 0) + 1
+
+    def last_word_onset(t, e, dt):
+        """Seconds where the last word / note before frame e starts: after the last dip in the phrase's level
+        (a syllable gap or consonant), looking back up to 2.5 s. Falls back to 1 s before the phrase end."""
+        fl = 10 * np.log10(np.sum(10 ** (t.band_db[:, :e] / 10), axis=0) + 1e-20) if e > 0 else np.zeros(0)
+        k0 = max(e - int(2.5 / dt), 0)
+        w = fl[k0:e]
+        if w.size < 4:
+            return max(e * dt - 1.0, 0.0)
+        ref = float(np.percentile(w, 75))
+        loud = np.where(w >= ref - 6.0)[0]
+        if not loud.size:
+            return max(e * dt - 1.0, k0 * dt)
+        w = w[:int(loud[-1]) + 1]                    # drop the decaying tail after the last word
+        # a dip = a low point the voice comes back up from (a word fading out at the end isn't one)
+        look = max(int(0.2 / dt), 2)
+        dips = [k for k in range(w.size - 1) if w[k] < ref - 5.0 and w[k + 1:k + 1 + look].max() >= w[k] + 4.0]
+        if not dips:
+            return max(e * dt - 1.0, k0 * dt)
+        k = dips[-1] + 1                             # the word starts right after the last dip
+        return (k0 + k) * dt
 
     def send(i, kind):
         return next((x["fx"] for x in recs[i].get("sends", []) if x["fx"].startswith(kind)), None)
@@ -138,7 +159,9 @@ def plan_sends(tracks, recs, st, sections, bpm):
                     continue
                 if t_end - last < spacing:
                     continue
-                a = max(int((t_end - 0.6) / dt), 0)
+                # all the way up just before the last word starts, so the echo carries the whole word
+                on = last_word_onset(tracks[i], e, dt)
+                a = max(int((on - RAMP / 2 - 0.08) / dt), 0)
                 b = min(int((t_end + beat) / dt), n)       # hold a beat into the gap, then back to the baseline
                 add(i, fx, a, b, amount, "trailing echo on the last note before a gap", throw=True)
                 thrown += 1
