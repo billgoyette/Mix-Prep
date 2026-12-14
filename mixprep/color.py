@@ -23,7 +23,21 @@ FORCED = {"Exciter": {"lead_vocal": -18, "bgv": -20, "choir": -22, "_": -22},
 BACK_DB = -12.0
 # by-ear calibration (Running to You): the buses' sends wanted this much more than the tables above
 TRIM = {"Exciter": 20.0, "Double": 15.0, "Bass Grit": 0.0}
-SEND_MAX = 10.0         # Studio Pro's send level tops out at +10 dB     # "Choruses and bridge": how far the color sits back in the other sections
+SEND_TOP = 0.0          # no color send above 0 dB, reached only at the top Color step (Heavy)
+_TOP_STEP = max(COLOR_OFFSET.values())
+
+
+def _shift(row, fx):
+    """How far a bus's sends move down so the part sent hardest in this style reaches 0 dB at Heavy (-6 at
+    Normal). The other parts keep their distance below it."""
+    lead_x, bgv_x, ac_x, grit, lead_d, bgv_d = row
+    cols = {"Exciter": [lead_x, bgv_x, ac_x], "Double": [lead_d, bgv_d], "Bass Grit": [grit]}[fx]
+    cols = [c for c in cols if c is not None] or [max(FORCED[fx].values())]
+    return min(0.0, SEND_TOP - _TOP_STEP - (max(cols) + TRIM[fx]))
+
+
+def _level(lv, fx, row, o):
+    return round(min(lv + TRIM[fx] + _shift(row, fx), SEND_TOP - _TOP_STEP) + o)     # "Choruses and bridge": how far the color sits back in the other sections
 
 # send dB at "Normal" for each tonal target: (lead exciter, bgv exciter, acoustic exciter, bass grit, lead double,
 # bgv double). None = no send. Lead double: "always" style (60s ADT) gets 'A' suffix handled below.
@@ -63,21 +77,26 @@ def color_sends(t, st, squeezed=False):
         o = COLOR_OFFSET.get(amt, 0.0)
         want = {"Exciter": ["Exciter"], "Double": ["Double"], "Exciter + Double": ["Exciter", "Double"],
                 "Grit": ["Bass Grit"]}.get(pick, [])
-        auto = {x["fx"]: x["level_db"] - TRIM[x["fx"]] for x in color_sends(_Auto(t), dict(st, color="Normal"), squeezed)}
+        auto = {x["fx"]: x["level_db"] for x in color_sends(_Auto(t), dict(st, color="Normal"), squeezed)}
         out = []
         for fx in want:
-            lv = auto.get(fx, FORCED[fx].get(t.role, FORCED[fx]["_"]) - (3.0 if squeezed else 0.0))
-            out.append(dict(fx=fx, level_db=round(min(SEND_MAX, lv + o + TRIM[fx])), color=True, chosen=True))
+            if fx in auto:
+                lvl = round(auto[fx] + o)
+            else:
+                row = _T.get(target_name(st), _T["Natural / Americana"])
+                lvl = _level(FORCED[fx].get(t.role, FORCED[fx]["_"]) - (3.0 if squeezed else 0.0), fx, row, o)
+            out.append(dict(fx=fx, level_db=lvl, color=True, chosen=True))
         return out
     if amt not in COLOR_OFFSET:
         return []
-    lead_x, bgv_x, ac_x, grit, lead_d, bgv_d = _T.get(target_name(st), _T["Natural / Americana"])
+    row = _T.get(target_name(st), _T["Natural / Americana"])
+    lead_x, bgv_x, ac_x, grit, lead_d, bgv_d = row
     o = COLOR_OFFSET[amt]
     out = []
 
     def add(fx, lv, extra=0.0):
         if lv is not None:
-            out.append(dict(fx=fx, level_db=round(min(SEND_MAX, lv + o + extra + TRIM[fx])), color=True))
+            out.append(dict(fx=fx, level_db=_level(lv + extra, fx, row, o), color=True))
     v = getattr(t, "variant", t.role)
     if t.role == "lead_vocal":
         add("Exciter", lead_x, -3.0 if squeezed else 0.0)
