@@ -65,17 +65,19 @@ def plan_sends(tracks, recs, st, sections, bpm):
         lv = np.array([x["level_db"] for x in sections])
         lo, hi = float(np.percentile(lv, 25)), float(np.percentile(lv, 75))
         wet, dry = [], []
-        for x in sections:
+        from .analysis import fullest, sparse
+        full_, thin_ = fullest(sections), sparse(sections)
+        for x, is_full, is_thin in zip(sections, full_, thin_):
             a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
             if x["end"] - x["start"] < 4:
                 continue
-            if x["level_db"] <= lo and hi - lo >= 3:
+            if is_thin:
                 for i, t in enumerate(tracks):
                     fx = send(i, "Reverb")
                     if fx and t.role in SPACE_ROLES:
                         add(i, fx, a, b, round(1.5 * s * 2) / 2, "wetter in the sparse sections")
                 wet.append(f"{x['label']} at {_mmss(x['start'])}")
-            elif x["level_db"] >= hi and hi - lo >= 3:
+            elif is_full:
                 for i in lead:
                     fx = send(i, "Reverb")
                     if fx:
@@ -162,17 +164,17 @@ def plan_sends(tracks, recs, st, sections, bpm):
     # 4) the doubler lifts the choruses: the lead's Double send sits back in the other sections
     if sections and len(sections) >= 3 and lead:
         from .color import ALWAYS_DOUBLED, target_name
-        if target_name(st) not in ALWAYS_DOUBLED:
-            lv = np.array([x["level_db"] for x in sections])
-            hi = float(np.percentile(lv, 75))
-            if hi - float(np.percentile(lv, 25)) >= 3:
+        from .analysis import fullest
+        full_ = fullest(sections)
+        if target_name(st) not in ALWAYS_DOUBLED and any(full_):
+            if True:
                 cut = round(-max(6.0, min(8.0 * s, 14.0)) * 2) / 2
-                lifted = [f"{x['label']} at {_mmss(x['start'])}" for x in sections if x["level_db"] >= hi]
+                lifted = [f"{x['label']} at {_mmss(x['start'])}" for x, f in zip(sections, full_) if f]
                 for i in lead:
                     if not any(x["fx"] == "Double" for x in recs[i].get("sends", [])):
                         continue
-                    for x in sections:
-                        if x["level_db"] < hi:
+                    for x, f in zip(sections, full_):
+                        if not f:
                             a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
                             add(i, "Double", a, b, cut, "doubler back outside the fullest sections")
                 if lifted and any(any(x["fx"] == "Double" for x in recs[i].get("sends", [])) for i in lead):

@@ -56,3 +56,55 @@ def sec_to_beats(sec, segs):
         t0 += seg_sec
         beats = b_end
     return beats
+
+
+def beats_to_sec(beats, segs):
+    """Beats -> seconds through a piecewise-constant tempo map."""
+    t = 0.0
+    for k, (b_start, spb) in enumerate(segs):
+        b_end = segs[k + 1][0] if k + 1 < len(segs) else float("inf")
+        if beats <= b_end:
+            return t + (beats - b_start) * spb
+        t += (b_end - b_start) * spb
+    return t
+
+
+SECTION_KINDS = [("pre", r"pre.?chorus|pre\b|lift|build"), ("chorus", r"chorus|refrain|hook|chrs|cho\b"),
+                 ("verse", r"verse|vrs|\bv\d"), ("bridge", r"bridge|middle ?8"), ("intro", r"intro"),
+                 ("outro", r"outro|ending|end\b|coda|tag"), ("solo", r"solo|instrumental|inst\b|break|interlude|turnaround")]
+
+
+def section_kind(name):
+    import re as _re
+    n = name.lower()
+    for kind, pat in SECTION_KINDS:
+        if _re.search(pat, n):
+            return kind
+    return ""
+
+
+def arranger_sections(song_path):
+    """[(name, kind, start_s, end_s)] from the song's Arranger Track, or [] if it has none."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(song_path) as z:
+            sx = z.read("Song/song.xml").decode("utf-8-sig")
+    except Exception:
+        return []
+    m = re.search(r"<ArrangerTrack\b.*?</ArrangerTrack>", sx, re.S)
+    if not m:
+        return []
+    segs = tempo_map(sx)
+    out = []
+    for e in re.finditer(r"<ArrangerEvent\b[^>]*>", m.group(0)):
+        tag = e.group(0)
+        st = re.search(r'\bstart="([^"]+)"', tag)
+        ln = re.search(r'\blength="([^"]+)"', tag)
+        nm = re.search(r'\bname="([^"]*)"', tag)
+        if not ln:
+            continue
+        b0 = float(st.group(1)) if st else 0.0
+        b1 = b0 + float(ln.group(1))
+        name = nm.group(1) if nm else "Section"
+        out.append((name, section_kind(name), beats_to_sec(b0, segs), beats_to_sec(b1, segs)))
+    return sorted(out, key=lambda x: x[2])

@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.25"
+VERSION = "0.26"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -386,6 +386,12 @@ table([
 P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
 
+P("Song sections from the Arranger Track", h2)
+P("If the song has sections on its Arranger Track (Intro, Verse 1, Chorus, Bridge, Outro...), Mix Prep uses "
+  "their names and times instead of guessing sections from the audio. Sections named Chorus (or Refrain, Hook) "
+  "are the big ones: they get the section lift, the drier lead reverb and the doubler. Intro, Outro, Solo and "
+  "Break sections count as the sparse ones. The report lists them by name. Without an Arranger Track, Mix Prep "
+  "guesses as before.")
 P("Send automation", h2)
 P("Subtle effects that change with the song, on the vocals, written as send-level lanes under each track "
   "('Send Level - ReverbA' and so on, in Read). <b>Send automation</b> sets the strength - Off, Gentle, Normal "

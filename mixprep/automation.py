@@ -178,9 +178,12 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
         lvls = np.array([x["level_db"] for x in sections])
         hi = float(np.percentile(lvls, 75)) if len(lvls) > 2 else float(lvls.max())
         lifted = []
-        for x in sections:
+        from .analysis import fullest
+        named = any(x.get("arranger") for x in sections) and any(x.get("kind") == "chorus" for x in sections)
+        full = fullest(sections) if named else [x["level_db"] >= hi for x in sections]
+        for x, is_full in zip(sections, full):
             a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
-            if x["level_db"] >= hi and (x["end"] - x["start"]) >= 6:
+            if is_full and (x["end"] - x["start"]) >= 6:
                 for i in range(len(tracks)):
                     if not recs[i].get("layer"):       # energy layers already add the lift by coming in
                         add(i, a, b, round(1.0 * s * 2) / 2, "fullest section lifted a touch")

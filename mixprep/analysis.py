@@ -356,6 +356,61 @@ def find_sections(tracks, block_s=4.0):
     return sections, A, block_s
 
 
+def arranger_to_sections(tracks, arranger, res=1.0):
+    """Sections from the song's Arranger Track: its names and times, with the same fields find_sections gives."""
+    dur = max(t.duration for t in tracks)
+    n = max(int(np.ceil(dur / res)), 1)
+    energy = np.zeros(n)
+    act = np.zeros((len(tracks), n))
+    for i, t in enumerate(tracks):
+        per = max(int(round(res / t.st_hop)), 1)
+        for b in range(n):
+            seg = t.short_term[b * per:(b + 1) * per]
+            if seg.size:
+                energy[b] += 10 ** (np.mean(seg) / 10)
+                act[i, b] = np.mean(seg > t.m["level_p10"] - 6)
+    edb = db(energy)
+    out = []
+    for name, kind, a, b in arranger:
+        a, b = max(a, 0.0), min(b, dur)
+        ia, ib = int(a / res), max(int(np.ceil(b / res)), int(a / res) + 1)
+        if b - a < 1.0 or ia >= n:
+            continue
+        playing = [tracks[i].name for i in range(len(tracks)) if act[i, ia:ib].mean() > 0.3]
+        out.append(dict(start=round(a, 2), end=round(b, 2), label=name, kind=kind, playing=playing,
+                        level_db=float(np.mean(edb[ia:ib])), arranger=True))
+    if len(out) < 2:
+        return []
+    ch = [s for s in out if s["kind"] == "chorus"]
+    loud = max(s["level_db"] for s in out)
+    for s in out:
+        s["hint"] = "fullest" if (s in ch if ch else s["level_db"] >= loud - 1.0) else ""
+    return out
+
+
+def fullest(sections):
+    """Which sections are the big ones: the named choruses when the Arranger Track has them, else the loudest
+    quarter. Returns a list of booleans."""
+    if not sections:
+        return []
+    if any(s.get("arranger") for s in sections) and any(s.get("kind") == "chorus" for s in sections):
+        return [s.get("kind") == "chorus" for s in sections]
+    lv = np.array([s["level_db"] for s in sections])
+    lo, hi = float(np.percentile(lv, 25)), float(np.percentile(lv, 75))
+    return [hi - lo >= 3 and s["level_db"] >= hi for s in sections]
+
+
+def sparse(sections):
+    """The thin sections: named intros, outros, breaks and solos, else the quietest quarter."""
+    if not sections:
+        return []
+    lv = np.array([s["level_db"] for s in sections])
+    lo, hi = float(np.percentile(lv, 25)), float(np.percentile(lv, 75))
+    named = any(s.get("arranger") for s in sections)
+    return [(named and s.get("kind") in ("intro", "outro", "solo")) or (hi - lo >= 3 and s["level_db"] <= lo)
+            for s in sections]
+
+
 def find_conflicts(tracks, sections):
     """Pairwise masking: bands where both tracks are strong at the same time."""
     out = []
@@ -488,7 +543,7 @@ def phase_check(a, b, max_ms=10.0, seconds=30.0):
                 low_gain_db=round(float(10 * np.log10((after + 1e-20) / (before + 1e-20))), 1), sr=sr)
 
 
-def analyse_folder(folder, files, progress=None, overrides=None):
+def analyse_folder(folder, files, progress=None, overrides=None, arranger=None):
     overrides = overrides or {}
     tracks, skipped = [], []
     for k, p in enumerate(files):
@@ -526,6 +581,8 @@ def analyse_folder(folder, files, progress=None, overrides=None):
         if r:
             pairs.append(r)
     sections, act_map, block_s = find_sections(tracks)
+    if arranger:
+        sections = arranger_to_sections(tracks, arranger) or sections
     conflicts = find_conflicts(tracks, sections)
     bpm = estimate_tempo(tracks)
     return dict(tracks=tracks, sections=sections, activity=act_map, block_s=block_s,
