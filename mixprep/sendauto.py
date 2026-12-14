@@ -24,7 +24,8 @@ def plan_sends(tracks, recs, st, sections, bpm):
                   swells=st.get("send_swells", True))
     from .color import COLOR_WHEN, COLOR_FX
     color_when = st.get("color_when", COLOR_WHEN[0])
-    color_on = st.get("color", "Normal") != "Off" and color_when != COLOR_WHEN[0] and bool(sections)
+    color_on = (color_when != COLOR_WHEN[0] and bool(sections)
+                and any(x.get("color") for r in recs for x in r.get("sends", [])))
     if (s <= 0 and not color_on) or not tracks:
         return dict(mode="Off", lanes={}, actions=[])
     if s <= 0:          # send automation off: only the color buses move with the song

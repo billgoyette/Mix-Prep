@@ -244,7 +244,7 @@ def build_fx_channels(st, bpm):
                             f"100% wet; route its output to Reverb B for echoes that bloom. Its send stays off except "
                             f"on the throws.",
                    params=dict(kind="delay", beats=1.0, feedback=35, locut=400, hicut=4500)))
-    if st.get("color", "Normal") != "Off":
+    if st.get("color", "Normal") != "Off" or st.get("_color_picked"):
         from .color import fx_channels
         fx += fx_channels()
     return fx
@@ -1260,6 +1260,8 @@ def build_plan(result, settings):
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
+    st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
+                              for t in tracks)
     return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])

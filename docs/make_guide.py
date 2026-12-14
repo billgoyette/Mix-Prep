@@ -288,6 +288,9 @@ bullets([
     "and the backing vocals.",
     "Pre-processed tracks get less; Folk and the 50s get almost none.",
     "<b>Color</b>: Off / Subtle / Normal / More / Heavy (each step about 3-4 dB more send).",
+    "<b>Color column</b> in the track list: <i>Auto</i> follows the style; or pick <i>None</i>, <i>Exciter</i>, "
+    "<i>Double</i>, <i>Exciter + Double</i> or <i>Grit</i> for any part - an acoustic double for width, the "
+    "exciter on backing vocals. Picks work even with Color set to Off.",
     "<b>Color comes in</b>: <i>All the time</i> (steady sends), <i>Choruses and bridge</i> (full there, 12 dB "
     "back elsewhere - uses the Arranger Track names, or the loudest sections without one), or <i>Follow the "
     "energy</i> (about 1.5 dB less for every dB a section is under the fullest one, at most 12 dB). Written as "

@@ -15,6 +15,11 @@ COLOR = ["Off", "Subtle", "Normal", "More", "Heavy"]
 COLOR_OFFSET = {"Subtle": -4.0, "Normal": 0.0, "More": 3.0, "Heavy": 6.0}
 COLOR_WHEN = ["All the time", "Choruses and bridge", "Follow the energy"]
 COLOR_FX = ("Exciter", "Bass Grit", "Double")
+TRACK_COLOR = ["Auto", "None", "Exciter", "Double", "Exciter + Double", "Grit"]
+# send levels (at Normal) when you pick a bus for a part by hand and its style has none for it
+FORCED = {"Exciter": {"lead_vocal": -18, "bgv": -20, "choir": -22, "_": -22},
+          "Double": {"lead_vocal": -16, "bgv": -12, "choir": -14, "_": -14},
+          "Bass Grit": {"bass": -14, "_": -18}}
 BACK_DB = -12.0     # "Choruses and bridge": how far the color sits back in the other sections
 
 # send dB at "Normal" for each tonal target: (lead exciter, bgv exciter, acoustic exciter, bass grit, lead double,
@@ -48,6 +53,19 @@ def target_name(st):
 def color_sends(t, st, squeezed=False):
     """Extra sends for track t: list of dict(fx, level_db, color=True)."""
     amt = st.get("color", "Normal")
+    pick = ((getattr(t, "override", {}) or {}).get("color") or "Auto")
+    if pick == "None":
+        return []
+    if pick != "Auto":          # chosen by hand in the track list: the buses you picked, whatever the style
+        o = COLOR_OFFSET.get(amt, 0.0)
+        want = {"Exciter": ["Exciter"], "Double": ["Double"], "Exciter + Double": ["Exciter", "Double"],
+                "Grit": ["Bass Grit"]}.get(pick, [])
+        auto = {x["fx"]: x["level_db"] - o for x in color_sends(_Auto(t), dict(st, color="Normal"), squeezed)}
+        out = []
+        for fx in want:
+            lv = auto.get(fx, FORCED[fx].get(t.role, FORCED[fx]["_"]) - (3.0 if squeezed else 0.0))
+            out.append(dict(fx=fx, level_db=round(lv + o), color=True, chosen=True))
+        return out
     if amt not in COLOR_OFFSET:
         return []
     lead_x, bgv_x, ac_x, grit, lead_d, bgv_d = _T.get(target_name(st), _T["Natural / Americana"])
@@ -72,6 +90,16 @@ def color_sends(t, st, squeezed=False):
         else:
             add("Bass Grit", grit, (-4.0 if v == "upright_bass" else 0.0) + (-5.0 if squeezed else 0.0))
     return out
+
+
+class _Auto:
+    """The same track seen with its Color choice on Auto (for the style's own levels)."""
+    def __init__(self, t):
+        self._t = t
+        self.override = dict(getattr(t, "override", {}) or {}, color="Auto")
+
+    def __getattr__(self, k):
+        return getattr(self._t, k)
 
 
 def fx_channels():

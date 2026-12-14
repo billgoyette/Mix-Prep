@@ -14,6 +14,7 @@ from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
+from mixprep.color import TRACK_COLOR
 from mixprep.strategy import (COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, master_target)
 
@@ -52,6 +53,9 @@ def cli(argv):
     ap.add_argument("--match", type=int, default=100, help="how hard to match the tonal target, 0-100 %%")
     ap.add_argument("--normalize", choices=NORMALIZE, default="Off",
                     help="rewrite the WAVs to this level first (originals kept in Mix Prep/Originals)")
+    ap.add_argument("--track-color", default="",
+                    help="per-track color, e.g. 'Acoustic_Guitar_1=Exciter + Double,Bass=None' (Auto, None, Exciter, "
+                         "Double, Exciter + Double, Grit)")
     ap.add_argument("--squeezed", default="",
                     help="comma-separated pre-processed track names (overrides --tracked_comp per track)")
     ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
@@ -97,8 +101,13 @@ def cli(argv):
         ap.error("give --folder or --song")
     prot = {x.strip().lower() for x in a.protect.split(",") if x.strip()}
     sqz = {x.strip().lower() for x in a.squeezed.split(",") if x.strip()}
+    picks = {}
+    for item in a.track_color.split(","):
+        if "=" in item:
+            k, v = item.split("=", 1)
+            picks[k.strip().lower()] = v.strip()
     overrides = None
-    if prot or sqz:
+    if prot or sqz or picks:
         from mixprep.audio_io import list_audio_files
         folder = a.folder or os.path.join(os.path.dirname(a.song), "Media")
         overrides = {}
@@ -109,6 +118,8 @@ def cli(argv):
                 ov["protect"] = True
             if sqz:
                 ov["squeezed"] = stem in sqz
+            if stem in picks:
+                ov["color"] = picks[stem]
             if ov:
                 overrides[os.path.basename(f)] = ov
     out, report, _ = run(a.folder, settings, lambda msg, frac: print(f"[{frac * 100:5.1f}%] {msg}"), overrides, a.song)
@@ -565,7 +576,7 @@ def gui():
             load_settings(remembered)
         norm.set(remembered.get("normalize") or "Off")
         refpath.set(remembered.get("reference") or "")
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Pre-\nprocessed", "")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Pre-\nprocessed", "Color", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
@@ -617,14 +628,17 @@ def gui():
             sq = tk.BooleanVar(value=squeeze_default(rkey))
             ttk.Checkbutton(inner, variable=sq, command=lambda idx=len(rows): metas[idx].__setitem__(
                 "sq_set", True)).grid(row=i, column=7, padx=4)
+            colv = tk.StringVar(value="Auto")
+            ttk.Combobox(inner, textvariable=colv, values=TRACK_COLOR, state="readonly", width=14).grid(
+                row=i, column=8, padx=4)
             ttk.Label(inner, text=note, foreground="#b06000" if "check" in note else "#777").grid(
-                row=i, column=8, sticky="w", padx=6)
+                row=i, column=9, sticky="w", padx=6)
             idx = len(rows)
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
             metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
                               pan_set=False, place_set=False, panscale=panb, prot=prot, prot_set=False,
-                              sq=sq, sq_set=False))
+                              sq=sq, sq_set=False, col=colv))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
@@ -695,6 +709,8 @@ def gui():
             if "squeezed" in t:
                 m["sq"].set(bool(t["squeezed"]))
                 m["sq_set"] = True
+            if t.get("color") in TRACK_COLOR:
+                m["col"].set(t["color"])
     vars_["panning"].trace_add("write", apply_defaults)
     coarse.trace_add("write", apply_defaults)
     vars_["style"].trace_add("write", apply_defaults)
@@ -773,7 +789,7 @@ def gui():
         overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
                                 pan=int(pan.get()), priority=depth_label(int(place.get())),
                                 depth=int(place.get()) / 2.0, protect=bool(m["prot"].get()),
-                                squeezed=bool(m["sq"].get()))
+                                squeezed=bool(m["sq"].get()), color=m["col"].get())
                      for (name, use, role, pan, place), m in zip(rows, metas)}
         settings["normalize"] = norm.get()
         rp = refpath.get().strip()
@@ -796,7 +812,8 @@ def gui():
                    tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
                                       **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}),
-                                      **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}))
+                                      **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}),
+                                      color=m["col"].get())
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],

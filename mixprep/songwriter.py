@@ -24,7 +24,7 @@ MIXER = "Devices/audiomixer.xml"
 def _norm(name):
     name = os.path.splitext(os.path.basename(name))[0]
     name = re.sub(r"\(\d+\)$", "", name.strip())
-    return re.sub(r"\s+", " ", name).strip().lower()
+    return re.sub(r"[\s_]+", " ", name).strip().lower()
 
 
 def _set_attr(tag, attr, value):
