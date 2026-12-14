@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.29"
+VERSION = "0.29.1"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -28,6 +28,10 @@ note = ParagraphStyle("note", parent=body, fontSize=10.5, leading=14, backColor=
                       spaceBefore=6, spaceAfter=10)
 
 S = []
+
+
+h3 = ParagraphStyle("h3", parent=body, fontName="Helvetica-Bold", fontSize=11.5, leading=15, spaceBefore=8,
+                    spaceAfter=3)
 
 
 def P(t, st=body):
@@ -100,18 +104,124 @@ bullets([
     "Clear names help: <i>Kick In</i>, <i>Snare Top</i>, <i>Lead Vox</i>, <i>BGV 1</i>, <i>AG L</i>. "
     "Mix Prep guesses roles from names first and from the sound second.",
 ])
-P("The Studio Pro template song", h2)
-P("To have Mix Prep write the song for you, set up a template song once and reuse it:")
+P("The Studio Pro starting-point song (template)", h2)
+P("Mix Prep doesn't add plug-ins or channels to your song. It fills in the ones that are already there: it "
+  "sets every insert's settings, the faders, pans and sends, and writes the automation. So the song needs the "
+  "right plug-ins in place before Mix Prep runs. Set this up once, save it as a template, and start every mix "
+  "from it. Everything below is stock Studio Pro.")
+
+P("Step 1 - The song itself", h3)
+bullets([
+    "Create a new song at your project's sample rate and bit depth (the stems' own, usually 48 kHz / 24-bit).",
+    "Set the song tempo (and any tempo changes) to match the recording. Mix Prep reads the tempo map to "
+    "time the delays, release times and automation.",
+    "Show the <b>Arranger Track</b> and leave it in the template. After you import a song, add sections over "
+    "it: Intro, Verse 1, Pre-Chorus, Chorus, Bridge, Solo, Outro. Mix Prep reads their names and times: "
+    "Choruses get the section lift and the doubler, Intro/Outro/Solo/Break count as the sparse sections. "
+    "Without sections Mix Prep guesses them from the audio.",
+])
+
+P("Step 2 - One audio track per stem, with three inserts", h3)
+P("Make an audio track for each stem you usually have (Kick, Snare, OH, Bass, AG, EG 1, VOX, BGV 1...). "
+  "Unused tracks in the template are fine; delete them per song or leave them empty. On <b>every</b> audio "
+  "track add these inserts, in this order (drag each from the Browser's Effects tab onto the channel's "
+  "Inserts, or click the + on the Inserts panel):")
 table([
-    ["Where", "Insert / create"],
-    ["Every audio track", "Fat Channel, then Pro EQ, then Compressor (in that order)"],
-    ["FX channels", "Four FX channels named <b>ReverbA</b>, <b>ReverbB</b> (Mixverb on each) and "
-                    "<b>DelayA</b>, <b>DelayB</b> (Beat Delay on each)"],
-    ["Main", "Compressor, then Pro EQ, then Limiter"],
-], [1.6, 5.0])
-P("Import your stems into the template, save the song, and point Mix Prep at that .song file. "
-  "Mix Prep finds the stems in the song's Media folder by itself. If a plug-in is missing on a channel, "
-  "Mix Prep still writes the preset files and the report tells you what to add.", small)
+    ["Slot", "Plug-in", "What Mix Prep puts there"],
+    ["1", "<b>Fat Channel</b>", "High-pass filter, gate/expander, the main compressor (Comp 1) and the "
+                                "4-band EQ. Required: a track without it gets no processing."],
+    ["2", "<b>Pro EQ</b>", "The 'EQ Fix' moves: ringing notes, de-esser and dynamic EQ bands, and the "
+                           "extra tone moves that don't fit in the Fat Channel. Set flat if not needed."],
+    ["3", "<b>Compressor</b>", "The second compressor (lead vocal glue) or the sidechain duck (bass ducked "
+                               "by the kick). Set to 1:1 (does nothing) if not needed."],
+], [0.5, 1.2, 4.9])
+bullets([
+    "Leave the plug-ins at their defaults. Mix Prep overwrites every setting and names the preset "
+    "(MP VOX, MP Bass - Duck from Kick...). Slots it doesn't need are set neutral, never removed.",
+    "If a track needs more than you gave it (a second Compressor, say), the report's 'Studio Pro song' "
+    "section says <i>VOX: needs 1 Compressor more</i>. Add it and run again.",
+    "Your own plug-ins (Vocal Strip, amp sims, third-party EQs) can stay in other slots; Mix Prep leaves "
+    "them alone. Put them after slot 3 so Mix Prep's chain comes first. Note that <i>every</i> Fat Channel, "
+    "Pro EQ and Compressor on the track is Mix Prep's: extra ones are set flat / 1:1, so use a different "
+    "plug-in for your own moves.",
+    "<b>Sends:</b> nothing to do. Mix Prep adds the sends to the FX channels itself and sets their levels.",
+    "<b>Volume lane:</b> for volume automation, each track needs a Volume automation lane. Open the track's "
+    "automation (press A), choose <i>Volume</i> for the lane and click once to add a point. Mix Prep replaces "
+    "the whole lane and sets the track to Read. Send lanes it creates by itself.",
+    "<b>Track names:</b> after importing, each track's name should match its stem file name (Mix Prep treats "
+    "spaces and underscores alike: <i>Acoustic Guitar 1</i> = <i>Acoustic_Guitar_1</i>). Name the tracks so "
+    "the role is clear: Kick In, Snare Top, OH, Bass DI, AG, EG L, VOX, BGV 1, Harmonica.",
+])
+
+P("Step 3 - The FX channels", h3)
+P("Make an FX channel for each row below: drag the first plug-in from the Browser into the empty space at "
+  "the right of the console (this creates an FX channel with it), add any further plug-ins below it in the "
+  "order shown, then double-click the channel name and rename it. Leave every FX channel's output on Main "
+  "and its fader at 0 dB. All plug-ins can stay at their defaults - Mix Prep sets them.")
+table([
+    ["Name", "Inserts, in order", "Job"],
+    ["<b>Reverb A</b>", "Mixverb", "Vocal plate (lead and backing vocals, snare)"],
+    ["<b>Reverb B</b>", "Mixverb", "Room / hall for the band"],
+    ["<b>Delay A</b>", "Beat Delay", "Slapback or 1/4-note echo, by style"],
+    ["<b>Delay B</b>", "Beat Delay", "1/4-note or dotted-1/8 echo, by style"],
+    ["<b>Throw</b>", "Beat Delay", "Optional. Echo used only on the vocal's delay throws. Tip: route its output "
+                                   "to Reverb B so the echoes bloom."],
+    ["<b>Exciter</b>", "Pro EQ, Red Light Distortion, Pro EQ", "Optional. Air and presence on vocals and "
+                                                               "acoustics"],
+    ["<b>Bass Grit</b>", "Pro EQ, Red Light Distortion, Pro EQ", "Optional. Bass harmonics that read on small "
+                                                                 "speakers"],
+    ["<b>Double</b>", "Chorus", "Optional. Vocal doubler (Mix Prep switches it to Doubler mode)"],
+], [1.1, 2.3, 3.2])
+bullets([
+    "Names are matched without regard to capitals, spaces or punctuation (ReverbA = Reverb A), and common "
+    "alternatives work: Doubler, Dbl or ADT for Double; Grit or Bass Dist for Bass Grit; Throws for Throw; "
+    "Plate / Hall for Reverb A / B; Verb A, Dly A and so on.",
+    "The four main FX channels are always used. The optional ones are used only when they exist; without "
+    "them Mix Prep simply skips those sends. If one of the four main ones is missing, the report says so.",
+    "Don't put a reverb on the Main bus: with Reverb A and B as sends it would put reverb on the kick and "
+    "bass too. The report warns if it finds one.",
+    "Mix Prep sets the reverb and delay settings from the Space, Delay, tempo and era vibe. Use the plug-ins "
+    "named here: they are the ones whose settings it writes.",
+])
+
+P("Step 4 - The Main bus", h3)
+P("On the Main channel's Inserts, in this order:")
+table([
+    ["Slot", "Plug-in", "What Mix Prep does with it"],
+    ["1", "<b>Binaural Pan</b>", "Stereo width. Set to 100% on the first pass; 'Fine-tune master from an "
+                                 "export' then sets the width for the style or the reference track."],
+    ["2", "<b>Pro EQ</b>", "Gentle whole-mix tone toward the Mix style target (within +/-3 dB)."],
+    ["3", "<b>Compressor</b>", "Glue (1.25:1 to 2:1 by Dynamics) and the makeup gain that drives the "
+                               "Limiter when Master for streaming is on."],
+    ["4", "<b>Limiter</b>", "Peak catcher at -1 dB, or the streaming limiter (ceiling -1 dB, True Peak on). "
+                            "Left at 0 dB for Pre-master - bypass it before you export."],
+], [0.5, 1.2, 4.9])
+bullets([
+    "Leave the Main fader at 0 dB. Mix Prep only moves it for Pre-master.",
+    "Mix FX such as Console Shaper can stay; Mix Prep doesn't change them.",
+    "Main bus Compressor, Tone EQ and Stereo width can each be switched off in Mix Prep's settings if you "
+    "prefer to set them yourself.",
+])
+
+P("Step 5 - Save it as a template", h3)
+bullets([
+    "Save the song, then save it as a template (File menu) or keep it as a clean starting copy you duplicate "
+    "for each new song.",
+    "Optionally group your usual tracks into buses (Drums, Guitars, BGV). Mix Prep sets the tracks; the buses "
+    "stay at your settings.",
+])
+
+P("Each new song", h3)
+bullets([
+    "Start from the template and import the stems onto their tracks, all starting at the top of the song.",
+    "Check the tempo, add the Arranger sections, and rename tracks to match the stems where needed.",
+    "Save, close the song in Studio Pro, and point Mix Prep at the .song file. Mix Prep finds the stems in "
+    "the song's Media folder.",
+    "Mix Prep writes a copy, <i>Song (Mix Prep).song</i>, next to yours; your original is never changed. "
+    "Open the copy, listen, adjust the settings in Mix Prep and run again as often as you like.",
+    "Read the 'Studio Pro song' section of the report for anything it couldn't do (a missing plug-in, FX "
+    "channel or Volume lane).",
+], numbered=True)
 
 # ---------------- 3 ----------------
 P("3. Quick start", h1)
