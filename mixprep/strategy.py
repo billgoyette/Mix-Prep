@@ -43,6 +43,7 @@ def pre_squeezed(t, st):
 DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
 DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
 SEND_AUTO = ["Off", "Gentle", "Normal", "Strong"]
+from .color import COLOR  # noqa: E402
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
@@ -50,7 +51,7 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
                 normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
                 eq_amount=100, comp_amount=100,
-                main_comp=True, main_eq=True, main_width=True, send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
+                main_comp=True, main_eq=True, main_width=True, color="Normal", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
                 send_swells=True)
 
@@ -243,6 +244,9 @@ def build_fx_channels(st, bpm):
                             f"100% wet; route its output to Reverb B for echoes that bloom. Its send stays off except "
                             f"on the throws.",
                    params=dict(kind="delay", beats=1.0, feedback=35, locut=400, hicut=4500)))
+    if st.get("color", "Normal") != "Off":
+        from .color import fx_channels
+        fx += fx_channels()
     return fx
 
 
@@ -787,6 +791,8 @@ def _sends(t, st):
             sends.append(dict(fx="Delay B", level_db=round(lvl)))
         else:
             sends.append(dict(fx="Delay A", level_db=round(lvl - 2)))
+    from .color import color_sends
+    sends += color_sends(t, st, pre_squeezed(t, st))
     return sends
 
 

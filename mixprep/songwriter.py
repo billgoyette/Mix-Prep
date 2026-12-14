@@ -188,6 +188,23 @@ def _apply_fx(xml, files, plan, report):
         block = xml[start:end]
         uid = re.search(r'<UID x:id="uniqueID" uid="(\{[^}]*\})"', block).group(1)
         found[_fxkey(label)] = (uid, label)
+        if f.get("params", {}).get("kind") in ("exciter", "grit", "double"):
+            from .color import chain_state
+            n_eq, done = 0, []
+            for pos, s_ in enumerate(_inserts(block)):
+                if s_["preset_path"] not in files:
+                    continue
+                res = chain_state(s_["cls"], files[s_["preset_path"]].decode("utf-8-sig"), f["params"], pos, n_eq)
+                if s_["cls"] == "Pro EQ":
+                    n_eq += 1
+                if res:
+                    txt, kind = res
+                    files[s_["preset_path"]] = (txt.encode("utf-8") if kind == "json"
+                                                else b"\xef\xbb\xbf" + txt.encode("utf-8"))
+                    done.append(s_["cls"])
+            report["fx"].append(f"{label}: " + (" > ".join(done) + f" set ({f['use']})" if done else
+                                "no Pro EQ / Red Light Distortion / Chorus found - left as is"))
+            continue
         slot = re.search(r'<Attributes x:id="deviceData" name="([^"]*)">.*?<String x:id="presetPath" text="([^"]*)"/>', block, re.S)
         cls = re.search(r'<Attributes x:id="classInfo"[^>]*\bname="([^"]*)"', block)
         if slot and cls and f.get("params") and slot.group(2) in files:
@@ -199,6 +216,8 @@ def _apply_fx(xml, files, plan, report):
                 report["fx"].append(f"{label}: {cls.group(1)} left as is (Mix Prep writes Mixverb and Beat Delay settings)")
     for k, f in fxdefs.items():
         if k not in found and f.get("optional"):
+            if f["name"] != "Throw":
+                continue
             if any(snd["fx"] == f["name"] for r in plan["tracks"] for snd in r.get("sends", [])):
                 report["fx"].append(f"No FX channel named '{f['name']}': the vocal's delay throws ride its normal "
                                     f"delay send instead (add an FX channel named {f['name']} with a Beat Delay for "

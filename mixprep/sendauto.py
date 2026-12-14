@@ -159,6 +159,26 @@ def plan_sends(tracks, recs, st, sections, bpm):
         if swelled:
             actions.append(f"Tail swells: vocal reverb +{2.0 * s:.1f} dB into {swelled} long breaks")
 
+    # 4) the doubler lifts the choruses: the lead's Double send sits back in the other sections
+    if sections and len(sections) >= 3 and lead:
+        from .color import ALWAYS_DOUBLED, target_name
+        if target_name(st) not in ALWAYS_DOUBLED:
+            lv = np.array([x["level_db"] for x in sections])
+            hi = float(np.percentile(lv, 75))
+            if hi - float(np.percentile(lv, 25)) >= 3:
+                cut = round(-max(6.0, min(8.0 * s, 14.0)) * 2) / 2
+                lifted = [f"{x['label']} at {_mmss(x['start'])}" for x in sections if x["level_db"] >= hi]
+                for i in lead:
+                    if not any(x["fx"] == "Double" for x in recs[i].get("sends", [])):
+                        continue
+                    for x in sections:
+                        if x["level_db"] < hi:
+                            a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
+                            add(i, "Double", a, b, cut, "doubler back outside the fullest sections")
+                if lifted and any(any(x["fx"] == "Double" for x in recs[i].get("sends", [])) for i in lead):
+                    actions.append(f"Doubler: lead vocal Double send full in the fullest sections (" +
+                                   ", ".join(lifted) + f"), {cut:.1f} dB elsewhere")
+
     def lanes_of(offs):
         out = {}
         for (i, fx), o in offs.items():

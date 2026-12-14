@@ -1,0 +1,118 @@
+"""Color: parallel harmonic FX buses built from stock plugins - a vocal exciter, a bass grit bus and a doubler.
+
+Exciter    Pro EQ (steep low cut ~3.5 kHz) -> Red Light Distortion (light) -> Pro EQ (high cut ~12 kHz).
+           Only the top of the sound is distorted, then mixed in low: air and presence without EQ harshness.
+           Lead vocal, backing vocals, acoustic guitars, mandolin, banjo, dobro.
+Bass Grit  Pro EQ (low cut ~700 Hz) -> Red Light Distortion (more drive) -> Pro EQ (high cut ~5 kHz).
+           The low end stays clean; the upper harmonics make the line audible on small speakers.
+Double     Chorus in Doubler mode, 1 voice, ~18 ms, slow small LFO, wide, low cut 200 Hz, 100% wet.
+           The lead vocal (choruses lift it with send automation) and backing vocals.
+
+Each bus is optional: used only when the song has an FX channel with that name. How much each part is sent
+depends on the tonal target / era vibe, then on the Color setting.
+"""
+COLOR = ["Off", "Subtle", "Normal", "More"]
+COLOR_OFFSET = {"Subtle": -4.0, "Normal": 0.0, "More": 3.0}
+
+# send dB at "Normal" for each tonal target: (lead exciter, bgv exciter, acoustic exciter, bass grit, lead double,
+# bgv double). None = no send. Lead double: "always" style (60s ADT) gets 'A' suffix handled below.
+_T = {
+    "Modern Nashville": (-18, -22, -22, -14, None, -14),
+    "Modern Pop": (-16, -20, -22, -13, -16, -12),
+    "Natural / Americana": (None, None, -26, -18, None, -16),
+    "Classic (70s/80s)": (-21, None, -24, -16, None, -14),
+    "Worship": (-19, -22, -22, -15, -18, -12),
+    "Indie Pop": (-18, -22, -20, -14, -15, -12),
+    "Folk": (None, None, None, -21, None, None),
+    "Modern Alt Folk": (-23, None, -22, -16, -18, -14),
+    "50s (mono, tape, echo chamber)": (None, None, None, -19, None, None),
+    "60s (Motown / Beatles, plate and chamber)": (None, None, None, -16, -10, -12),
+    "70s (Eagles / Jackson Browne, warm and smooth)": (None, None, -26, -18, None, -14),
+    "80s (big, bright, gated)": (-15, -19, -20, -13, -14, -10),
+    "90s Grunge (Nirvana / Pearl Jam, raw rooms)": (-19, None, -22, -10, -14, -12),
+    "90s Alt Rock (Counting Crows, organic)": (-19, -22, -20, -14, -16, -12),
+}
+ALWAYS_DOUBLED = ("60s (Motown / Beatles, plate and chamber)",)     # ADT on the whole vocal, not just choruses
+EXCITE_ROLES = ("acoustic", "mandolin", "banjo", "dobro")
+
+
+def target_name(st):
+    from .mixbalance import AUTO
+    ms = st.get("mix_style", "Auto (from style)")
+    return ms if ms in _T else AUTO.get(st.get("style"), "Natural / Americana")
+
+
+def color_sends(t, st, squeezed=False):
+    """Extra sends for track t: list of dict(fx, level_db, color=True)."""
+    amt = st.get("color", "Normal")
+    if amt not in COLOR_OFFSET:
+        return []
+    lead_x, bgv_x, ac_x, grit, lead_d, bgv_d = _T.get(target_name(st), _T["Natural / Americana"])
+    o = COLOR_OFFSET[amt]
+    out = []
+
+    def add(fx, lv, extra=0.0):
+        if lv is not None:
+            out.append(dict(fx=fx, level_db=round(lv + o + extra), color=True))
+    v = getattr(t, "variant", t.role)
+    if t.role == "lead_vocal":
+        add("Exciter", lead_x, -3.0 if squeezed else 0.0)
+        add("Double", lead_d)
+    elif t.role in ("bgv", "choir"):
+        add("Exciter", bgv_x)
+        add("Double", bgv_d)
+    elif t.role in EXCITE_ROLES:
+        add("Exciter", ac_x if t.role == "acoustic" else (ac_x - 2 if ac_x is not None else None))
+    elif t.role == "bass":
+        if v == "synth_bass":
+            add("Bass Grit", grit, -4.0)
+        else:
+            add("Bass Grit", grit, (-4.0 if v == "upright_bass" else 0.0) + (-5.0 if squeezed else 0.0))
+    return out
+
+
+def fx_channels():
+    """The three optional color buses (written only when the song has FX channels with these names)."""
+    return [
+        dict(name="Exciter", use="vocal/acoustic exciter", optional=True, plugin="Pro EQ > Red Light Distortion > Pro EQ",
+             settings="Optional color bus. Pro EQ low cut 3.5 kHz (24 dB/oct) > Red Light Distortion, light drive, "
+                      "100% mix > Pro EQ high cut 12 kHz. Mixed in low under the vocals and acoustics for air "
+                      "and presence.",
+             params=dict(kind="exciter", lowcut=3500, highcut=12000, drive=2.0, ingain=1.0, outgain=0.5)),
+        dict(name="Bass Grit", use="bass harmonics", optional=True, plugin="Pro EQ > Red Light Distortion > Pro EQ",
+             settings="Optional color bus. Pro EQ low cut 700 Hz (24 dB/oct) > Red Light Distortion, more drive, "
+                      "100% mix > Pro EQ high cut 5 kHz. The low end stays clean; the growl helps the bass "
+                      "read on small speakers.",
+             params=dict(kind="grit", lowcut=700, highcut=5000, drive=4.0, ingain=1.0, outgain=0.35)),
+        dict(name="Double", use="vocal doubler", optional=True, plugin="Chorus (Doubler mode)",
+             settings="Optional color bus. Chorus in Doubler mode: 1 voice, delay 18 ms, slow LFO (0.2 Hz, 20%), "
+                      "stereo width 100%, low cut 200 Hz, high cut 8 kHz, depth 100% (wet only).",
+             params=dict(kind="double", delay=18.0, lfowidth=20, lfospeed=0.2, lofreq=200, hifreq=8000)),
+    ]
+
+
+def chain_state(cls, old, params, pos, n_eq_before):
+    """New preset text for one plugin of a color bus, or None. pos = index in the chain; n_eq_before = how many
+    Pro EQs came before it (0 = the pre-EQ, 1+ = the post-EQ after the distortion)."""
+    import json
+    from . import proeq
+    from .songwriter import _set_xml_attrs
+    k = params["kind"]
+    if cls == "RedlightDist" and k in ("exciter", "grit"):
+        return _set_xml_attrs(old, dict(ingain=f"{params['ingain']:g}", drive=f"{params['drive']:g}",
+                                        outgain=f"{params['outgain']:g}", mix="1", low="20",
+                                        high="16000" if k == "exciter" else "8000")), "text"
+    if cls == "Pro EQ" and k in ("exciter", "grit"):
+        if n_eq_before == 0:
+            d = proeq.build_data(dict(bands=[], lowcut=params["lowcut"]))
+            d["parameters"]["lowcut"]["lcslope"] = 2.0          # steeper than the default 12 dB/oct
+        else:
+            d = proeq.build_data(dict(bands=[]))
+            d["parameters"]["highcut"].update(hcactive=1.0, hcfreq=float(params["highcut"]), hcslope=1.0)
+        return json.dumps(d, indent="\t"), "json"
+    if cls == "Chorus" and k == "double":
+        return _set_xml_attrs(old, dict(mode="0", voices="1", depth="1", delay0=f"{params['delay']:g}",
+                                        lfowidth=f"{params['lfowidth']:g}", lfospeed=f"{params['lfospeed']:g}",
+                                        width="1", lofreq=f"{params['lofreq']:g}",
+                                        hifreq=f"{params['hifreq']:g}")), "text"
+    return None

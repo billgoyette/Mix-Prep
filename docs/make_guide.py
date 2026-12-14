@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.24"
+VERSION = "0.25"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -273,6 +273,20 @@ bullets([
     "Compressor's makeup gain in the Mix Prep song. Close the song first, reopen it, and export again.",
     "This is a quick master for sharing and streaming, not a replacement for a mastering engineer. "
     "Streaming services turn louder masters down to their level anyway.",
+], numbered=False)
+P("Color buses: Exciter, Bass Grit, Double", h2)
+P("Three optional FX channels built from stock plugins. Mix Prep uses each one only if your song has an FX "
+  "channel with that exact name; the <b>Color</b> setting (Off / Subtle / Normal / More) sets how much is sent, "
+  "and the tonal target or era vibe decides which parts get it.")
+bullets([
+    "<b>Exciter</b>: Pro EQ (low cut 3.5 kHz, steep) > Red Light Distortion (light) > Pro EQ (high cut 12 kHz). "
+    "Air and presence on the lead vocal, backing vocals, acoustics, mandolin and banjo.",
+    "<b>Bass Grit</b>: Pro EQ (low cut 700 Hz) > Red Light Distortion (more drive) > Pro EQ (high cut 5 kHz). "
+    "The bass stays clean underneath and reads on small speakers.",
+    "<b>Double</b>: Chorus in Doubler mode, 18 ms, slow LFO, wide, wet only. The lead vocal in the styles that "
+    "double it (60s on the whole song; Pop, 80s, 90s, Indie, Worship in the choruses when Send automation is on) "
+    "and the backing vocals.",
+    "Pre-processed tracks get less; Folk and the 50s get almost none.",
 ], numbered=False)
 P("Stereo width", h2)
 P("Add <b>Binaural Pan</b> to the Main bus (first in the chain, before Pro EQ, Compressor and Limiter) and "

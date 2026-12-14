@@ -14,7 +14,7 @@ from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
-from mixprep.strategy import (AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (COLOR, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, master_target)
 
 FIELDS = [
@@ -31,6 +31,7 @@ FIELDS = [
     ("master", "Master for streaming", MASTER),
     ("drums", "Drum tracks", DRUM_SOURCES),
     ("tracked_comp", "Pre-processed tracks", TRACKED),
+    ("color", "Color (exciter, bass grit, double)", COLOR),
 ]
 
 
