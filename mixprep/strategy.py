@@ -43,7 +43,7 @@ def pre_squeezed(t, st):
 DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
 DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
 SEND_AUTO = ["Off", "Gentle", "Normal", "Strong"]
-from .color import COLOR  # noqa: E402
+from .color import COLOR, COLOR_WHEN  # noqa: E402
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
@@ -51,7 +51,7 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
                 normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
                 eq_amount=100, comp_amount=100,
-                main_comp=True, main_eq=True, main_width=True, color="Normal", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
+                main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
                 send_swells=True)
 
@@ -446,6 +446,25 @@ def plan_track(t, ctx):
     if t.role in ("mandolin", "banjo", "acoustic", "dobro") and z["uppermid"] > z["mid"] + 4 and not r["dynamic_eq"]:
         r["dynamic_eq"].append(dict(freq=3000, range_db=-3.0, q=1.2, key="self",
                                     why="Pick harshness in 2-5 kHz rises above the mids on hard strums"))
+    if t.role == "harmonica":
+        # reeds pile up in 2-5 kHz and get shrill when played hard: a static dip where it's harshest, a dynamic
+        # one on the loud notes and a little less fizz on top
+        from .analysis import BAND_CENTERS
+        sel = np.where((BAND_CENTERS >= 2000) & (BAND_CENTERS <= 5000))[0]
+        ref = np.where((BAND_CENTERS >= 800) & (BAND_CENTERS < 2000))[0]
+        act = t.frame_active[:t.band_db.shape[1]]
+        fc, excess = 3150.0, 0.0
+        if act.any() and len(sel):
+            bd = t.band_db[:, act]
+            med = np.median(bd, axis=1)
+            k = int(np.argmax(med[sel]))
+            fc = float(BAND_CENTERS[sel[k]])
+            excess = float(med[sel[k]] - np.mean(med[ref]))
+        r["eq_candidates"].append(dict(freq=round(fc), gain=-round(clamp(2.5 + excess * 0.3, 2.5, 5.0), 1), q=1.4,
+                                       prio=70, why=f"Harmonica harshness around {fmt_hz(fc)}"))
+        r["dynamic_eq"].insert(0, dict(freq=round(fc), range_db=-4.0, q=1.6, key="self",
+                                       why="Tames the shrill loud notes (dips only when it's played hard)"))
+        r["eq_candidates"].append(dict(freq=9000, gain=-2.0, q=0.7, shelf=True, prio=45, why="Less reed fizz on top"))
     if t.role in ("electric", "lead_guitar") and z["uppermid"] > z["mid"] + 1:
         r["eq_candidates"].append(dict(freq=3200, gain=-2.0, q=1.2, prio=50, why="Fizz/harsh upper mids"))
     for c in r["eq_candidates"]:

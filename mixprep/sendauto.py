@@ -22,8 +22,13 @@ def plan_sends(tracks, recs, st, sections, bpm):
     s = STRENGTH.get(mode, 0.0)
     layers = dict(space=st.get("send_space", True), throws=st.get("send_throws", True),
                   swells=st.get("send_swells", True))
-    if s <= 0 or not tracks:
+    from .color import COLOR_WHEN, COLOR_FX
+    color_when = st.get("color_when", COLOR_WHEN[0])
+    color_on = st.get("color", "Normal") != "Off" and color_when != COLOR_WHEN[0] and bool(sections)
+    if (s <= 0 and not color_on) or not tracks:
         return dict(mode="Off", lanes={}, actions=[])
+    if s <= 0:          # send automation off: only the color buses move with the song
+        layers = dict(space=False, throws=False, swells=False)
     n = min(t.band_db.shape[1] for t in tracks)
     dt = tracks[0].frame_dt
     bar = 4 * 60.0 / bpm if bpm else 2.0
@@ -161,25 +166,41 @@ def plan_sends(tracks, recs, st, sections, bpm):
         if swelled:
             actions.append(f"Tail swells: vocal reverb +{2.0 * s:.1f} dB into {swelled} long breaks")
 
-    # 4) the doubler lifts the choruses: the lead's Double send sits back in the other sections
-    if sections and len(sections) >= 3 and lead:
-        from .color import ALWAYS_DOUBLED, target_name
+    # 4) color buses (Exciter, Bass Grit, Double) follow the arrangement
+    if color_on:
         from .analysis import fullest
+        from .color import ALWAYS_DOUBLED, BACK_DB, target_name
+        named = any(x.get("arranger") for x in sections)
         full_ = fullest(sections)
-        if target_name(st) not in ALWAYS_DOUBLED and any(full_):
-            if True:
-                cut = round(-max(6.0, min(8.0 * s, 14.0)) * 2) / 2
-                lifted = [f"{x['label']} at {_mmss(x['start'])}" for x, f in zip(sections, full_) if f]
-                for i in lead:
-                    if not any(x["fx"] == "Double" for x in recs[i].get("sends", [])):
-                        continue
-                    for x, f in zip(sections, full_):
-                        if not f:
-                            a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
-                            add(i, "Double", a, b, cut, "doubler back outside the fullest sections")
-                if lifted and any(any(x["fx"] == "Double" for x in recs[i].get("sends", [])) for i in lead):
-                    actions.append(f"Doubler: lead vocal Double send full in the fullest sections (" +
-                                   ", ".join(lifted) + f"), {cut:.1f} dB elsewhere")
+        top = max(x["level_db"] for x in sections)
+        offs = []
+        for x, f in zip(sections, full_):
+            if color_when == COLOR_WHEN[1]:
+                big = (x.get("kind") in ("chorus", "bridge")) if named else f
+                offs.append(0.0 if big else BACK_DB)
+            else:       # follow the energy: about 1.5 dB less per dB the section is under the fullest one
+                offs.append(round(max(BACK_DB, min(0.0, 1.5 * (x["level_db"] - top))) * 2) / 2)
+        moved = set()
+        for i, t in enumerate(tracks):
+            for snd in recs[i].get("sends", []):
+                fx = snd["fx"]
+                if fx not in COLOR_FX:
+                    continue
+                if fx == "Double" and t.role == "lead_vocal" and target_name(st) in ALWAYS_DOUBLED:
+                    continue
+                for x, o in zip(sections, offs):
+                    a, b = int(x["start"] / dt), min(int(x["end"] / dt), n)
+                    add(i, fx, a, b, o, "color back in the smaller sections" if color_when == COLOR_WHEN[1]
+                        else "color follows the energy")
+                moved.add(fx)
+        if moved:
+            if color_when == COLOR_WHEN[1]:
+                big = [f"{x['label']}" for x, o in zip(sections, offs) if o == 0]
+                actions.append(f"Color ({', '.join(sorted(moved))}): full in " + ", ".join(big) +
+                               f"; {BACK_DB:.0f} dB in the other sections")
+            else:
+                actions.append(f"Color ({', '.join(sorted(moved))}) follows the energy: " +
+                               ", ".join(f"{x['label']} {o:+.1f}" for x, o in zip(sections, offs)) + " dB")
 
     def lanes_of(offs):
         out = {}
@@ -206,5 +227,5 @@ def plan_sends(tracks, recs, st, sections, bpm):
         base = next(x["level_db"] for x in recs[i]["sends"] if x["fx"] == fx)
         lanes.setdefault(tracks[i].name, {})[fx] = dict(send_db=base, points=pts)
         recs[i]["notes"].append(f"{fx} send automation: " + "; ".join(f"{k} ({v}x)" for k, v in why[(i, fx)].items()))
-    return dict(mode=mode, strength=s, layers=layers, lanes=lanes, lanes_base=lanes_of(off_nt), throws=throws,
+    return dict(mode=mode if s > 0 else "Color only", strength=s, layers=layers, lanes=lanes, lanes_base=lanes_of(off_nt), throws=throws,
                 actions=actions)

@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.26"
+VERSION = "0.27"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -287,6 +287,11 @@ bullets([
     "double it (60s on the whole song; Pop, 80s, 90s, Indie, Worship in the choruses when Send automation is on) "
     "and the backing vocals.",
     "Pre-processed tracks get less; Folk and the 50s get almost none.",
+    "<b>Color</b>: Off / Subtle / Normal / More / Heavy (each step about 3-4 dB more send).",
+    "<b>Color comes in</b>: <i>All the time</i> (steady sends), <i>Choruses and bridge</i> (full there, 12 dB "
+    "back elsewhere - uses the Arranger Track names, or the loudest sections without one), or <i>Follow the "
+    "energy</i> (about 1.5 dB less for every dB a section is under the fullest one, at most 12 dB). Written as "
+    "send automation, even with Send automation off.",
 ], numbered=False)
 P("Stereo width", h2)
 P("Add <b>Binaural Pan</b> to the Main bus (first in the chain, before Pro EQ, Compressor and Limiter) and "

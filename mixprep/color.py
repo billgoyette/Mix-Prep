@@ -11,8 +11,11 @@ Double     Chorus in Doubler mode, 1 voice, ~18 ms, slow small LFO, wide, low cu
 Each bus is optional: used only when the song has an FX channel with that name. How much each part is sent
 depends on the tonal target / era vibe, then on the Color setting.
 """
-COLOR = ["Off", "Subtle", "Normal", "More"]
-COLOR_OFFSET = {"Subtle": -4.0, "Normal": 0.0, "More": 3.0}
+COLOR = ["Off", "Subtle", "Normal", "More", "Heavy"]
+COLOR_OFFSET = {"Subtle": -4.0, "Normal": 0.0, "More": 3.0, "Heavy": 6.0}
+COLOR_WHEN = ["All the time", "Choruses and bridge", "Follow the energy"]
+COLOR_FX = ("Exciter", "Bass Grit", "Double")
+BACK_DB = -12.0     # "Choruses and bridge": how far the color sits back in the other sections
 
 # send dB at "Normal" for each tonal target: (lead exciter, bgv exciter, acoustic exciter, bass grit, lead double,
 # bgv double). None = no send. Lead double: "always" style (60s ADT) gets 'A' suffix handled below.
