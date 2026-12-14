@@ -16,7 +16,7 @@ from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
 from mixprep.strategy import (COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
-                              STYLES, VOCALS, master_target)
+                              STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
     ("style", "Musical style", STYLES),
@@ -85,7 +85,7 @@ def cli(argv):
         from mixprep.mixbalance import AUTO
         from mixprep.stereo import width_target
         wt, wfrom = (None, "") if a.no_width else width_target(a.mix_style, AUTO.get(a.style, "Natural / Americana"), ref)
-        print(finetune(sc, a.finetune, master_target(a.master, ref), wt, wfrom))
+        print(finetune(sc, a.finetune, master_target(a.master, ref), wt, wfrom, premaster=is_premaster(a.master)))
         return
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
@@ -866,9 +866,14 @@ def gui():
                     ref = measure_reference(rp)
                 tgt = master_target(choice, ref)
                 wt, wfrom = width_target(ms_, AUTO.get(st_, "Natural / Americana"), ref) if do_width else (None, "")
-                r = finetune(sc, ex, tgt, wt, wfrom)
+                r = finetune(sc, ex, tgt, wt, wfrom, premaster=is_premaster(choice))
                 msg = f"Export measured {r['export_lufs']} LUFS (true peak {r['export_tp']} dBTP)."
-                if tgt is not None:
+                if r.get("premaster"):
+                    pm = r["premaster"]
+                    msg += (f" Pre-master: Main fader {pm['main_before']:+.1f} -> {pm['main_after']:+.1f} dB, so the "
+                            f"mix lands at {pm['lufs_after']:.1f} LUFS with peaks at {pm['peak_after']:.1f} dBTP "
+                            f"(set by the {pm['limited_by']}). Keep the Main Limiter bypassed. {pm['note']}")
+                elif tgt is not None:
                     msg += (f" Main Compressor makeup {r['makeup_before']:+.1f} -> {r['makeup_after']:+.1f} dB for "
                             f"{tgt:.0f} LUFS.")
                 w = r["width"]

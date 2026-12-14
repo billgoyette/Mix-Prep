@@ -572,10 +572,15 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             # the limiter only catches peaks: threshold -1 (a lower threshold drives the whole mix into it and
             # squashes it - Running to You breathed again going from -9 to -1); with Master on the glue's makeup
             # does the pushing
-            vals = dict(ceiling="-1", highqual="1", thresholdrel="0" if mst else "-1")
+            pre = bool(mst and mst.get("premaster"))
+            vals = (dict(ceiling="0", highqual="1", thresholdrel="0") if pre else
+                    dict(ceiling="-1", highqual="1", thresholdrel="0" if mst else "-1"))
             new = _set_xml_attrs(old, vals)
             files[lims[0]["preset_path"]] = b"\xef\xbb\xbf" + new.encode("utf-8")
-            if mst:
+            if pre:
+                report["fx"].append("Main: pre-master - Limiter at 0 dB (inert at these levels): bypass it before "
+                                    "you export for mastering")
+            elif mst:
                 report["fx"].append(f"Main: master for {mst['target']:.0f} LUFS - Compressor makeup +{mst['makeup']:.1f} dB "
                                     f"into the Limiter (ceiling -1 dB, True Peak on, threshold 0). Keep the limiter on "
                                     f"when you export")
@@ -585,6 +590,13 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
         elif ms.get("master"):
             report["missing"].append("Main has no Limiter: add one after the Pro EQ and rerun - the master setting "
                                      "pushes the Compressor's makeup into it")
+        mst_ = ms.get("master") or {}
+        if mst_.get("premaster"):
+            start, end, _l = [c for c in _channels(xml, "AudioOutputChannel") if c[2].strip().lower() == "main"][0]
+            he = xml.find(">", start) + 1
+            xml = xml[:start] + _set_attr(xml[start:he], "gain", repr(10 ** (mst_["main_gain"] / 20.0))) + xml[he:]
+            report["fx"].append(f"Main: fader {mst_['main_gain']:+.1f} dB for the pre-master level (about -20 LUFS, "
+                                f"peaks near -6 dBTP - fine-tune from an export)")
         if any(s_["cls"] in ("Mixverb", "Room Reverb", "Open Air") for s_ in slots):
             report["missing"].append("Main has a reverb insert: with ReverbA/B as sends it puts reverb on the kick "
                                      "and bass too - consider removing it")

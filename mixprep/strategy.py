@@ -55,14 +55,25 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 throw_leads=False,
                 send_swells=True)
 
-MASTER = ["Off (leave it for mastering)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
+MASTER = ["Off (leave it for mastering)", "Pre-master for a mastering engineer (-18 LUFS, peaks -6 dBTP, no limiter)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
           "-11 LUFS (loud)", "Match the reference track"]
+
+
+PREMASTER_LUFS, PREMASTER_PEAK = -18.0, -6.0
+# where the faders put the summed mix (LUFS, before the Main chain), by Dynamics: more dynamic = more headroom
+MIX_LEVEL = {"Light": -22.0, "Natural": -21.0, "Balanced": -20.0, "Controlled": -19.0, "Punchy": -19.0}      # Waves' pre-master guide: -23..-18 LUFS, peaks -6..-3 dBTP
+
+
+def is_premaster(choice):
+    return bool(choice) and str(choice).startswith("Pre-master")
 
 
 def master_target(choice, ref=None):
     """LUFS target of a Master choice, or None when off."""
     if not choice or choice.startswith("Off"):
         return None
+    if choice.startswith("Pre-master"):
+        return PREMASTER_LUFS
     if choice.startswith("Match"):
         return max(-20.0, min(-7.0, float(ref["lufs"]))) if ref else -14.0
     try:
@@ -1002,7 +1013,13 @@ def _levels(recs, tracks, st, pairs):
                 r["_fader"] = cap
                 r["level_why"] += "; capped so its loudest moments stay under the lead vocal"
     top = max(r["_fader"] for r in recs)
-    shift = min(0.0, 6.0 - top)
+    # gain staging: the summed mix lands in the pre-master range (Waves: -23..-18 LUFS, peaks -6..-3 dBTP), lower
+    # for the more dynamic settings - an unlimited mix peaks ~14-17 dB over its loudness. Master for streaming
+    # makes the level back up with the Main makeup; mastering engineers get headroom to work with.
+    raw = 10 * math.log10(sum(10 ** ((t.m["lufs"] + r["_fader"]) / 10) for r, t in zip(recs, tracks)))
+    tgt = MIX_LEVEL.get(st["dynamics"], -20.0)
+    shift = min(6.0 - top, tgt - raw)
+    st["_mix_level"] = dict(target=tgt, before=round(raw, 1))
     st["_fader_shift"] = round(shift, 1)
     for r, t in zip(recs, tracks):
         r["_fader"] += shift
@@ -1011,8 +1028,10 @@ def _levels(recs, tracks, st, pairs):
             r["level_why"] += "; Front not added on top of the Upfront vocal setting (already forward)"
         elif pl != "Normal":
             r["level_why"] += f"; {pl.lower()} in the mix"
-        if shift < 0:
-            r["level_why"] += f"; whole mix shifted {shift:.1f} dB so no fader goes above +6"
+        if abs(shift) >= 0.5:
+            r["level_why"] += (f"; whole mix {shift:+.1f} dB so it sums to about {tgt:.0f} LUFS (pre-master headroom)"
+                               if abs(shift - (tgt - raw)) < 0.05 else
+                               f"; whole mix shifted {shift:.1f} dB so no fader goes above +6")
         g = r.pop("_fader")
         r["fader_db"] = round(clamp(g, -60, 10), 1)
         if g < -40:
@@ -1143,7 +1162,18 @@ def master_bus(recs, tracks, st, bpm):
         out["text"] = text
         if tgt is None:
             out["comp"] = None
-    if tgt is not None:
+    if tgt is not None and is_premaster(st.get("master")):
+        # pre-master: no limiting at all - the Main fader sets the level, the export is measured to make it exact.
+        # Unlimited mixes usually peak 13-17 dB over their loudness, so aim at -20 LUFS first: peaks land near -6
+        est = raw + (0.5 if gain_only else 1.0) - 0.5
+        g = round(clamp(-20.0 - est, -18.0, 6.0), 1)
+        out["master"] = dict(target=tgt, premaster=True, main_gain=g, est_before=round(raw, 1), from_export=False)
+        out["limiter"] = (f"Pre-master: no limiting. The Main fader is set to {g:+.1f} dB so the mix lands around "
+                          f"-20 LUFS with peaks near -6 dBTP (estimate from the stems). Bypass the Limiter on Main "
+                          f"before you export (Mix Prep leaves it at 0 dB, where it doesn't touch a mix peaking at "
+                          f"-6). Export, then use 'Fine-tune master from an export' to set -18 LUFS or peaks of "
+                          f"-6 dBTP, whichever comes first.")
+    elif tgt is not None:
         # exported mixes (no limiting) have landed at the stems' summed loudness + makeup - 0.5 dB on average
         # (7 exports of Lies and Fighter, spread +/-1.5 dB); the limiter takes back ~0.5 dB more
         need = tgt - raw + (0.5 if gain_only else 1.0)     # no glue = no gain reduction to make up

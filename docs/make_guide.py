@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.27"
+VERSION = "0.28"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -262,6 +262,16 @@ bullets([
 ])
 P("Close the song in Studio Pro before normalizing. The original song uses the same Media files, so it plays "
   "the new levels too.", note)
+P("Mix level and headroom", h2)
+P("After the balance is set, Mix Prep drops (or raises) every fader by the same amount so the mix sums to the "
+  "pre-master range, with more headroom for the more dynamic settings: Light -22 LUFS, Natural -21, Balanced -20, "
+  "Controlled and Punchy -19. An unlimited mix at that level peaks around -6 to -3 dBTP, so the Main chain and "
+  "a mastering engineer have room to work. The balance between the parts doesn't change. With Master for "
+  "streaming on, the Main Compressor's makeup brings the level back up into the Limiter.")
+P("Pre-master for a mastering engineer", h2)
+P("Choose it under Master for streaming. No limiting: the Main fader sets the level and the Limiter is left at "
+  "0 dB where it doesn't act - bypass it before you export. Export, then <b>Fine-tune master from an export</b> "
+  "sets the Main fader for -18 LUFS or peaks of -6 dBTP, whichever comes first.")
 P("Master for streaming", h2)
 P("Mix Prep sets the Main chain so the mix comes out near the streaming loudness you choose, with true peaks "
   "under -1 dB: the glue Compressor's makeup gain drives the Limiter (ceiling -1 dB, True Peak on, "

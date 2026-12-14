@@ -62,7 +62,7 @@ def gain_for(x, sr, target):
     return (lo + hi) / 2
 
 
-def finetune(song_copy, export, target, width_tgt=None, width_from=""):
+def finetune(song_copy, export, target, width_tgt=None, width_from="", premaster=False):
     """Measure `export` and set the Main chain in `song_copy` (a Mix Prep song): Compressor makeup for `target`
     LUFS (None = leave loudness alone) and Binaural Pan width for `width_tgt` S/M dB (None = leave width alone)."""
     from .stereo import measure_image, plan_width
@@ -92,6 +92,31 @@ def finetune(song_copy, export, target, width_tgt=None, width_from=""):
     start, end, _ = mains[0]
     slots = _inserts(xml[start:end])
     old = new = 0.0
+    pm = None
+    if premaster:
+        # no limiter: one gain for both goals - -18 LUFS or peaks at -6 dBTP, whichever comes first
+        from .strategy import PREMASTER_LUFS, PREMASTER_PEAK
+        g_l, g_p = PREMASTER_LUFS - lufs, PREMASTER_PEAK - tp
+        gm = min(g_l, g_p)
+        he = xml.find(">", start) + 1
+        head = xml[start:he]
+        m = re.search(r'\bgain="([^"]+)"', head)
+        cur = 20 * np.log10(max(float(m.group(1)), 1e-6)) if m else 0.0
+        newg = max(-40.0, min(12.0, cur + gm))
+        head = re.sub(r'\bgain="[^"]*"', f'gain="{10 ** (newg / 20.0)!r}"', head) if m else \
+            head.replace("<AudioOutputChannel", f'<AudioOutputChannel gain="{10 ** (newg / 20.0)!r}"', 1)
+        xml = xml[:start] + head + xml[he:]
+        end += len(head) - (he - start)
+        files[MIXER] = (b"\xef\xbb\xbf" if files[MIXER].startswith(b"\xef\xbb\xbf") else b"") + xml.encode("utf-8")
+        new_l, new_p = lufs + (newg - cur), tp + (newg - cur)
+        note = ""
+        if new_l < -23:
+            note = (f"Peaks set the level: the mix ends up at {new_l:.1f} LUFS, under the usual -23..-18 range - "
+                    f"it's very peaky (often the drums); a little peak control on the kick/snare would let it sit "
+                    f"louder.")
+        pm = dict(main_before=round(cur, 1), main_after=round(newg, 1), lufs_after=round(new_l, 1),
+                  peak_after=round(new_p, 1), limited_by="peaks" if g_p < g_l else "loudness", note=note)
+        target = None
     if target is not None:
         comps = [s for s in slots if s["cls"] == "Compressor"]
         if not comps or comps[0]["preset_path"] not in files:
@@ -140,7 +165,7 @@ def finetune(song_copy, export, target, width_tgt=None, width_from=""):
             zout.writestr(zi, files[i.filename])
     os.replace(tmp, song_copy)
     short = (old + g) - new
-    return dict(export_lufs=round(lufs, 1), export_tp=round(tp, 1), target=target, change=round(new - old, 1),
+    return dict(export_lufs=round(lufs, 1), export_tp=round(tp, 1), target=target, premaster=pm, change=round(new - old, 1),
                 makeup_before=old, makeup_after=new, limiter=bool(lims), width=width,
                 note=(f"Makeup stops at +{MAX_MAKEUP:.0f} dB, {short:.1f} dB short: raise the mix level first."
                       if short > 0.5 else ""))
