@@ -128,8 +128,20 @@ def _send_block(dest_uid, friendly, n, indent):
             f'{t}</Attributes>\n')
 
 
+# other names people give the FX channels -> the name Mix Prep plans with
+FX_ALIASES = {
+    "doubler": "double", "vocaldouble": "double", "vocaldoubler": "double", "dbl": "double", "adt": "double",
+    "excite": "exciter", "vocalexciter": "exciter", "air": "exciter", "aural": "exciter",
+    "grit": "bassgrit", "bassdist": "bassgrit", "bassdistortion": "bassgrit", "bassdrive": "bassgrit",
+    "throws": "throw", "vocalthrow": "throw", "throwdelay": "throw",
+    "verba": "reverba", "verbb": "reverbb", "plate": "reverba", "hall": "reverbb", "room": "reverbb",
+    "dlya": "delaya", "dlyb": "delayb",
+}
+
+
 def _fxkey(name):
-    return re.sub(r"[^a-z0-9]", "", name.lower())
+    k = re.sub(r"[^a-z0-9]", "", name.lower())
+    return FX_ALIASES.get(k, k)
 
 
 def _set_xml_attrs(text, values):
