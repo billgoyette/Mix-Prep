@@ -7,7 +7,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
 
 import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Mix-Prep-User-Guide.pdf")
-VERSION = "0.21"
+VERSION = "0.24"
 ACC = colors.HexColor("#2f6f9f")
 MUT = colors.HexColor("#6b6b70")
 LINE = colors.HexColor("#d9d6cf")
@@ -273,6 +273,22 @@ bullets([
     "Compressor's makeup gain in the Mix Prep song. Close the song first, reopen it, and export again.",
     "This is a quick master for sharing and streaming, not a replacement for a mastering engineer. "
     "Streaming services turn louder masters down to their level anyway.",
+], numbered=False)
+P("Stereo width", h2)
+P("Add <b>Binaural Pan</b> to the Main bus (first in the chain, before Pro EQ, Compressor and Limiter) and "
+  "leave <b>Stereo width</b> ticked. The first pass sets it to 100% (no change). <b>Fine-tune master from an "
+  "export</b> then measures how wide your export is and nudges the width toward what the tonal target "
+  "(or era vibe) usually sounds like, or toward your reference track if you loaded one.")
+bullets([
+    "Width is the side level against the middle: about -20 dB is near mono (50s), -10 dB a natural stereo "
+    "mix, -6 dB very wide (60s hard-panned).",
+    "Gentle by design: it closes half the gap, stays within 75-125% (down to 50% for the 50s vibe), and "
+    "leaves anything within 2 dB alone.",
+    "Mono safety first: it won't widen a mix whose sides are already weakly related, and narrows one with "
+    "negative correlation (cancels in mono).",
+    "A wide low end is flagged, not fixed: Binaural Pan widens or narrows everything, so keep bass, kick and "
+    "the lows of pads centered at the track.",
+    "Loudness is only changed when Master for streaming is on; the width is set either way.",
 ], numbered=False)
 P("Coarse pans", h2)
 P("Snaps the pan sliders to five positions: L100, L50, C, R50, R100. Handy for quick, consistent "

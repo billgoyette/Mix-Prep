@@ -29,6 +29,7 @@ jobs:
           pip install pillow
           python tests/make_stems.py "$env:RUNNER_TEMP\gstems" 30
           python -c "import soundfile; d, sr = soundfile.read('tests/reference-test.mp3'); print('MP3 via soundfile', d.shape, sr)"
+          python -c "from mixprep.audio_io import load_audio; from mixprep.stereo import measure_image, plan_width; x, sr = load_audio('tests/reference-test.mp3'); im = measure_image(x, sr); print('Stereo image', im, plan_width(im, -8.0))"
           $env:MIXPREP_SELFTEST = "$env:RUNNER_TEMP\gstems"
           $env:MIXPREP_REF = "$PWD\tests\reference-test.mp3"
           $env:MIXPREP_SHOT = "$env:RUNNER_TEMP\window.png"

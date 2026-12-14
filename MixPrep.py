@@ -57,6 +57,7 @@ def cli(argv):
                     help="a finished song whose tone (and, with --master 'Match the reference track', loudness) to aim for")
     ap.add_argument("--no-main-comp", action="store_true", help="leave the Main Compressor as it is")
     ap.add_argument("--no-main-eq", action="store_true", help="leave the Main Pro EQ as it is")
+    ap.add_argument("--no-width", action="store_true", help="--finetune: leave the stereo width (Binaural Pan) alone")
     ap.add_argument("--restore", action="store_true", help="put the original (un-normalized) files back and stop")
     ap.add_argument("--finetune", default=None, metavar="EXPORT",
                     help="measure this export of the mix and set the Main makeup in the song's Mix Prep copy")
@@ -75,7 +76,10 @@ def cli(argv):
         if a.reference:
             from mixprep.reference import measure_reference
             ref = measure_reference(a.reference)
-        print(finetune(sc, a.finetune, master_target(a.master, ref) or -14.0))
+        from mixprep.mixbalance import AUTO
+        from mixprep.stereo import width_target
+        wt, wfrom = (None, "") if a.no_width else width_target(a.mix_style, AUTO.get(a.style, "Natural / Americana"), ref)
+        print(finetune(sc, a.finetune, master_target(a.master, ref), wt, wfrom))
         return
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
@@ -387,7 +391,7 @@ def gui():
     mainf = ttk.Frame(sets)
     mainf.grid(row=r_ + 5, column=0, columnspan=4, sticky="w", pady=(4, 0))
     ttk.Label(mainf, text="Main bus:").pack(side="left")
-    for k, lab in (("main_comp", "Compressor (glue)"), ("main_eq", "Tone EQ")):
+    for k, lab in (("main_comp", "Compressor (glue)"), ("main_eq", "Tone EQ"), ("main_width", "Stereo width")):
         auto_vars[k] = tk.BooleanVar(value=True)
         ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
     ttk.Label(mainf, text="untick to leave that Main insert as you have it", foreground="#777").pack(
@@ -819,9 +823,9 @@ def gui():
         sp = song.get().strip()
         sc = find_song_copy(sp) if sp else None
         if not sc:
-            messagebox.showinfo("Mix Prep", "Pick the Studio Pro song and run Mix Prep with 'Master for streaming' on "
-                                            "first. Then export the mix from the Mix Prep song (limiter on) and come "
-                                            "back here.")
+            messagebox.showinfo("Mix Prep", "Pick the Studio Pro song and run Mix Prep on it first. Then export "
+                                            "the mix from the Mix Prep song and come back here: the export is "
+                                            "measured for loudness (with Master for streaming on) and stereo width.")
             return
         ex = filedialog.askopenfilename(title="Pick your export of the Mix Prep song",
                                         filetypes=[("Audio", "*.wav *.mp3 *.flac *.aif *.aiff"), ("All", "*.*")])
@@ -830,17 +834,33 @@ def gui():
         choice, rp = vars_["master"].get(), refpath.get().strip()
         status.set(f"Measuring {os.path.basename(ex)} and setting the master…")
 
+        do_width = auto_vars["main_width"].get()
+        ms_, st_ = vars_["mix_style"].get(), vars_["style"].get()
+
         def job():
             try:
+                from mixprep.mixbalance import AUTO
+                from mixprep.stereo import width_target
                 ref = None
-                if choice.startswith("Match") and rp:
+                if rp:
                     from mixprep.reference import measure_reference
                     ref = measure_reference(rp)
-                tgt = master_target(choice, ref) or -14.0
-                r = finetune(sc, ex, tgt)
-                q.put(("p", f"Export measured {r['export_lufs']} LUFS (true peak {r['export_tp']} dBTP). Main "
-                            f"Compressor makeup {r['makeup_before']:+.1f} -> {r['makeup_after']:+.1f} dB for {tgt:.0f} "
-                            f"LUFS, saved in {os.path.basename(sc)}. Reopen the song and export again. {r['note']}", 1.0))
+                tgt = master_target(choice, ref)
+                wt, wfrom = width_target(ms_, AUTO.get(st_, "Natural / Americana"), ref) if do_width else (None, "")
+                r = finetune(sc, ex, tgt, wt, wfrom)
+                msg = f"Export measured {r['export_lufs']} LUFS (true peak {r['export_tp']} dBTP)."
+                if tgt is not None:
+                    msg += (f" Main Compressor makeup {r['makeup_before']:+.1f} -> {r['makeup_after']:+.1f} dB for "
+                            f"{tgt:.0f} LUFS.")
+                w = r["width"]
+                if wt is not None:
+                    msg += (f" Stereo width {w['measured']['width_db']:.1f} dB (correlation "
+                            f"{w['measured']['corr']:+.2f}) vs {wt:.1f} dB for {w['target_from']}")
+                    msg += (f": Binaural Pan set to {w['set']}%." if w["set"] is not None else ".")
+                    if w["notes"]:
+                        msg += " " + " ".join(w["notes"])
+                msg += f" Saved in {os.path.basename(sc)} - reopen the song and export again. {r['note']}"
+                q.put(("p", msg, 1.0))
             except Exception as e:
                 q.put(("err", f"Fine-tune failed: {e}", None))
         threading.Thread(target=job, daemon=True).start()

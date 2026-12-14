@@ -62,9 +62,16 @@ def gain_for(x, sr, target):
     return (lo + hi) / 2
 
 
-def finetune(song_copy, export, target):
-    """Measure `export` and set the Main Compressor makeup in `song_copy` (a Mix Prep song) for `target` LUFS."""
+def finetune(song_copy, export, target, width_tgt=None, width_from=""):
+    """Measure `export` and set the Main chain in `song_copy` (a Mix Prep song): Compressor makeup for `target`
+    LUFS (None = leave loudness alone) and Binaural Pan width for `width_tgt` S/M dB (None = leave width alone)."""
+    from .stereo import measure_image, plan_width
     x, sr, lufs, tp = measure(export)
+    img = measure_image(x, sr)
+    if target is None:
+        target_ = lufs
+    else:
+        target_ = target
     # use the loudest 3 minutes to keep it quick on long songs
     if len(x) > sr * 180:
         hop = sr * 10
@@ -72,9 +79,9 @@ def finetune(song_copy, export, target):
         k0 = int(np.argmax(np.convolve(lv, np.ones(18), "valid"))) * hop
         part = x[k0:k0 + sr * 180]
         off = integrated_lufs(part, sr)[0] - lufs     # the part is louder than the whole song by this much
-        g = gain_for(part, sr, target + off)
+        g = gain_for(part, sr, target_ + off) if target is not None else 0.0
     else:
-        g = gain_for(x, sr, target)
+        g = gain_for(x, sr, target_) if target is not None else 0.0
     with zipfile.ZipFile(song_copy) as zin:
         infos = zin.infolist()
         files = {i.filename: zin.read(i.filename) for i in infos}
@@ -84,22 +91,44 @@ def finetune(song_copy, export, target):
         raise RuntimeError("That song has no Main channel.")
     start, end, _ = mains[0]
     slots = _inserts(xml[start:end])
-    comps = [s for s in slots if s["cls"] == "Compressor"]
-    if not comps or comps[0]["preset_path"] not in files:
-        raise RuntimeError("Main has no Compressor insert - run Mix Prep with Master on first.")
-    path = comps[0]["preset_path"]
-    try:
-        data = json.loads(files[path].decode("utf-8-sig"))
-        p = data["parameters"]["studiocomp"]
-    except (ValueError, KeyError):
-        raise RuntimeError("Couldn't read the Main Compressor's settings in that song (was it saved in a newer "
-                           "Studio Pro format?) - run Mix Prep with Master on again, then fine-tune.")
-    old = float(p.get("gain", 0.0))
-    new = round(max(0.0, min(MAX_MAKEUP, old + g)), 1)
-    p["gain"] = new
-    files[path] = json.dumps(data, indent="\t").encode("utf-8")
+    old = new = 0.0
+    if target is not None:
+        comps = [s for s in slots if s["cls"] == "Compressor"]
+        if not comps or comps[0]["preset_path"] not in files:
+            raise RuntimeError("Main has no Compressor insert - run Mix Prep with Master on first.")
+        path = comps[0]["preset_path"]
+        try:
+            data = json.loads(files[path].decode("utf-8-sig"))
+            p = data["parameters"]["studiocomp"]
+        except (ValueError, KeyError):
+            raise RuntimeError("Couldn't read the Main Compressor's settings in that song (was it saved in a newer "
+                               "Studio Pro format?) - run Mix Prep with Master on again, then fine-tune.")
+        old = float(p.get("gain", 0.0))
+        new = round(max(0.0, min(MAX_MAKEUP, old + g)), 1)
+        p["gain"] = new
+        files[path] = json.dumps(data, indent="\t").encode("utf-8")
+    # stereo width: Binaural Pan on Main ("stereowidth" in %); the export already carries its current width
+    width = dict(measured=img, target=width_tgt, target_from=width_from, set=None, notes=[])
+    if width_tgt is not None:
+        bps = [s for s in slots if s["cls"] == "Binaural Pan"]
+        cur = 100.0
+        if bps and bps[0]["preset_path"] in files:
+            t = files[bps[0]["preset_path"]].decode("utf-8-sig")
+            m = re.search(r'stereowidth="([\d.]+)"', t)
+            cur = float(m.group(1)) if m else 100.0
+        w, notes = plan_width(img, width_tgt)
+        new_w = int(round(max(50, min(150, cur * w / 100.0)) / 5) * 5)
+        width.update(notes=notes, current=cur)
+        if not bps or bps[0]["preset_path"] not in files:
+            if w != 100:
+                width["notes"].append(f"Add Binaural Pan to Main (before the Limiter) and fine-tune again: it would "
+                                      f"be set to {w}%.")
+        else:
+            files[bps[0]["preset_path"]] = b"\xef\xbb\xbf" + _set_xml_attrs(
+                t, dict(stereowidth=f"{new_w}", monomode="0")).encode("utf-8")
+            width["set"] = new_w
     lims = [s for s in slots if s["cls"] == "Limiter"]
-    if lims and lims[0]["preset_path"] in files:
+    if lims and lims[0]["preset_path"] in files and target is not None:
         t = files[lims[0]["preset_path"]].decode("utf-8-sig")
         files[lims[0]["preset_path"]] = b"\xef\xbb\xbf" + _set_xml_attrs(
             t, dict(ceiling="-1", highqual="1", thresholdrel="0")).encode("utf-8")
@@ -112,7 +141,7 @@ def finetune(song_copy, export, target):
     os.replace(tmp, song_copy)
     short = (old + g) - new
     return dict(export_lufs=round(lufs, 1), export_tp=round(tp, 1), target=target, change=round(new - old, 1),
-                makeup_before=old, makeup_after=new, limiter=bool(lims),
+                makeup_before=old, makeup_after=new, limiter=bool(lims), width=width,
                 note=(f"Makeup stops at +{MAX_MAKEUP:.0f} dB, {short:.1f} dB short: raise the mix level first."
                       if short > 0.5 else ""))
 

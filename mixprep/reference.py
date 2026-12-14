@@ -33,5 +33,8 @@ def measure_reference(path):
         oct_db[-1] = max(oct_db[-1], oct_db[-2] - 4.5) if sr >= 32000 else oct_db[-2] - 4.5
     lufs, _ = integrated_lufs(x, sr)
     peak = float(20 * np.log10(max(np.abs(x).max(), 1e-9)))
+    from .stereo import measure_image
+    img = measure_image(x, sr)
     return dict(name=os.path.basename(path), path=path, octaves=[round(float(v), 1) for v in oct_db],
-                lufs=round(float(lufs), 1), peak=round(peak, 1))
+                lufs=round(float(lufs), 1), peak=round(peak, 1),
+                width_db=None if img.get("mono") else img["width_db"])

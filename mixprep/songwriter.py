@@ -538,6 +538,14 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
         elif meq:
             report["missing"].append("Main has no Pro EQ: add one between the Compressor and the Limiter and rerun, "
                                      "or load the 'MP Main Tone' preset from the Pro EQ Presets folder")
+        bps = [s_ for s_ in slots if s_["cls"] == "Binaural Pan"]
+        if bps and bps[0]["preset_path"] in files:
+            # neutral until an export is measured: 'Fine-tune master from an export' sets the width from there
+            old = files[bps[0]["preset_path"]].decode("utf-8-sig")
+            files[bps[0]["preset_path"]] = b"\xef\xbb\xbf" + _set_xml_attrs(
+                old, dict(stereowidth="100", monomode="0", pan="0.5")).encode("utf-8")
+            report["fx"].append("Main: Binaural Pan width 100% - 'Fine-tune master from an export' sets the stereo "
+                                "width from your export")
         lims = [s_ for s_ in slots if s_["cls"] == "Limiter"]
         if lims and lims[0]["preset_path"] in files:
             old = files[lims[0]["preset_path"]].decode("utf-8-sig")
