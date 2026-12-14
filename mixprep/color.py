@@ -114,10 +114,12 @@ def fx_channels():
                       "and presence.",
              params=dict(kind="exciter", lowcut=3500, highcut=12000, drive=2.0, ingain=1.0, outgain=0.5)),
         dict(name="Bass Grit", use="bass harmonics", optional=True, plugin="Pro EQ > Red Light Distortion > Pro EQ",
-             settings="Optional color bus. Pro EQ low cut 700 Hz (24 dB/oct) > Red Light Distortion, more drive, "
-                      "100% mix > Pro EQ high cut 5 kHz. The low end stays clean; the growl helps the bass "
-                      "read on small speakers.",
-             params=dict(kind="grit", lowcut=700, highcut=5000, drive=4.0, ingain=1.0, outgain=0.35)),
+             settings="Optional color bus (dialed by ear on Running to You). Pro EQ flat > Red Light Distortion: "
+                      "Fuzz, 2 stages, In +6, Drive 6, Out -6, its own filters 200 Hz - 3.5 kHz, 100% mix > Pro EQ "
+                      "low cut 200 Hz and high cut 5 kHz. The low end stays clean; the growl helps the bass read "
+                      "on small speakers.",
+             params=dict(kind="grit", lowcut=200, highcut=5000, drive=1.9958, ingain=1.9953, outgain=0.50119,
+                         type=4, stages=1, low=200, high=3500, pre_flat=True)),
         dict(name="Double", use="vocal doubler", optional=True, plugin="Chorus (Doubler mode)",
              settings="Optional color bus. Chorus in Doubler mode: 1 voice, delay 18 ms, slow LFO (0.2 Hz, 20%), "
                       "stereo width 100%, low cut 200 Hz, high cut 8 kHz, depth 100% (wet only).",
@@ -133,15 +135,21 @@ def chain_state(cls, old, params, pos, n_eq_before):
     from .songwriter import _set_xml_attrs
     k = params["kind"]
     if cls == "RedlightDist" and k in ("exciter", "grit"):
-        return _set_xml_attrs(old, dict(ingain=f"{params['ingain']:g}", drive=f"{params['drive']:g}",
-                                        outgain=f"{params['outgain']:g}", mix="1", low="20",
-                                        high="16000" if k == "exciter" else "8000")), "text"
+        vals = dict(ingain=f"{params['ingain']:g}", drive=f"{params['drive']:g}", outgain=f"{params['outgain']:g}",
+                    mix="1", low=f"{params.get('low', 20):g}", high=f"{params.get('high', 16000):g}")
+        if "type" in params:            # Soft Tube 0, Hard Tube 1, Bad Tube 2, Transistor 3, Fuzz 4, Op/Amp 5
+            vals.update(type=str(params["type"]), stages=str(params["stages"]))     # stages I 0, II 1, III 2
+        return _set_xml_attrs(old, vals), "text"
     if cls == "Pro EQ" and k in ("exciter", "grit"):
-        if n_eq_before == 0:
+        if n_eq_before == 0 and params.get("pre_flat"):
+            d = proeq.build_data(dict(bands=[]))                # the distortion's own filters do the band-limiting
+        elif n_eq_before == 0:
             d = proeq.build_data(dict(bands=[], lowcut=params["lowcut"]))
             d["parameters"]["lowcut"]["lcslope"] = 2.0          # steeper than the default 12 dB/oct
         else:
-            d = proeq.build_data(dict(bands=[]))
+            d = proeq.build_data(dict(bands=[], lowcut=params["lowcut"]) if params.get("pre_flat") else dict(bands=[]))
+            if params.get("pre_flat"):
+                d["parameters"]["lowcut"]["lcslope"] = 2.0
             d["parameters"]["highcut"].update(hcactive=1.0, hcfreq=float(params["highcut"]), hcslope=1.0)
         return json.dumps(d, indent="\t"), "json"
     if cls == "Chorus" and k == "double":
