@@ -85,7 +85,15 @@ def cli(argv):
         from mixprep.mixbalance import AUTO
         from mixprep.stereo import width_target
         wt, wfrom = (None, "") if a.no_width else width_target(a.mix_style, AUTO.get(a.style, "Natural / Americana"), ref)
-        print(finetune(sc, a.finetune, master_target(a.master, ref), wt, wfrom, premaster=is_premaster(a.master)))
+        tgt = master_target(a.master, ref)
+        print(finetune(sc, a.finetune, tgt, wt, wfrom, premaster=is_premaster(a.master)))
+        from mixprep.health import check, write_html
+        hc = check(a.finetune, dict(dynamics=a.dynamics, style=a.style, mix_style=a.mix_style), tgt, a.reference)
+        out_dir = os.path.join(os.path.dirname(os.path.abspath(a.song)), "Mix Prep")
+        os.makedirs(out_dir, exist_ok=True)
+        print("Export check:", write_html(os.path.join(out_dir, "Export Check.html"), hc, a.finetune))
+        for f in hc["findings"]:
+            print(f"  {f['area']}: {f['status']} - {f['text']}")
         return
     settings = {k: getattr(a, k) for k, _, _ in FIELDS}
     settings["bpm"] = a.bpm
@@ -876,6 +884,7 @@ def gui():
 
         do_width = auto_vars["main_width"].get()
         ms_, st_ = vars_["mix_style"].get(), vars_["style"].get()
+        hst = dict(dynamics=vars_["dynamics"].get(), style=st_, mix_style=ms_)
 
         def job():
             try:
@@ -905,6 +914,16 @@ def gui():
                     if w["notes"]:
                         msg += " " + " ".join(w["notes"])
                 msg += f" Saved in {os.path.basename(sc)} - reopen the song and export again. {r['note']}"
+                try:       # the export check: measured like a reviewer would, nothing changed
+                    from mixprep.health import check, write_html
+                    hc = check(ex, hst, tgt, rp or None)
+                    hp = write_html(os.path.join(os.path.dirname(song_memory_path(folder.get().strip())),
+                                                 "Export Check.html"), hc, ex)
+                    n_chk = sum(1 for f in hc["findings"] if f["status"] != "ok")
+                    msg += f" Export check: {n_chk} thing{'s' if n_chk != 1 else ''} to look at - see Export Check.html."
+                    webbrowser.open("file:///" + hp.replace("\\", "/"))
+                except Exception as e:
+                    msg += f" (Export check skipped: {e})"
                 q.put(("p", msg, 1.0))
             except Exception as e:
                 q.put(("err", f"Fine-tune failed: {e}", None))

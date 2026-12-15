@@ -424,6 +424,13 @@ def plan_track(t, ctx):
         if res["excess_db"] < 6:
             continue
         need = 0.8 if tonal else 0.5
+        if t.role == "lead_vocal" and 2500 <= res["freq"] <= 5000 and res["steady"] >= need:
+            # a fixed cut here dulls the vocal under guitars and cymbals: dip it only when it gets loud
+            r["dynamic_eq"].insert(0, dict(freq=res["freq"], range_db=-round(clamp(res["excess_db"] * 0.3, 2, 4), 1),
+                                           q=3.0, key="self", why=f"Vocal resonance at {fmt_hz(res['freq'])} "
+                                           f"(+{res['excess_db']:.1f} dB) - dips only on loud notes, so the vocal "
+                                           f"keeps its brightness"))
+            continue
         if res["steady"] >= need and static_n < 2:
             static_n += 1
             r["eq_candidates"].append(dict(freq=res["freq"], gain=-round(clamp(res["excess_db"] * 0.3, 2, 4), 1), q=4.0,
@@ -432,6 +439,28 @@ def plan_track(t, ctx):
         elif not r["dynamic_eq"] and res["peak_excess_db"] >= 9 and res["steady"] < 0.35:
             r["dynamic_eq"].append(dict(freq=res["freq"], range_db=-round(clamp(res["peak_excess_db"] * 0.5, 2, 6), 1), q=4.0,
                                         key="self", why=f"Ring at {fmt_hz(res['freq'])} that comes and goes"))
+    # lead vocal harshness on loud notes: a 2.5-5 kHz band that grows faster than the mids as the singer pushes
+    # (fatiguing at volume, fine when soft) -> a dynamic band that only dips on the loud notes
+    if t.role == "lead_vocal" and not any(2500 <= d["freq"] <= 5000 for d in r["dynamic_eq"]):
+        from .analysis import BAND_CENTERS
+        act = t.frame_active[:t.band_db.shape[1]]
+        if act.sum() > 50:
+            bd = t.band_db[:, act]
+            tot = 10 * np.log10((10 ** (bd / 10)).sum(axis=0) + 1e-20)
+            refb = (BAND_CENTERS >= 700) & (BAND_CENTERS < 1800)
+            refl = 10 * np.log10((10 ** (bd[refb] / 10)).sum(axis=0) + 1e-20)
+            loud = tot >= np.percentile(tot, 90)
+            mid = (tot >= np.percentile(tot, 40)) & (tot <= np.percentile(tot, 60))
+            best = None
+            for i in np.where((BAND_CENTERS >= 2500) & (BAND_CENTERS <= 5000))[0]:
+                g = float(np.median(bd[i, loud] - refl[loud]) - np.median(bd[i, mid] - refl[mid]))
+                if g >= 3.0 and (best is None or g > best[1]):
+                    best = (float(BAND_CENTERS[i]), g)
+            if best:
+                r["dynamic_eq"].insert(0, dict(freq=round(best[0]), range_db=-round(clamp(best[1] * 0.8, 2, 4), 1),
+                                               q=2.5, key="self",
+                                               why=f"Harsh on loud notes around {fmt_hz(best[0])} (+{best[1]:.1f} dB "
+                                                   f"against the mids when pushed) - dips only when it gets loud"))
     # cymbal harshness: a 2.5-8 kHz band that flares on hard hits -> dynamic EQ (only dips on the loud ones)
     if t.role in ("overheads", "hats", "room", "percussion"):
         from .analysis import BAND_CENTERS

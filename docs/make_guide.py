@@ -425,6 +425,26 @@ bullets([
     "energy</i> (about 1.5 dB less for every dB a section is under the fullest one, at most 12 dB). Written as "
     "send automation, even with Send automation off.",
 ], numbered=False)
+P("Export check", h2)
+P("Every time you use <b>Fine-tune master from an export</b>, Mix Prep also checks the export the way a mix "
+  "reviewer would and opens <b>Export Check.html</b> (in the Mix Prep folder). Nothing is changed - it only "
+  "reports, each finding marked ok, note or check:")
+bullets([
+    "Loudness against your target, and true peak (above -1 dBTP can clip after MP3/AAC encoding).",
+    "Loudness range (LRA): how much the song breathes, against what suits your Dynamics setting (Light 7-14 LU, "
+    "Natural 6-12, Balanced 5-9, Controlled 4-7, Punchy 4-8).",
+    "Tone octave by octave against the mix style target - or your reference track, loudness-matched, so the "
+    "louder one doesn't win by being louder. 3 dB or more is flagged.",
+    "Harshness in 2-4 kHz and fizz in the top octaves, the usual causes of listening fatigue.",
+    "Mono: how much is lost folded to mono, and whether the low end is centered.",
+    "With a reference loaded, its loudness, LRA and width side by side with yours.",
+], numbered=False)
+P("Lead vocal brightness without the harshness", h2)
+P("A vocal can be fine when sung softly and piercing when pushed. Mix Prep looks for a 2.5-5 kHz band that grows "
+  "faster than the mids on the loud notes, and for steady resonances there, and handles both with a dynamic "
+  "band that dips only when it gets loud. A fixed cut would dull the vocal under guitars and cymbals. And when the "
+  "mix needs more air, it is taken first from the parts that are bright on the hit (snare, hats, picked and "
+  "strummed parts, the vocal) rather than from pads and held chords, whose sustained highs tire the ear.", note)
 P("Stereo width", h2)
 P("Add <b>Binaural Pan</b> to the Main bus (first in the chain, before Pro EQ, Compressor and Limiter) and "
   "leave <b>Stereo width</b> ticked. The first pass sets it to 100% (no change). <b>Fine-tune master from an "

@@ -229,6 +229,13 @@ def balance(tracks, recs, st, prio, pairs=()):
             if f >= 2000:
                 cands += [i for i in np.argsort(-shares) if tracks[i].role in TOP_HELPERS and i not in cands
                           and shares[i] >= 0.02]
+            if f >= 8000:
+                # air comes best from attacks (drum hits, picked and strummed notes) and the vocal, not from held
+                # chords and pads - sustained highs tire the ear. Bright-on-the-hit parts go first; held parts
+                # (pads, organ, strings) only add air if nothing else can.
+                def _held(i):
+                    return tracks[i].role in ("pad", "organ", "strings", "choir") or tracks[i].m.get("transient_db", 10) < 6
+                cands = [i for i in cands if not _held(i)] + [i for i in cands if _held(i)]
             lifted = log.get((f, "lift"), set())
             from .strategy import depth as _depth, light as _light
             for i in cands:
