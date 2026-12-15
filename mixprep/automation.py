@@ -86,17 +86,13 @@ def lane_points(off, dt):
     return [(round(a, 3), round(b, 1)) for a, b in pts]
 
 
-def plan_automation(tracks, recs, st, sections, depth, bpm, extra=None):
+def plan_automation(tracks, recs, st, sections, depth, bpm):
     mode = st.get("automation", "Off")
     s = STRENGTH.get(mode, 0.0)
     layers = dict(rides=st.get("auto_rides", True), fills=st.get("auto_fills", True),
                   sections=st.get("auto_sections", True))
-    extra = extra or {}
-    if (s <= 0 and not extra) or not tracks:
+    if s <= 0 or not tracks:
         return dict(mode="Off", lanes={}, actions=[], thin=[])
-    if s <= 0:          # volume automation off: only the arrangement moves are written
-        layers = dict(rides=False, fills=False, sections=False)
-        mode = "Arrangement only"
     n = min(t.band_db.shape[1] for t in tracks)
     dt = tracks[0].frame_dt
     bar = 4 * 60.0 / bpm if bpm else 2.0
@@ -203,13 +199,6 @@ def plan_automation(tracks, recs, st, sections, depth, bpm, extra=None):
                                      candidates=[tracks[i].name for i in cand[:4]]))
         if lifted:
             actions.append("Sections: +" + f"{1.0 * s:.1f}" + " dB on the fullest sections (" + ", ".join(lifted) + ")")
-
-    # arrangement moves (thin the arrangement): added on top
-    for i, t in enumerate(tracks):
-        if t.name in extra:
-            e = extra[t.name][:n]
-            off[i][:len(e)] += e
-            why[i]["pulled back to thin the arrangement"] = int(np.sum(np.diff((e < -0.4).astype(int)) == 1)) + int(e[0] < -0.4)
 
     # breakpoints: hold each value, ramp RAMP seconds at each change
     lanes = {}

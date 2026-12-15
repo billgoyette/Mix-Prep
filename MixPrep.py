@@ -15,7 +15,7 @@ from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
-from mixprep.strategy import (THIN, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -34,7 +34,6 @@ FIELDS = [
     ("tracked_comp", "Pre-processed tracks", TRACKED),
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
-    ("thin", "Thin the arrangement", THIN),
 ]
 
 
@@ -806,10 +805,16 @@ def gui():
                                 "are left alone. Your original song will play the new levels too.\n\n"
                                 "Close the song in Studio Pro first. Go ahead?"):
                 return
-        if snap_state.get("name"):
-            settings["snapshot"] = snap_state["name"]
-            settings["snapshot_notes"] = snap_state.get("notes", "")
-        mem = current_memory()
+        mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
+                   match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},
+                   amounts={k: int(v.get()) for k, v in amounts.items()},
+                   normalize=norm.get(), reference=refpath.get().strip(),
+                   tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
+                                      place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
+                                      **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}),
+                                      **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}),
+                                      color=m["col"].get())
+                           for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
                                        auto=mem["auto"], amounts=mem["amounts"], folded=bool(folded.get()),
@@ -823,19 +828,6 @@ def gui():
             go.state(["!disabled"])
             return
         threading.Thread(target=work, args=(settings, path, overrides, sp), daemon=True).start()
-
-    def current_memory():
-        """Everything you set for this song - the same record is remembered per song and saved in snapshots."""
-        return dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
-                   match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},
-                   amounts={k: int(v.get()) for k, v in amounts.items()},
-                   normalize=norm.get(), reference=refpath.get().strip(),
-                   tracks={r[0]: dict(use=bool(r[1].get()), role=LABEL_TO_ROLE.get(r[2].get()), pan=r[3].get(),
-                                      place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
-                                      **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}),
-                                      **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}),
-                                      color=m["col"].get())
-                           for r, m in zip(rows, metas)})
 
     btns = ttk.Frame(frm)
     btns.grid(row=9, column=0, columnspan=3, sticky="e", pady=(10, 0))
@@ -905,113 +897,6 @@ def gui():
     apply_fold(save=False)
     tracks_hidden.set(bool(_load_json(SETTINGS_FILE).get("tracks_hidden", False)))
     apply_tracks(save=False)
-    # ---- snapshots: save the current settings (and the latest report) with a name and notes, recall them later
-    snap_state = {}
-    snapf = ttk.LabelFrame(frm, text="Snapshots - keep a version you like, with notes, and recall it later", padding=6)
-    snapf.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(8, 0))
-    snapf.columnconfigure(3, weight=1)
-    snap_name, snap_note, snap_pick, snap_info = tk.StringVar(), tk.StringVar(), tk.StringVar(), tk.StringVar()
-
-    def snap_dir():
-        p = folder.get().strip()
-        return os.path.join(os.path.dirname(song_memory_path(p)), "Snapshots") if p else None
-
-    def snap_list():
-        d = snap_dir()
-        if not d or not os.path.isdir(d):
-            return []
-        items = []
-        for f in os.listdir(d):
-            if f.lower().endswith(".json"):
-                j = _load_json(os.path.join(d, f))
-                items.append((j.get("saved", ""), j.get("name") or f[:-5]))
-        return [n for _, n in sorted(items, reverse=True)]       # newest first
-
-    def refresh_snaps(*_):
-        names = snap_list()
-        snap_cb.configure(values=names)
-        if snap_pick.get() not in names:
-            snap_pick.set(names[0] if names else "")
-        show_snap()
-
-    def snap_file(name):
-        safe = "".join(c if c.isalnum() or c in " -_." else "_" for c in name).strip() or "snapshot"
-        return os.path.join(snap_dir(), safe + ".json")
-
-    def show_snap(*_):
-        n_ = snap_pick.get()
-        if not n_ or not snap_dir():
-            snap_info.set("No snapshots for this song yet." if snap_dir() else "")
-            return
-        j = _load_json(snap_file(n_))
-        snap_info.set(f"{j.get('saved', '')[:16].replace('T', ' ')} · v{j.get('version', '?')} · {j.get('notes', '')}")
-
-    def save_snapshot():
-        import datetime
-        import shutil
-        if not snap_dir() or not rows:
-            messagebox.showinfo("Mix Prep", "Pick the song (or stems folder) first.")
-            return
-        name = snap_name.get().strip()
-        if not name:
-            messagebox.showinfo("Mix Prep", "Give the snapshot a name, for example 'Light dynamics, color heavy'.")
-            return
-        os.makedirs(snap_dir(), exist_ok=True)
-        f = snap_file(name)
-        if os.path.exists(f) and not messagebox.askyesno("Mix Prep", f"Replace the snapshot '{name}'?"):
-            return
-        mem = current_memory()
-        mem.update(name=name, notes=snap_note.get().strip(), version=__version__,
-                   saved=datetime.datetime.now().isoformat(timespec="seconds"))
-        _save_json(f, mem)
-        rep = os.path.join(os.path.dirname(song_memory_path(folder.get().strip())), "Mix Script.html")
-        if os.path.isfile(rep):              # keep the latest report beside it, to compare later
-            try:
-                shutil.copy2(rep, f[:-5] + " - Mix Script.html")
-            except OSError:
-                pass
-        snap_state.update(name=name, notes=mem["notes"])
-        snap_pick.set(name)
-        refresh_snaps()
-        status.set(f"Saved snapshot '{name}'" + (" with the latest report." if os.path.isfile(rep) else "."))
-
-    def load_snapshot():
-        n_ = snap_pick.get()
-        if not n_:
-            return
-        j = _load_json(snap_file(n_))
-        if not j:
-            messagebox.showerror("Mix Prep", f"Can't read the snapshot '{n_}'.")
-            return
-        load_settings(j)
-        norm.set(j.get("normalize") or "Off")
-        refpath.set(j.get("reference") or "")
-        remembered.clear()
-        remembered.update(j)
-        restore_tracks()
-        apply_defaults()
-        snap_name.set(n_)
-        snap_note.set(j.get("notes", ""))
-        snap_state.update(name=n_, notes=j.get("notes", ""))
-        status.set(f"Loaded snapshot '{n_}'. Click Analyze to run it - the same settings give the same mix.")
-
-    ttk.Label(snapf, text="Name").grid(row=0, column=0, sticky="w")
-    ttk.Entry(snapf, textvariable=snap_name, width=26).grid(row=0, column=1, sticky="w", padx=4)
-    ttk.Label(snapf, text="Notes").grid(row=0, column=2, sticky="w")
-    ttk.Entry(snapf, textvariable=snap_note).grid(row=0, column=3, sticky="ew", padx=4)
-    ttk.Button(snapf, text="Save snapshot", command=save_snapshot).grid(row=0, column=4, padx=4)
-    ttk.Label(snapf, text="Saved").grid(row=1, column=0, sticky="w", pady=(4, 0))
-    snap_cb = ttk.Combobox(snapf, textvariable=snap_pick, state="readonly", width=24)
-    snap_cb.grid(row=1, column=1, sticky="w", padx=4, pady=(4, 0))
-    snap_cb.bind("<<ComboboxSelected>>", show_snap)
-    ttk.Label(snapf, textvariable=snap_info, foreground="#555").grid(row=1, column=2, columnspan=2, sticky="w",
-                                                                     pady=(4, 0))
-    ttk.Button(snapf, text="Load snapshot", command=load_snapshot).grid(row=1, column=4, padx=4, pady=(4, 0))
-    folder.trace_add("write", refresh_snaps)
-    # a change of any setting after a load means the run is no longer that snapshot
-    for _v in list(vars_.values()):
-        _v.trace_add("write", lambda *a: snap_state.clear())
-
     test_dir = os.environ.get("MIXPREP_SELFTEST")      # build check: scan a folder, move sliders, analyze, quit
     if test_dir:
         def _selftest():
@@ -1035,13 +920,6 @@ def gui():
             vars_["send_auto"].set("Normal")
             vars_["mix_style"].set("60s (Motown / Beatles, plate and chamber)")
             use_vibe()
-            vars_["thin"].set("Gentle")
-            snap_name.set("Selftest")
-            snap_note.set("built by CI")
-            save_snapshot()
-            vars_["thin"].set("Off")
-            load_snapshot()                           # back to Gentle, and the run is marked with the snapshot
-            assert vars_["thin"].get() == "Gentle", "snapshot did not restore the settings"
             shot = os.environ.get("MIXPREP_SHOT")
             if shot:
                 try:
