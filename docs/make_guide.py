@@ -480,6 +480,11 @@ bullets([
     "only a light dip while the vocal sings) and against kick and bass in their own low end.",
     "Not held down as a late layer, as clicky percussion or under the lead vocal's loudest moments, not "
     "tucked under the vocal by the automation, and never listed as a part to thin out.",
+    "Never trimmed to keep the lead vocal or the core clear - a protected part counts as core, and the "
+    "unprotected parts give way.",
+    "Volume automation never rides it down. While it plays, the unprotected parts that crowd its own range "
+    "(about an octave either side of where it is strongest) ease back about 1.5 dB, phrase by phrase - the same "
+    "room the lead vocal gets. The drums, bass and lead vocal don't move for it.",
 ])
 P("Protect only a few parts (lead vocal, the signature guitar or piano line). If everything is protected, "
   "nothing gives way.", note)

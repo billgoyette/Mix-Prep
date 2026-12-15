@@ -139,7 +139,7 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
                 lv = np.array([_db(lev[i][a:b][act[i][a:b]].mean()) for a, b in blocks])
                 med = float(np.median(lv))
                 for (a, b), l_ in zip(blocks, lv):
-                    if l_ > med + 4:
+                    if l_ > med + 4 and not recs[i].get("protected"):     # Protected: never turned down
                         d = float(np.clip(-(l_ - med - 3) * 0.6 * s, -3.0, 0))
                         add(i, a, b, round(d * 2) / 2, "pulled back where it jumps out")
         if lead:
@@ -171,6 +171,40 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
             elif t.role in UNDER_ROLES and not recs[i].get("protected"):
                 for a, b in _blocks(sung & act[i], dt, phrase):
                     add(i, a, b, round(-1.0 * s * 2) / 2, "tucked under the lead while it sings")
+
+    # 2b) Protected parts other than the lead vocal (a solo, a key acoustic, a hook line): while one plays, the
+    # unprotected parts that crowd its own range make a little room, phrase by phrase - the same courtesy the lead
+    # vocal gets. Only parts that really share its range move, and never the lead, the foundation or another
+    # protected part.
+    if layers["fills"]:
+        keep = [i for i, t in enumerate(tracks) if recs[i].get("protected") and t.role != "lead_vocal"]
+        bed = ("lead_vocal", "kick", "snare", "bass", "drums", "toms", "hats", "overheads", "room")
+        for p_ in keep:
+            tp = tracks[p_]
+            on_p = act[p_]
+            if on_p.sum() * dt < 4:
+                continue
+            spec = (10 ** (tp.band_db[:, :n][:, on_p] / 10)).mean(axis=1)
+            k = int(np.argmax(spec))
+            band = slice(max(k - 3, 0), k + 4)          # about an octave either side of where it is strongest
+            mine = (10 ** (tp.band_db[band, :n] / 10)).sum(axis=0)
+            moved = []
+            for i, t in enumerate(tracks):
+                if i == p_ or recs[i].get("protected") or t.role in bed:
+                    continue
+                both = on_p & act[i]
+                if both.sum() * dt < 2:
+                    continue
+                theirs = (10 ** (t.band_db[band, :n] / 10)).sum(axis=0) * 10 ** ((recs[i]["fader_db"] -
+                                                                                   recs[p_]["fader_db"]) / 10)
+                share = float(np.median(theirs[both] / (mine[both] + 1e-30)))
+                if share < 0.3:                          # sits well under it already
+                    continue
+                for a, b in _blocks(both, dt, phrase):
+                    add(i, a, b, round(-1.5 * s * 2) / 2, f"made room for {tp.name} (protected) while it plays")
+                moved.append(t.name)
+            if moved:
+                actions.append(f"Protected {tp.name} kept clear: {', '.join(moved)} ease back while it plays")
 
     # 3) section shape
     thin = []

@@ -45,9 +45,9 @@ def fit(tracks, recs, st, prio_label):
 
     names = [t.name for t in tracks]
     lead = [i for i, t in enumerate(tracks) if t.role == "lead_vocal"]
-    bgv = [i for i, t in enumerate(tracks) if t.role in ("bgv", "choir")]
-    core = [i for i, t in enumerate(tracks) if prio_label(t) == "Front" or t.role in
-            ("lead_vocal", "kick", "snare", "bass", "drums")]
+    bgv = [i for i, t in enumerate(tracks) if t.role in ("bgv", "choir") and not recs[i].get("protected")]
+    core = [i for i, t in enumerate(tracks) if prio_label(t) == "Front" or recs[i].get("protected") or t.role in
+            ("lead_vocal", "kick", "snare", "bass", "drums")]          # Protected parts are core: never trimmed
     support = [i for i in range(len(tracks)) if i not in core and i not in bgv]
     actions, stats = [], {}
     trims = {}
