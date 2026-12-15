@@ -25,11 +25,12 @@ def run(folder, settings, progress=None, overrides=None, song=None):
         if progress:
             progress(f"Measuring the reference track {os.path.basename(rp)}", 0.01)
         settings = dict(settings, reference=measure_reference(rp))
-    arranger = []
+    arranger, timeline = [], {}
     if song:
-        from .envelope import arranger_sections
+        from .envelope import arranger_sections, timeline_events
         arranger = arranger_sections(song)
-    result = analyse_folder(folder, files, progress, overrides, arranger)
+        timeline = timeline_events(song)       # trims, cut-outs, fades and mutes on the song's timeline
+    result = analyse_folder(folder, files, progress, overrides, arranger, timeline)
     if progress:
         progress("Building the mix strategy", 0.95)
     plan = build_plan(result, settings)

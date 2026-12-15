@@ -576,6 +576,15 @@ def gui():
             load_settings(remembered)
         norm.set(remembered.get("normalize") or "Off")
         refpath.set(remembered.get("reference") or "")
+        # the song's timeline: tracks muted there are left out, edited ones are analyzed as they play
+        song_tl = {}
+        sp_ = song.get().strip()
+        if sp_ and os.path.isfile(sp_):
+            try:
+                from mixprep.envelope import timeline_events, edited
+                song_tl = timeline_events(sp_)
+            except Exception:
+                song_tl = {}
         for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Pre-\nprocessed", "Color", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
@@ -593,7 +602,15 @@ def gui():
                 note = f"by sound: {qs['sound_why']} - check"
             if qs.get("stereo"):
                 note = ("stereo; " + note) if note else "stereo"
-            use = tk.BooleanVar(value=True)
+            tl = song_tl.get(name.lower()) or song_tl.get(name.lower().replace("_", " "))
+            muted = bool(tl) and (tl["muted"] or not any(not c["muted"] for c in tl["clips"]))
+            if muted:
+                note = "muted in the song - left out"
+            elif tl and edited(tl, 1e9 if not tl["clips"] else max(c["offset"] + c["length"] for c in tl["clips"])):
+                live = [c for c in tl["clips"] if not c["muted"]]
+                note = (f"edited in the song ({len(live)} clip{'s' if len(live) != 1 else ''})"
+                        + ("; " + note if note else ""))
+            use = tk.BooleanVar(value=not muted)
             role = tk.StringVar(value=ROLES[rkey]["label"])
             pan = tk.IntVar(value=0)
             place = tk.IntVar(value=0)
@@ -638,7 +655,7 @@ def gui():
             lasts.append(last)
             metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
                               pan_set=False, place_set=False, panscale=panb, prot=prot, prot_set=False,
-                              sq=sq, sq_set=False, col=colv))
+                              sq=sq, sq_set=False, col=colv, song_muted=muted))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
@@ -701,7 +718,11 @@ def gui():
                 r[4].set(int(dv))
                 last["place"] = int(dv)
                 m["place_set"] = True
-            if "use" in t:
+            if m.get("song_muted"):
+                r[1].set(False)                       # muted in the song wins
+            elif t.get("song_muted"):
+                r[1].set(True)                        # it was left out only because it was muted - now it isn't
+            elif "use" in t:
                 r[1].set(bool(t["use"]))
             if "protect" in t:
                 m["prot"].set(bool(t["protect"]))
@@ -813,7 +834,7 @@ def gui():
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
                                       **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}),
                                       **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}),
-                                      color=m["col"].get())
+                                      color=m["col"].get(), song_muted=bool(m.get("song_muted")))
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],

@@ -522,6 +522,18 @@ table([
 P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
 
+P("Arranging on the timeline", h2)
+P("Mix Prep reads the song's timeline, so you can arrange before you mix without touching the audio files: trim "
+  "a clip's start or end, cut a section out of the middle, move a clip, add fades, or mute a whole track. Each "
+  "track is analyzed as it plays in the song - silence where you cut, faded where you faded - so the levels, "
+  "sections, clash checks and automation all follow your arrangement.")
+bullets([
+    "Tracks muted in the song are unticked in the track list and left out (\"muted in the song - left out\"). "
+    "Unmute one in Studio Pro and it comes back ticked the next time you pick the song.",
+    "Edited tracks are marked in the track list (\"edited in the song (2 clips)\") and on their card in the report.",
+    "Pick the song with <b>Studio Pro song</b> for this; a plain stems folder has no timeline, so the whole files "
+    "are used.",
+], numbered=False)
 P("Song sections from the Arranger Track", h2)
 P("If the song has sections on its Arranger Track (Intro, Verse 1, Chorus, Bridge, Outro...), Mix Prep uses "
   "their names and times instead of guessing sections from the audio. Sections named Chorus (or Refrain, Hook) "

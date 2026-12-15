@@ -108,3 +108,95 @@ def arranger_sections(song_path):
         name = nm.group(1) if nm else "Section"
         out.append((name, section_kind(name), beats_to_sec(b0, segs), beats_to_sec(b1, segs)))
     return sorted(out, key=lambda x: x[2])
+
+
+def timeline_events(song_path):
+    """How each audio file is used on the song's timeline: {file name (lower case): dict(track, muted, clips)}.
+    clips = [dict(start, length, offset, fade_in, fade_out, muted)] in seconds - start = where it sits in the song,
+    offset = where in the file it starts. Event positions are stored in beats, lengths/offsets/fades in seconds
+    (timeFormat 0) or beats (timeFormat 2)."""
+    import os
+    import zipfile
+    from urllib.parse import unquote
+    try:
+        with zipfile.ZipFile(song_path) as z:
+            sx = z.read("Song/song.xml").decode("utf-8-sig")
+            mp = z.read("Song/mediapool.xml").decode("utf-8-sig")
+    except Exception:
+        return {}
+    segs = tempo_map(sx)
+    files = {}
+    for m in re.finditer(r'<AudioClip\b[^>]*mediaID="(\{[^"]+\})"[^>]*>.*?<Url\b[^>]*url="([^"]+)"', mp, re.S):
+        files[m.group(1)] = os.path.basename(unquote(m.group(2))).lower()
+
+    def num(tag, k, default=0.0):
+        v = re.search(r'\b' + re.escape(k) + r'="([^"]+)"', tag)
+        try:
+            return float(v.group(1)) if v else default
+        except ValueError:
+            return default
+    out = {}
+    for tm in re.finditer(r"(<MediaTrack\b[^>]*>)(.*?)</MediaTrack>", sx, re.S):
+        head, body = tm.group(1), tm.group(2)
+        if 'mediaType="Audio"' not in head:
+            continue
+        name = (re.search(r'\bname="([^"]*)"', head) or [None, ""])[1]
+        tmuted = bool(re.search(r'\bmute="1"', head))
+        for em in re.finditer(r"<AudioEvent\b([^>]*?)(/>|>(.*?)</AudioEvent>)", body, re.S):
+            tag, inner = em.group(1), em.group(3) or ""
+            cid = (re.search(r'clipID="(\{[^"]+\})"', tag) or [None, None])[1]
+            f = files.get(cid)
+            if not f:
+                continue
+            fmt = int(num(tag, "timeFormat", 0))
+            b0 = num(tag, "start")
+            s0 = beats_to_sec(b0, segs)
+
+            def dur(v):
+                return v if fmt != 2 else beats_to_sec(b0 + v, segs) - s0
+            fi = num(inner, "fadeIn.length") if "fadeIn.length" in inner else 0.0
+            fo = num(inner, "fadeOut.length") if "fadeOut.length" in inner else 0.0
+            clip = dict(start=s0, length=dur(num(tag, "length")), offset=dur(num(tag, "offset")),
+                        fade_in=dur(fi), fade_out=dur(fo), muted=bool(re.search(r'\bmute="1"', tag)))
+            e = out.setdefault(f, dict(track=name, muted=tmuted, clips=[]))
+            e["clips"].append(clip)
+    for e in out.values():
+        e["clips"].sort(key=lambda c: c["start"])
+    return out
+
+
+def edited(entry, file_seconds):
+    """True when the timeline uses the file differently from 'the whole file from the top of the song'."""
+    c = [x for x in entry["clips"] if not x["muted"]]
+    if entry["muted"] or len(c) != 1:
+        return True
+    c = c[0]
+    return (c["start"] > 0.05 or c["offset"] > 0.05 or c["fade_in"] > 0.01 or c["fade_out"] > 0.01
+            or c["length"] < file_seconds - 0.25)
+
+
+def render_timeline(x, sr, clips):
+    """The file as it plays on the timeline: each clip at its place, trimmed and faded; silence elsewhere."""
+    import numpy as np
+    live = [c for c in clips if not c["muted"]]
+    if not live:
+        return np.zeros((0, x.shape[1]), x.dtype)
+    end = max(c["start"] + c["length"] for c in live)
+    y = np.zeros((int(round(end * sr)) + 1, x.shape[1]), dtype=np.float32)
+    for c in live:
+        a = int(round(c["offset"] * sr))
+        n = min(int(round(c["length"] * sr)), max(len(x) - a, 0))
+        if n <= 0:
+            continue
+        seg = x[a:a + n].astype(np.float32)
+        g = np.ones(n, np.float32)
+        fi, fo = int(c["fade_in"] * sr), int(c["fade_out"] * sr)
+        if fi > 0:
+            k = min(fi, n)
+            g[:k] = np.linspace(0, 1, fi, endpoint=False, dtype=np.float32)[:k]
+        if fo > 0:
+            k = min(fo, n)
+            g[n - k:] = np.minimum(g[n - k:], np.linspace(1, 0, fo, dtype=np.float32)[-k:])
+        d = int(round(c["start"] * sr))
+        y[d:d + n] += seg * g[:, None]
+    return y

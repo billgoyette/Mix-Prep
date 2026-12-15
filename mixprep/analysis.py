@@ -97,11 +97,20 @@ def _band_matrix(freqs):
     return W
 
 
-def analyse_track(path, role=None):
+def analyse_track(path, role=None, timeline=None):
     t = Track(path)
     if role and role in ROLES:
         t.set_role(role)
     x, sr = load_audio(path)
+    t.timeline = None
+    if timeline:
+        from .envelope import edited, render_timeline
+        if edited(timeline, len(x) / sr):
+            # analyze the part as it plays in the song: trims, cut-outs, moved clips and fades included
+            x = render_timeline(x, sr, timeline["clips"])
+            live = [c for c in timeline["clips"] if not c["muted"]]
+            t.timeline = dict(clips=len(live), plays=round(sum(c["length"] for c in live), 1),
+                              fades=any(c["fade_in"] > 0.01 or c["fade_out"] > 0.01 for c in live))
     t.sr = sr
     t.channels = x.shape[1]
     t.duration = len(x) / sr
@@ -543,7 +552,7 @@ def phase_check(a, b, max_ms=10.0, seconds=30.0):
                 low_gain_db=round(float(10 * np.log10((after + 1e-20) / (before + 1e-20))), 1), sr=sr)
 
 
-def analyse_folder(folder, files, progress=None, overrides=None, arranger=None):
+def analyse_folder(folder, files, progress=None, overrides=None, arranger=None, timeline=None):
     overrides = overrides or {}
     tracks, skipped = [], []
     for k, p in enumerate(files):
@@ -554,7 +563,12 @@ def analyse_folder(folder, files, progress=None, overrides=None, arranger=None):
             if ov.get("skip"):
                 skipped.append(dict(file=os.path.basename(p), reason="unticked in the track list"))
                 continue
-            t = analyse_track(p, ov.get("role"))
+            bn = os.path.basename(p).lower()
+            tl = (timeline or {}).get(bn) or (timeline or {}).get(bn.replace("_", " "))
+            if tl and (tl["muted"] or not any(not c["muted"] for c in tl["clips"])):
+                skipped.append(dict(file=os.path.basename(p), reason="muted in the song"))
+                continue
+            t = analyse_track(p, ov.get("role"), tl)
             t.override = ov
             tracks.append(t)
         except SilentTrack:

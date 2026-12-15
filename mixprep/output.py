@@ -414,6 +414,7 @@ def _html(plan):
       <span class=tag>{'stereo' if r['stereo'] else 'mono'}</span></h3>
   <p class=meta>{m['lufs']:.1f} LUFS · peak {m['peak_db']:.1f} dBFS · spread {m['spread']:.1f} dB ·
      transients {m['transient_db']:.0f} dB · plays {m['active_pct']:.0f}% of the song ·
+     {('edited on the timeline: ' + str(r['timeline']['clips']) + ' clip' + ('s' if r['timeline']['clips'] != 1 else '') + (', fades' if r['timeline']['fades'] else '') + ' ·') if r.get('timeline') else ''}
      </p>
   <p class=inserts><b>Inserts:</b> {' → '.join(['Fat Channel <code>' + _e(os.path.basename(r.get('fat_preset', ''))) + '</code>']
      + [_e(c['plugin']) + ' <code>' + _e(c['preset']) + '</code>' + (' <b>· Sidechain: ' + _e(c['sidechain']) + '</b>' if c['sidechain'] else '')

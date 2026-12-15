@@ -351,7 +351,7 @@ def _comp2_text(t, st, bpm):
 
 def plan_track(t, ctx):
     st, bpm = ctx["settings"], ctx["bpm"]
-    r = dict(name=t.name, file=t.path, role=t.role, role_label=t.info["label"], bus=t.info["bus"],
+    r = dict(name=t.name, file=t.path, timeline=getattr(t, "timeline", None), role=t.role, role_label=t.info["label"], bus=t.info["bus"],
              stereo=bool(t.is_stereo), measures={k: round(v, 2) for k, v in t.m.items()},
              zones={k: round(v, 1) for k, v in t.zones.items()}, stages=[], notes=[], dynamic_eq=[],
              eq_candidates=[], fat={})
