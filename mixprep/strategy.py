@@ -270,6 +270,14 @@ def build_fx_channels(st, bpm):
                             f"100% wet; route its output to Reverb B for echoes that bloom. Its send stays off except "
                             f"on the throws.",
                    params=dict(kind="delay", beats=1.0, feedback=35, locut=400, hicut=4500)))
+    # optional: a short, nearly invisible room that puts parts recorded one at a time in the same space
+    # (Mike Senior's "blend" reverb). Used only if the song has an FX channel named Blend.
+    fx.append(dict(name="Blend", use="short blend room", plugin="Mixverb", optional=True,
+                   settings="Optional - add it to your template. A very short room (Mixverb size 12%, damping 50%, "
+                            "no pre-delay, 100% wet, about 0.3-0.4 s). It shouldn't be heard as reverb: it glues "
+                            "parts recorded separately into one space. Sent from the band and backing vocals, "
+                            "not the kick, bass or lead vocal.",
+                   params=dict(kind="reverb", predelay=0.0, size=0.12, damp=0.5)))
     if st.get("color", "Normal") != "Off" or st.get("_color_picked"):
         from .color import fx_channels
         fx += fx_channels()
@@ -846,6 +854,13 @@ def _mod(t, st):
     return None
 
 
+# parts that get a send to the optional Blend room: the close-miked band and backing vocals; not the kick, bass,
+# lead vocal (it stays up front), room/overhead mics (already the room) or pads and strings beds (already wide)
+BLEND_ROLES = ("bgv", "snare", "toms", "shaker", "tambourine", "percussion", "acoustic", "electric",
+               "lead_guitar", "mandolin", "banjo", "steel", "dobro", "fiddle", "harmonica", "piano", "organ",
+               "choir", "other")
+
+
 def _sends(t, st):
     space = st["space"]
     base = {"Dry": -30, "Intimate": -24, "Room": -20, "Spacious": -16, "Big": -13}[space]
@@ -875,6 +890,12 @@ def _sends(t, st):
             sends.append(dict(fx="Delay B", level_db=round(lvl)))
         else:
             sends.append(dict(fx="Delay A", level_db=round(lvl - 2)))
+    if t.role in BLEND_ROLES:
+        # the same small amount for every part, a touch more for parts placed further back
+        lvl = {"Dry": -18, "Intimate": -17}.get(space, -16)
+        dd = depth(t)
+        lvl += -2 * dd
+        sends.append(dict(fx="Blend", level_db=round(lvl)))
     from .color import color_sends
     sends += color_sends(t, st, pre_squeezed(t, st))
     return sends

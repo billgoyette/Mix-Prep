@@ -138,6 +138,8 @@ FX_ALIASES = {
     "throws": "throw", "vocalthrow": "throw", "throwdelay": "throw",
     "verba": "reverba", "verbb": "reverbb", "plate": "reverba", "hall": "reverbb", "room": "reverbb",
     "dlya": "delaya", "dlyb": "delayb",
+    "blendverb": "blend", "blendreverb": "blend", "blendroom": "blend", "ambience": "blend", "ambiance": "blend",
+    "glue": "blend", "glueverb": "blend",
 }
 
 
@@ -230,6 +232,10 @@ def _apply_fx(xml, files, plan, report):
                 report["fx"].append(f"{label}: {cls.group(1)} left as is (Mix Prep writes Mixverb and Beat Delay settings)")
     for k, f in fxdefs.items():
         if k not in found and f.get("optional"):
+            if f["name"] == "Blend":
+                report["fx"].append("No FX channel named 'Blend': the short blend room was skipped (optional - "
+                                    "add an FX channel named Blend with a Mixverb to use it)")
+                continue
             if f["name"] != "Throw":
                 continue
             if any(snd["fx"] == f["name"] for r in plan["tracks"] for snd in r.get("sends", [])):
@@ -355,6 +361,8 @@ def _write_send_automation(xml, files, plan, report):
         new_tr = tr
         for fx, ln in by_fx.items():
             fu = fx_uid.get(_fxkey(fx))
+            if not fu and ln.get("flat"):
+                continue        # an optional FX channel the song doesn't have (already reported): nothing to hold
             slot = slots.get(fu) if fu else None
             if not slot:
                 report["missing"].append(f"{nm.group(1)}: no send to {fx} in the song - its send automation skipped")

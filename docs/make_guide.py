@@ -174,6 +174,8 @@ table([
     ["<b>Delay B</b>", "Beat Delay", "1/4-note or dotted-1/8 echo, by style"],
     ["<b>Throw</b>", "Beat Delay", "Optional. Echo used only on the vocal's delay throws. Tip: route its output "
                                    "to Reverb B so the echoes bloom."],
+    ["<b>Blend</b>", "Mixverb", "Optional. A very short room you shouldn't hear as reverb: it puts parts "
+                                "recorded one at a time in the same space"],
     ["<b>Exciter</b>", "Pro EQ, Red Light Distortion, Pro EQ", "Optional. Air and presence on vocals and "
                                                                "acoustics"],
     ["<b>Bass Grit</b>", "Pro EQ, Red Light Distortion, Pro EQ", "Optional. Bass harmonics that read on small "
@@ -182,7 +184,7 @@ table([
 ], [1.1, 2.3, 3.2])
 bullets([
     "Names are matched without regard to capitals, spaces or punctuation (ReverbA = Reverb A), and common "
-    "alternatives work: Doubler, Dbl or ADT for Double; Grit or Bass Dist for Bass Grit; Throws for Throw; "
+    "alternatives work: Doubler, Dbl or ADT for Double; Grit or Bass Dist for Bass Grit; Throws for Throw; Ambience or Glue for Blend; "
     "Plate / Hall for Reverb A / B; Verb A, Dly A and so on.",
     "The four main FX channels are always used. The optional ones are used only when they exist; without "
     "them Mix Prep simply skips those sends. If one of the four main ones is missing, the report says so.",
@@ -593,6 +595,12 @@ P("<b>A dedicated throw echo (optional).</b> Add an FX channel named <b>Throw</b
   "about four repeats, filtered 400 Hz-4.5 kHz - and gives the lead vocal a send to it that stays off except "
   "on the throws, opening to the vocal's delay level plus the throw amount. The normal Delay A send keeps "
   "doing its everyday job. Without a Throw channel, the throws ride Delay A.")
+P("<b>A blend room (optional).</b> Add an FX channel named <b>Blend</b> with a Mixverb. Mix Prep sets it to a "
+  "very short room (size 12%, damping 50%, no pre-delay) and sends the band and backing vocals to it at about "
+  "-16 dB (-18 dB with Space on Dry, a little more for parts placed further back). Kick, bass, lead vocal, room "
+  "and overhead mics, pads and strings beds get no send. It isn't meant to be heard as reverb: mute it and the "
+  "parts sound a little more separate, like overdubs; unmute it and they sit in one space. Its send doesn't "
+  "move with the song. Reverb A and B still set the size and the tails.")
 P("Every point is an offset from the send level Mix Prep sets, so moving a lane up or down in Studio Pro keeps "
   "the shape. Edit, thin out or delete any of it by hand.", note)
 
