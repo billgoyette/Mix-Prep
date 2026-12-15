@@ -464,8 +464,10 @@ table([
     ["Pre-processed", "Tick a part that arrives already compressed and EQ'd - tracked through outboard gear, "
                       "or a VST preset with its own processing. It still gets what it needs to fit the mix "
                       "(clash carving, room for the vocal and the kick, front/back tone, level), but only light "
-                      "leveling (about 1 dB at 2:1, slow attack), no second compressor, sound-shaping cuts at "
-                      "half strength, no brightening lifts, and half-size tone-balance moves."],
+                      "leveling (about 1 dB at 2:1, slow attack - up to 1.5 dB if it still moves around a lot), "
+                      "no second compressor, and EQ that tidies rather than reshapes: cuts for mud, boom or "
+                      "harshness at half strength, a touch of lift (at most +1.5 dB) if it is still thin or dull, "
+                      "and half-size tone-balance moves."],
     ["Note", "<i>stereo</i> for stereo files; <i>by sound - check</i> when the role was guessed from the "
              "audio rather than the name."],
 ], [1.1, 5.5])

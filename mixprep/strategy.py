@@ -299,7 +299,9 @@ def _comp1(t, st, bpm):
     ratio = clamp(ratio, 1.5, 8)
     squeezed = pre_squeezed(t, st)
     if squeezed:        # already squeezed at tracking: gentle leveling only, slower attack keeps what's left of the attack
-        gr = min(gr, 1.5 if t.role == "lead_vocal" else 1.0)
+        # a touch more when it still moves around a lot (light tracking compression didn't catch it all)
+        extra = clamp((spread - need - 3.0) / 3.0, 0.0, 1.0) * 0.5
+        gr = min(gr, (1.5 if t.role == "lead_vocal" else 1.0) + extra)
         ratio = min(ratio, 2.0)
     ref = t.m["level_p90"]
     if t.info["family"] == "drums":
@@ -486,8 +488,9 @@ def plan_track(t, ctx):
 
 def _throttle_eq(tracks, recs, st):
     """EQ amount scales the sound-shaping and clash moves (the tone-balance moves follow Match the target).
-    Pre-processed parts: sound-shaping cuts at half strength, no brightening lifts - their preset or outboard
-    EQ already chose that tone. Locked moves (mono, timing) are left alone."""
+    Pre-processed parts: sound-shaping moves at half strength - cuts for mud, harshness or boom, and only a touch
+    of lift (at most +1.5 dB) for a part that is still thin or dull; their preset, outboard EQ or mic choice already
+    set most of that tone. Locked moves (mono, timing) are left alone."""
     amt = st.get("eq_amount", 100) / 100.0
     for r, t in zip(recs, tracks):
         pre = pre_squeezed(t, st)
@@ -499,9 +502,7 @@ def _throttle_eq(tracks, recs, st):
                 continue
             g = c["gain"] * amt
             if pre and c.get("kind") == "sound":
-                if g > 0:
-                    continue
-                g *= 0.5
+                g = min(g * 0.5, 1.5)                 # tidy, don't reshape: half strength, lifts at most +1.5 dB
             if abs(g) < 0.5:
                 continue
             keep.append(dict(c, gain=round(g, 1)))
