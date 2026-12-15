@@ -55,8 +55,9 @@ def write_all(plan, folder, progress=None):
                 d["preset"] = t3
                 r["comp_presets"].append(dict(kind="Duck", plugin="Compressor", preset=t3, sidechain=d["source"]))
     mb = plan.get("mix_balance") or {}
-    if mb.get("main_eq"):
-        write_eq_preset(os.path.join(epres, "MP Main Tone.preset"), "MP Main Tone", dict(bands=mb["main_eq"]),
+    if mb.get("main_eq") is not None:
+        write_eq_preset(os.path.join(epres, "MP Main Tone.preset"), "MP Main Tone",
+                        dict(bands=mb["main_eq"], lowcut=40.0),
                         description="Mix Prep: gentle whole-mix tone for the Pro EQ on Main (after the glue Compressor)")
     with open(os.path.join(out, "mixscript.json"), "w", encoding="utf-8") as fh:
         json.dump(_json_plan(plan), fh, indent=2)

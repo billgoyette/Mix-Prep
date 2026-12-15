@@ -41,7 +41,8 @@ def build_data(s):
     d = copy.deepcopy(DATA_TEMPLATE)
     p = d["parameters"]
     p["linearlowcut"]["linearphaseactive"] = 0.0
-    p["lowcut"].update(lcactive=1.0 if s.get("lowcut") else 0.0, lcfreq=float(s.get("lowcut") or 75.0), lcslope=1.0)
+    p["lowcut"].update(lcactive=1.0 if s.get("lowcut") else 0.0, lcfreq=float(s.get("lowcut") or 75.0),
+                       lcslope=float(s.get("lcslope", 1.0)))
     p["highcut"].update(hcactive=0.0, hcfreq=20000.0)
     for b, sec in SECTIONS.items():
         q = p[sec]

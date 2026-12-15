@@ -21,6 +21,8 @@ from . import compressor, fatchannel, proeq
 MIXER = "Devices/audiomixer.xml"
 
 
+MAIN_LOWCUT = 40.0         # Hz, on the Main Pro EQ: below the lowest kick and bass notes that matter
+
 def _norm(name):
     name = os.path.splitext(os.path.basename(name))[0]
     name = re.sub(r"\(\d+\)$", "", name.strip())
@@ -557,7 +559,9 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             report["fx"].append("Main: Pro EQ left as you have it (Main tone EQ turned off in Mix Prep)")
         elif eqs:
             s_ = eqs[0]
-            files[s_["preset_path"]] = json.dumps(proeq.build_data(dict(bands=meq)), indent="\t").encode("utf-8")
+            # whole-mix tone, plus a gentle 40 Hz low cut (12 dB/oct) that only trims sub-bass rumble nobody hears
+            files[s_["preset_path"]] = json.dumps(proeq.build_data(dict(bands=meq, lowcut=MAIN_LOWCUT)),
+                                                  indent="\t").encode("utf-8")
             block = xml[start:end]
             body = block[s_["start"]:s_["end"]]
             body = re.sub(r'<Attributes x:id="Presets" pname="[^"]*" dirty="\d"(?:/>|>\s*<Attributes x:id="url"[^>]*/>\s*</Attributes>)',
@@ -565,7 +569,9 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             block = block[:s_["start"]] + body + block[s_["end"]:]
             xml = xml[:start] + block + xml[end:]
             end = start + len(block)
-            report["fx"].append("Main: Pro EQ set (gentle whole-mix tone)" if meq else "Main: Pro EQ set flat (no whole-mix tone needed)")
+            report["fx"].append(("Main: Pro EQ set (gentle whole-mix tone" if meq else
+                                 "Main: Pro EQ set (no whole-mix tone needed") +
+                                f"; low cut {MAIN_LOWCUT:.0f} Hz, 12 dB/oct, to trim inaudible rumble)")
         elif meq:
             report["missing"].append("Main has no Pro EQ: add one between the Compressor and the Limiter and rerun, "
                                      "or load the 'MP Main Tone' preset from the Pro EQ Presets folder")

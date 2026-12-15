@@ -198,7 +198,8 @@ table([
     ["Slot", "Plug-in", "What Mix Prep does with it"],
     ["1", "<b>Binaural Pan</b>", "Stereo width. Set to 100% on the first pass; 'Fine-tune master from an "
                                  "export' then sets the width for the style or the reference track."],
-    ["2", "<b>Pro EQ</b>", "Gentle whole-mix tone toward the Mix style target (within +/-3 dB)."],
+    ["2", "<b>Pro EQ</b>", "Gentle whole-mix tone toward the Mix style target (within +/-3 dB), plus a 40 Hz "
+                           "low cut (12 dB/oct) that trims inaudible sub-bass rumble."],
     ["3", "<b>Compressor</b>", "Glue (1.25:1 to 2:1 by Dynamics) and the makeup gain that drives the "
                                "Limiter when Master for streaming is on."],
     ["4", "<b>Limiter</b>", "Peak catcher at -1 dB, or the streaming limiter (ceiling -1 dB, True Peak on). "
