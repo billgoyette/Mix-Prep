@@ -105,6 +105,9 @@ def color_sends(t, st, squeezed=False):
         add("Exciter", bgv_x)
         add("Double", bgv_d)
     elif t.role in EXCITE_ROLES:
+        from .strategy import bright_excess
+        if bright_excess(t) >= 1.0:
+            return out                        # bright as recorded: no exciter on Auto (pick it by hand if wanted)
         add("Exciter", ac_x if t.role == "acoustic" else (ac_x - 2 if ac_x is not None else None))
     elif t.role == "bass":
         if v == "synth_bass":

@@ -157,6 +157,19 @@ def prio(t):
     return t.info["priority"] + 20 * depth(t)
 
 
+BRIGHT_ROLES = ("acoustic", "mandolin", "banjo", "dobro")
+
+
+def bright_excess(t):
+    """How much brighter than a studio-ready acoustic this part is, in dB (0 = not bright). Acoustic instruments
+    recorded close or with bright mics/preamps carry a lot of 5-18 kHz: compared with the top of their own
+    spectrum (presence 5-9 kHz around -18 dB, air 9-18 kHz around -21 dB of the total in a finished mix)."""
+    if t.role not in BRIGHT_ROLES:
+        return 0.0
+    z = t.zones
+    return max(0.0, z["presence"] + 18.0, z["air"] + 21.0)
+
+
 def _depth_tone(recs, tracks):
     """Soundstage: parts up front a little brighter, parts in back a little warmer (more reverb is in _sends)."""
     for r, t in zip(recs, tracks):
@@ -164,6 +177,8 @@ def _depth_tone(recs, tracks):
         if abs(d) < 0.25 or t.role in ("kick", "bass") or light(t):
             continue
         if d > 0:
+            if bright_excess(t) >= 1.0:
+                continue                          # bright already: up front without more top
             g, f, why = round(1.5 * d, 1), 10000, "Up front: a little brighter and closer"
         else:
             g, f, why = round(2.0 * d, 1), 8000, "In the back: softer top so it sits behind the front parts"
@@ -457,6 +472,14 @@ def plan_track(t, ctx):
     if t.role == "kick":
         r["eq_candidates"].append(dict(freq=400, gain=-3.0, q=1.4, prio=52,
                                        why="Take out the boxy 'cardboard' zone (300-500 Hz); thump below, beater above"))
+    bx = bright_excess(t)
+    if bx >= 1.0:
+        # bright as recorded (close mic, bright mic or preamp): ease the top so it sits like a finished acoustic
+        r["eq_candidates"].append(dict(freq=8000, gain=-round(clamp(bx * 0.7 + 1.0, 1.5, 4.0), 1), q=0.7, shelf=True,
+                                       prio=58, kind="sound",
+                                       why=f"Bright as recorded ({bx:.0f} dB more top than a finished acoustic): "
+                                           f"softer shelf above 8 kHz"))
+        r["_bright"] = True
     if t.role in ("mandolin", "banjo", "acoustic", "dobro") and z["uppermid"] > z["mid"] + 4 and not r["dynamic_eq"]:
         r["dynamic_eq"].append(dict(freq=3000, range_db=-3.0, q=1.2, key="self",
                                     why="Pick harshness in 2-5 kHz rises above the mids on hard strums"))

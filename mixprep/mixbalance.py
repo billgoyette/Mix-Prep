@@ -238,6 +238,8 @@ def balance(tracks, recs, st, prio, pairs=()):
                     continue   # the bass keeps its dip for the kick; extra lows come from the Main EQ shelf
                 if f >= 4000 and _depth(tracks[i]) <= -0.5:
                     continue   # parts placed in back keep their softer top
+                if f >= 4000 and recs[i].get("_bright"):
+                    continue   # bright as recorded: other parts (or the Main EQ) supply the top
                 if len(lifted) >= MAX_LIFTED and tracks[i].name not in lifted:
                     continue   # don't spread the same lift over every part - the Main EQ takes the rest
                 if f >= 8000 and tracks[i].role in ("overheads", "hats") and any(

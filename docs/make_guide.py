@@ -474,6 +474,12 @@ table([
 P("Changing the role or depth of one row of a numbered set (BGV 1, BGV 2...) carries down to the rows "
   "below it that still had the old value, so a whole stack can be set at once. Sliders you haven't touched keep following the Panning strategy and "
   "the roles.")
+P("Bright acoustics", h2)
+P("Acoustic guitars, mandolin, banjo and dobro recorded close, or with a bright mic or preamp, often carry more "
+  "top than a finished mix wants. Mix Prep compares the part's 5-18 kHz with a studio-ready acoustic; when it is "
+  "brighter it gets a gentle shelf cut above 8 kHz (about 1.5-4 dB, half that on Pre-processed parts), keeps its "
+  "top out of the mix-balance lifts and the 'up front' brightening, and gets no automatic Exciter send. The "
+  "report says how much brighter it measured.", note)
 P("Protect", h2)
 P("Depth says where a part sits; Protect says the song can't lose it. A protected part is never cut, turned "
   "down or tucked by the automatic rules:")
