@@ -123,6 +123,18 @@ def _text(plan):
             L.append(f"  Idea - section {t['section']} at {t['at']} has {t['parts']} parts; to thin it for effect try "
                      "dropping or muting: " + ", ".join(t["candidates"]))
     sa = plan.get("send_automation") or {}
+    ar = plan.get("arrangement") or {}
+    if ar.get("mode", "Off") != "Off" and ar.get("elements"):
+        L.append(f"ARRANGEMENT ({ar['mode']}; about {ar.get('limit', 4)} elements at once)")
+        for e in ar["elements"]:
+            L.append(f"  {e['label']}: {', '.join(e['tracks'])}" + (" (protected)" if e["protected"] else ""))
+        for m in ar.get("moves", []):
+            where = f"{m['section']} {m['at']}-{m['to']}" if m["kind"] == "thin" else "whole song"
+            act = f"{m['db']:+.0f} dB" if m["db"] else "suggestion"
+            L.append(f"  {where}: {m['element']} ({', '.join(m['tracks'])}) - {act}; {m['why']}")
+        for x in ar.get("notes", []):
+            L.append(f"  Note: {x}")
+        L.append("")
     if sa.get("lanes"):
         L.append("")
         L.append(f"SEND AUTOMATION ({sa.get('mode')}; offsets from each send level)")
@@ -310,6 +322,40 @@ def _automation_html(plan):
                if thin else ""))
 
 
+def _arrangement_html(plan):
+    ar = plan.get("arrangement") or {}
+    if ar.get("mode", "Off") == "Off" or not ar.get("elements"):
+        return ""
+    lim = ar.get("limit", 4)
+    els = "".join(f"<tr><td><b>{_e(e['label'])}</b>{' <span class=tag>protected</span>' if e['protected'] else ''}"
+                  f"</td><td>{_e(', '.join(e['tracks']))}</td></tr>" for e in ar["elements"])
+    secs = "".join(f"<tr><td>{_e(s['label'])}</td><td>{_e(s['at'])}</td><td class=n>{s['typical']}"
+                   f"{' (peak ' + str(s['peak']) + ')' if s['peak'] != s['typical'] else ''}"
+                   f"{' <b>· over</b>' if s['peak'] > lim else ''}</td><td>{_e(', '.join(s['elements']))}</td></tr>"
+                   for s in ar.get("sections", []))
+    mv = ""
+    for m in ar.get("moves", []):
+        what = (f"pulled back {m['db']:.0f} dB" if m["db"] else "try pulling it back or muting it") if m["kind"] == "thin" \
+            else (f"ducked {m['db']:.0f} dB while the lead sings" if m["db"] else "try ducking it while the lead sings, "
+                  "or keep it to the gaps")
+        when = (f"{m['section']} {m['at']}-{m['to']}" if m["kind"] == "thin" else "whole song")
+        mv += (f"<tr><td>{_e(when)}</td><td><b>{_e(m['element'])}</b><div class=why>{_e(', '.join(m['tracks']))}</div>"
+               f"</td><td>{_e(what)}<div class=why>{_e(m['why'])}</div></td></tr>")
+    notes = "".join(f"<li>{_e(x)}</li>" for x in ar.get("notes", []))
+    how = {"Suggest": "Suggestions only - nothing is changed.",
+           "Gentle": "Written as volume automation: the parts sink back about 6 dB instead of vanishing.",
+           "Mute": "Written as volume automation: the parts drop out (-40 dB) - easy to see and undo in the lane."}
+    return (f"<h2>Arrangement</h2><p class=meta>The ear follows about {lim} things at once (Owsinski's five "
+            "arrangement elements: foundation, pad, rhythm, lead, fills). Parts playing the same rhythm count as one "
+            f"element. {_e(how.get(ar['mode'], ''))} Protected tracks are never pulled back.</p>"
+            f"<h4>Elements</h4><table><tr><th>Element</th><th>Tracks</th></tr>{els}</table>"
+            + (f"<h4>By section</h4><table><tr><th>Section</th><th>At</th><th class=n>Elements at once</th>"
+               f"<th>Playing most of the section</th></tr>{secs}</table>" if secs else "")
+            + (f"<h4>Moves</h4><table><tr><th>Where</th><th>Element</th><th>What</th></tr>{mv}</table>"
+               if mv else f"<p>Never more than {lim} elements at once - nothing to thin.</p>")
+            + (f"<h4>Arrangement notes</h4><ul>{notes}</ul>" if notes else ""))
+
+
 def _sendauto_html(plan):
     sa = plan.get("send_automation") or {}
     if not sa.get("lanes"):
@@ -449,7 +495,8 @@ a{{color:var(--acc)}} code{{font-size:12px}} .inserts{{font-size:13px;margin:4px
 <span>Feel <b>{_e(st['feel'])}</b></span><span>Vocal <b>{_e(st['vocal'])}</b></span><span>Panning <b>{_e(st['panning'])}</b></span>
 <span>Space <b>{_e(st['space'])}</b></span><span>Delay <b>{_e(st['delay'])}</b></span>
 <span>Mix style <b>{_e((plan.get('mix_balance') or {}).get('style', ''))}</b></span>
-<span>Tempo <b>{_e(plan['bpm'] or '?')}</b> BPM ({_e(plan['bpm_source'])})</span></p>
+<span>Tempo <b>{_e(plan['bpm'] or '?')}</b> BPM ({_e(plan['bpm_source'])})</span>
+{('<span>Snapshot <b>' + _e(st['snapshot']) + '</b>' + (' - ' + _e(st.get('snapshot_notes')) if st.get('snapshot_notes') else '') + '</span>') if st.get('snapshot') else ''}</p>
 <p class=meta>A starting point from the analysis, meant to be adjusted by ear. Chain order per track: HPF → Comp 1 → EQ → Comp 2 →
 Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate, Comp 1 and EQ are in each track's Fat Channel preset.</p>
 
@@ -465,6 +512,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {_balance_html(plan)}
 {_timefit_html(plan)}
 {_automation_html(plan)}
+{_arrangement_html(plan)}
 {_sendauto_html(plan)}
 {_normalize_html(plan)}
 {_mono_master_html(plan)}

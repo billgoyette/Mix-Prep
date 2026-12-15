@@ -522,6 +522,32 @@ table([
 P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
 
+P("Thin the arrangement", h2)
+P("The ear follows about four things at once; past that a mix turns to mush, however well each part is EQ'd. Mix "
+  "Prep sorts the tracks into the five arrangement elements producers use (Bobby Owsinski's model): "
+  "<b>Foundation</b> (drums and bass), <b>Pad</b> (sustained parts), <b>Rhythm</b> (parts playing against the "
+  "foundation), <b>Lead</b> (the vocal and the harmonies sung with it) and <b>Fills</b> (answers between the lead "
+  "lines). Parts playing the same rhythm count as one element: a doubled guitar, a vocal with its harmonies, a "
+  "choir stack. Then it counts the elements bar by bar.")
+bullets([
+    "Over four at once, it picks what to pull back: a second part of the same kind first, then the last part to "
+    "come in (builds add one element at a time), then the part set furthest back and quietest. The lead, the "
+    "foundation and every <b>Protected</b> track are never touched.",
+    "Choices are made per section, so a part is pulled back for the whole crowded stretch, not bar by bar.",
+    "Fills belong in the gaps: a fill that plays over the singing most of the time is ducked while the lead sings.",
+    "Arrangement notes point out the classic contrasts: a busy intro, choruses no bigger than the verses, a second "
+    "verse that adds nothing, a last chorus no bigger than the others.",
+    "<b>Thin the arrangement</b>: <i>Off</i>; <i>Suggest</i> (the default - the report lists the moves, nothing "
+    "changes); <i>Gentle</i> (written as volume automation, the part sinks about 6 dB); <i>Mute</i> (the part drops "
+    "out, -40 dB in the lane, easy to see and undo). Gentle and Mute write the moves even with Volume automation off.",
+], numbered=False)
+P("Snapshots", h2)
+P("Mix Prep gives the same result every time for the same tracks and settings, so you can experiment freely. When "
+  "you like a version, type a <b>Name</b> and <b>Notes</b> in the Snapshots row and click <b>Save snapshot</b>: "
+  "every setting and every track's role, pan, depth, Protect, Pre-processed and Color is saved, with a copy of the "
+  "latest report beside it (in Mix Prep\\Snapshots next to the stems). Pick one under <b>Saved</b> and click "
+  "<b>Load snapshot</b> to put it all back, then Analyze to rebuild that mix. The report shows which snapshot it "
+  "was made from.")
 P("Song sections from the Arranger Track", h2)
 P("If the song has sections on its Arranger Track (Intro, Verse 1, Chorus, Bridge, Outro...), Mix Prep uses "
   "their names and times instead of guessing sections from the audio. Sections named Chorus (or Refrain, Hook) "

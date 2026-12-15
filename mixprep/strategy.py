@@ -44,6 +44,7 @@ DRUM_SOURCES = ["Auto-detect", "Raw (multitrack)", "Already processed"]
 DRUM_ROLES = ("kick", "snare", "toms", "overheads", "hats", "room", "drums")
 SEND_AUTO = ["Off", "Gentle", "Normal", "Strong"]
 from .color import COLOR, COLOR_WHEN  # noqa: E402
+from .arrange import THIN  # noqa: E402
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
@@ -51,7 +52,7 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
                 normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
                 eq_amount=100, comp_amount=100,
-                main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
+                main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", thin="Suggest", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
                 send_swells=True)
 
@@ -1286,14 +1287,19 @@ def build_plan(result, settings):
         r.pop("eq_candidates", None)
         r.pop("eq_overflow", None)
     from .automation import plan_automation
-    automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm)
+    from .arrange import plan_arrangement
+    arrangement = plan_arrangement(tracks, recs, st, result["sections"], depth, bpm)
+    automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm,
+                                 extra=arrangement.pop("offsets", {}))
+    if arrangement["mode"] != "Off":
+        automation["thin"] = []           # the arrangement section replaces the old 'ideas to thin' list
     from .sendauto import plan_sends
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, arrangement=arrangement, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 
