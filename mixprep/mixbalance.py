@@ -237,8 +237,20 @@ def balance(tracks, recs, st, prio, pairs=()):
                     return tracks[i].role in ("pad", "organ", "strings", "choir") or tracks[i].m.get("transient_db", 10) < 6
                 cands = [i for i in cands if not _held(i)] + [i for i in cands if _held(i)]
             lifted = log.get((f, "lift"), set())
-            from .strategy import depth as _depth, light as _light
+            from .strategy import depth as _depth, light as _light, TRANSIENT_ROLES
+
+            def _sustained(i):
+                return not (tracks[i].role in TRANSIENT_ROLES or tracks[i].info["family"] == "drums")
+            if f < 8000:
+                # Moulton's spectral management: the most important part claims the octave, so sustained parts
+                # are offered the lift in priority order...
+                cands = sorted(cands, key=lambda i: (not _sustained(i), -prio(tracks[i])))
             for i in cands:
+                if f < 8000 and _sustained(i) and any(
+                        j != i and _sustained(j) and prio(tracks[j]) > prio(tracks[i]) and any(
+                            c["gain"] >= 1.0 and not c.get("shelf") and abs(math.log2(c["freq"] / f)) < 0.5
+                            for c in recs[j]["eq_candidates"]) for j in range(len(tracks))):
+                    continue   # ...and a less important sustained part doesn't boost where it does (masking)
                 if _light(tracks[i]):
                     continue   # already-processed drums keep their printed tone
                 if tracks[i].role == "bass" and f <= 125:

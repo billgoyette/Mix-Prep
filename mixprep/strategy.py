@@ -319,7 +319,7 @@ def _comp1(t, st, bpm):
         gr *= 0.6
     ratio = 2.0 if spread < 6 else 3.0 if spread < 10 else 4.0 if spread < 15 else 5.0
     ratio += {"Light": -1.0, "Natural": -0.5, "Balanced": 0, "Controlled": 1.0, "Punchy": 0.5}[dyn]
-    ratio = clamp(ratio, 1.5, 8)
+    ratio = clamp(ratio, 1.5, 5)          # Moulton: 5:1 is about the most a compressor should do
     squeezed = pre_squeezed(t, st)
     if squeezed:        # already squeezed at tracking: gentle leveling only, slower attack keeps what's left of the attack
         # a touch more when it still moves around a lot (light tracking compression didn't catch it all)
@@ -345,7 +345,7 @@ def _comp1(t, st, bpm):
         rel = {"Laid-back": 250, "Steady": 160, "Driving": 110}[st["feel"]]
     if t.role in ("pad", "organ", "strings", "choir"):
         rel *= 1.6
-    rel = clamp(rel, 40, 800)
+    rel = clamp(rel, 50, 800)             # Moulton: attack and release both under 50 ms modulate the audio
     return dict(threshold=round(thr, 1), ratio=round(ratio, 1), attack=round(att / 1000, 4),
                 release=round(rel / 1000, 3), gain=round(gr * 0.5, 1), gr=gr, squeezed=squeezed)
 
@@ -573,6 +573,43 @@ def _throttle_eq(tracks, recs, st):
             if abs(rg) >= 1.0:
                 dyn.append(dict(d, range_db=round(rg, 1)))
         r["dynamic_eq"] = dyn
+
+
+def _octave(f):
+    return int(math.floor(math.log2(max(f, 20) / 22.0)))       # ~22-44, 44-88 ... 5.6-11k, 11-22k
+
+
+TRANSIENT_ROLES = ("snare", "toms", "hats", "shaker", "tambourine", "percussion", "kick")
+
+
+def spectral_manage(recs, tracks):
+    """Dave Moulton's spectral management: rank the parts, let the most important claim the octaves it boosts,
+    and move a lower part's boost to the next octave over instead of boosting in the same place. A short,
+    percussive part and a sustained part can share an octave without masking, so they don't move. Kick/bass
+    pairing moves, shelves and locked balance moves are left alone."""
+    order = sorted(range(len(recs)), key=lambda i: -prio(tracks[i]))
+    claims = {}                                    # octave -> (prio, transient?)
+    for i in order:
+        t, r = tracks[i], recs[i]
+        tr = t.role in TRANSIENT_ROLES or t.info["family"] == "drums"
+        for c in r.get("eq_candidates", []):
+            if c["gain"] < 1.0 or c.get("shelf") or c.get("locked") or not (250 <= c["freq"] <= 11000):
+                continue
+            o = _octave(c["freq"])
+            held = claims.get(o)
+            if held and held[1] == tr and held[0] > prio(t) and c.get("moved") is None:
+                for step in ((1, -1) if c["freq"] >= 2000 else (-1, 1)):
+                    if o + step not in claims and 250 <= c["freq"] * 2 ** step <= 11000:
+                        c["why"] = (c.get("why", "") + f" (moved from {fmt_hz(c['freq'])}: a more important part "
+                                    f"boosts there)").strip()
+                        c["freq"] = round(c["freq"] * 2 ** step)
+                        c["moved"] = step
+                        o += step
+                        break
+                else:
+                    c["gain"] = round(c["gain"] * 0.5, 1)
+                    c["why"] = c.get("why", "") + " (halved: the octaves around it belong to more important parts)"
+            claims.setdefault(o, (prio(t), tr))
 
 
 def _assign_fat_eq(r):
@@ -1342,6 +1379,7 @@ def build_plan(result, settings):
     time_fit = fit_in_time(tracks, recs, st, prio_label)
     _throttle_eq(tracks, recs, st)
     mix_balance = balance(tracks, recs, st, prio, pairs)
+    spectral_manage(recs, tracks)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
         r.setdefault("ducking", [])

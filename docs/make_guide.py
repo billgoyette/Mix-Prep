@@ -622,6 +622,15 @@ table([
                 "the duck falls back to the Compressor: 2:1, attack 1 ms, a release that follows the kick's "
                 "ring (50-150 ms), about 1-1.5 dB per hit. Its sidechain filter passes only 30-150 Hz (40-120 Hz when the key is a full drum mix), so only the kick's low end triggers it. More than that and the bass loses its body. Kick loses some "
                 "'cardboard' around 400 Hz, bass some mud around 250 Hz (not on already-processed drums)."],
+    ["Spectral management", "After Dave Moulton: the most important parts claim the octaves they're boosted in. "
+                            "When the mix needs a lift in the mids or presence, the lead and other front parts get "
+                            "it first, and a less important sustained part doesn't add a boost in the same octave "
+                            "(it would mask the part in front). Drums and other short, percussive parts can share an "
+                            "octave with a sustained part, because they don't mask each other the same way. Other "
+                            "boosts that would collide move to the next octave over."],
+    ["Compressor limits", "Also after Moulton: ratios stay at 5:1 or less, and every compressor with an attack "
+                          "under 50 ms gets a release of at least 50 ms, so the compressor doesn't follow the "
+                          "waveform itself and add low-frequency distortion."],
     ["Mic pairs", "Kick In/Out, Snare Top/Bottom, DI/Amp and similar pairs are treated as one instrument. "
                   "Polarity and timing are checked and written into the song (polarity flip, track delay)."],
     ["Drum balance", "Kick and snare level-matched, toms to the snare, overheads set the cymbals, "
