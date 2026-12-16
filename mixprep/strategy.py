@@ -569,7 +569,7 @@ def _throttle_eq(tracks, recs, st):
         r["eq_candidates"] = keep
         dyn = []
         for d in r.get("dynamic_eq", []):
-            rg = d["range_db"] * amt * (0.5 if pre and d.get("key") == "self" else 1.0)
+            rg = d["range_db"] if d.get("kick_duck") else d["range_db"] * amt * (0.5 if pre and d.get("key") == "self" else 1.0)
             if abs(rg) >= 1.0:
                 dyn.append(dict(d, range_db=round(rg, 1)))
         r["dynamic_eq"] = dyn
@@ -658,15 +658,27 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                     thr = round(clamp(a.m["level_p98"] - 10, -50, -6), 1)
                 # a full drum mix as the key: narrow the filter so snare/tom body can't trigger the duck
                 lo, hi = (40.0, 120.0) if a.role == "drums" or light(a) else (30.0, 150.0)
-                rb["ducking"] = rb.get("ducking", []) + [dict(
+                # first choice: a Pro EQ dynamic band on the bass at the kick's note, keyed from the kick - only
+                # the boom steps aside, the bass's pick and note definition are untouched
+                kf = a.m.get("low_peak_hz") or 60.0
+                kf = round(clamp(kf, 45, 100))
+                rng = {"Light": -1.5, "Punchy": -2.5}.get(st.get("dynamics"), -2.0)
+                kthr = round(clamp((hp if hp > -100 else a.m["level_p98"] - 4) - 6, -60, -6), 1)
+                rb["dynamic_eq"].append(dict(freq=kf, range_db=rng, q=1.4, key=a.name, kick_duck=True,
+                                             threshold=kthr,
+                                             why=f"Kick key trick: the bass dips about {-rng:g} dB around "
+                                                 f"{fmt_hz(kf)} on each kick hit, keeping its body and attack "
+                                                 f"(bass sounding on {c['score'] * 100:.0f}% of kick hits)"))
+                # fallback if the bass's Pro EQ is busy with its own fixes
+                rb["_kick_comp"] = dict(
                     source=a.name, plugin="Compressor (sidechain from kick)",
                     comp=dict(threshold=thr, ratio=2.0, knee=3.0, attack_ms=1.0, release_ms=rel, makeup=0.0,
                               sc_filter=True, sc_low=lo, sc_high=hi, lookahead=True, mix=1.0),
                     setting=f"Threshold {thr} dB, 2:1, attack 1 ms, release {rel} ms (follows the kick's decay), "
                             f"look ahead, sidechain filter {lo:.0f}-{hi:.0f} Hz (only the kick's low end triggers "
                             f"it); about {target:g} dB on a typical kick hit - gentle, so the bass keeps its body",
-                    why=f"Bass is sounding on {c['score'] * 100:.0f}% of kick hits at 40-125 Hz")]
-                shown.append(dict(c, action=f"Duck {b.name} from {a.name} (sidechain)"))
+                    why=f"Bass is sounding on {c['score'] * 100:.0f}% of kick hits at 40-125 Hz")
+                shown.append(dict(c, action=f"Duck {b.name}'s low end from {a.name} (Pro EQ keyed from the kick)"))
             continue
         if c["score"] < 0.35:
             continue
@@ -842,15 +854,24 @@ def _proeq_plans(r, t, tracks_by_name):
                             threshold=round(clamp(t.m["level_p50"] - 8, -60, -10), 1), range=d["range_db"], why=d["why"]))
         else:
             src = tracks_by_name.get(d["key"])
-            thr = round(clamp((src.m["level_p50"] if src else t.m["level_p50"]) - 8, -60, -10), 1)
+            thr = d.get("threshold") or round(clamp((src.m["level_p50"] if src else t.m["level_p50"]) - 8, -60, -10), 1)
             keyed.setdefault(d["key"], []).append(dict(freq=round(d["freq"]), gain=0.0, q=d["q"], dynamic=True,
                                                        threshold=thr, range=d["range_db"], why=d["why"]))
     from .proeq import assign_bands
     plans = []
+    # the kick key trick shares the track's own Pro EQ when its fixes are all static (static bands ignore
+    # the sidechain), so one Pro EQ keyed from the kick does both jobs
+    kick_keys = [d["key"] for d in r["dynamic_eq"] if d.get("kick_duck")]
+    if own and kick_keys and not any(m.get("dynamic") for m in own) and len(own) + len(keyed[kick_keys[0]]) <= 6:
+        own.sort(key=lambda m: (not m.get("shelf"), m["freq"]))
+        bands = assign_bands(keyed.pop(kick_keys[0]) + own)
+        plans.append(dict(kind="Fix + duck from " + kick_keys[0], sidechain=kick_keys[0], bands=bands, merged=True))
+        own = []
     if own:
         own.sort(key=lambda m: (not m.get("shelf"), not m.get("dynamic"), m["freq"]))
         plans.append(dict(kind="Fix", sidechain=None, bands=assign_bands(own)))
-    for k, moves in keyed.items():
+    kick_keys = {d["key"] for d in r["dynamic_eq"] if d.get("kick_duck")}
+    for k, moves in sorted(keyed.items(), key=lambda kv: kv[0] not in kick_keys):
         plans.append(dict(kind="Duck from " + k, sidechain=k, bands=assign_bands(moves)))
     return plans
 
@@ -1323,8 +1344,17 @@ def build_plan(result, settings):
     mix_balance = balance(tracks, recs, st, prio, pairs)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
-        # one Compressor per channel: a duck wins over Comp 2 (Fat Channel already levels the track)
         r.setdefault("ducking", [])
+        if r.get("_kick_comp"):
+            busy = any(not p["sidechain"] for p in _proeq_plans(r, t, {x.name: x for x in tracks}))
+            # (a merged Fix + kick plan has a sidechain, so it isn't "busy")
+            if busy:
+                r["dynamic_eq"] = [d for d in r["dynamic_eq"] if not d.get("kick_duck")]
+                r["ducking"].insert(0, r["_kick_comp"])
+                r["notes"].append("Pro EQ is busy with this track's own fixes, so the kick duck uses the "
+                                  "Compressor instead (2:1, gentle)")
+        r.pop("_kick_comp", None)
+        # one Compressor per channel: a duck wins over Comp 2 (Fat Channel already levels the track)
         ducks = [d for d in r["ducking"] if d.get("comp")]
         r["ducking"] = ducks[:1] + [d for d in r["ducking"] if not d.get("comp")]
         c2 = None if ducks or light(t) else _comp2_text(t, st, bpm)
@@ -1338,7 +1368,7 @@ def build_plan(result, settings):
                                     setting=c2[1] if c2 else "Off", why="" if c2 else "Not needed for this role/dynamics"))
         # one Pro EQ per channel: its own fixes first; a vocal-keyed EQ only when there is nothing to fix
         plans = _proeq_plans(r, t, {x.name: x for x in tracks})
-        own = [p for p in plans if not p["sidechain"]]
+        own = [p for p in plans if not p["sidechain"] or p.get("merged")]
         keep = own[:1] or plans[:1]
         dropped = [p for p in plans if p not in keep]
         if dropped:

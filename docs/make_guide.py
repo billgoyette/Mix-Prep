@@ -145,7 +145,7 @@ table([
 ], [0.5, 1.2, 4.9])
 bullets([
     "Leave the plug-ins at their defaults. Mix Prep overwrites every setting and names the preset "
-    "(MP VOX, MP Bass - Duck from Kick...). Slots it doesn't need are set neutral, never removed.",
+    "(MP VOX, MP Bass - EQ Fix duck from Kick...). Slots it doesn't need are set neutral, never removed.",
     "If a track needs more than you gave it (a second Compressor, say), the report's 'Studio Pro song' "
     "section says <i>VOX: needs 1 Compressor more</i>. Add it and run again.",
     "Your own plug-ins (Vocal Strip, amp sims, third-party EQs) can stay in other slots; Mix Prep leaves "
@@ -614,12 +614,13 @@ table([
     ["Chain per track", "HPF, Comp 1, EQ, Comp 2, Transient / Sibilance / Harshness, Mod FX, Delay, Reverb, "
                         "Pan, Level. HPF, gate, Comp 1 and EQ live in the Fat Channel."],
     ["Low end", "Only kick and bass own the lows. Everything else gets as much high-pass as it can take, "
-                "and a low shelf where it overlaps them. Bass is matched to the kick and ducked by it "
-                "(sidechain on the bass Compressor, its sidechain filter passing only 30-150 Hz - 40-120 Hz when "
-                "the key is a full drum mix - so only the kick's low end triggers it). The duck is gentle: 2:1, attack "
-                "1 ms, a release that follows how long the kick's low end rings (50-150 ms), and a threshold "
-                "worked out from the kick's hits so a typical hit takes about 1-1.5 dB off the bass. More "
-                "than that and the bass loses its body. Kick loses some "
+                "and a low shelf where it overlaps them. Bass is matched to the kick and ducked by it. The duck is the kick key trick: a Pro EQ "
+                "dynamic band on the bass at the kick's note (about 45-100 Hz, Q 1.4), keyed from the kick, "
+                "dipping about 2 dB on each hit (1.5 dB on Light, 2.5 dB on Punchy). Only the boom steps "
+                "aside; the bass's pick and note definition aren't touched. Static fixes share that Pro EQ, "
+                "since they ignore the sidechain. If the bass's Pro EQ already has a dynamic band of its own, "
+                "the duck falls back to the Compressor: 2:1, attack 1 ms, a release that follows the kick's "
+                "ring (50-150 ms), about 1-1.5 dB per hit. Its sidechain filter passes only 30-150 Hz (40-120 Hz when the key is a full drum mix), so only the kick's low end triggers it. More than that and the bass loses its body. Kick loses some "
                 "'cardboard' around 400 Hz, bass some mud around 250 Hz (not on already-processed drums)."],
     ["Mic pairs", "Kick In/Out, Snare Top/Bottom, DI/Amp and similar pairs are treated as one instrument. "
                   "Polarity and timing are checked and written into the song (polarity flip, track delay)."],
