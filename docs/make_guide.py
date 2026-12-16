@@ -441,6 +441,17 @@ bullets([
     "Mono: how much is lost folded to mono, and whether the low end is centered.",
     "With a reference loaded, its loudness, LRA and width side by side with yours.",
 ], numbered=False)
+P("Checking the mix by ear", h2)
+P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
+bullets([
+    "Mix at a low level most of the time, and switch between low and louder levels often. A balance that holds "
+    "up quiet holds up everywhere.",
+    "Check the bass, kick and vocal levels on small, plain speakers (laptop or computer speakers) - ones that "
+    "don't flatter the mix.",
+    "Don't listen to one part soloed for long; judge it in the mix.",
+    "Take breaks, and come back to the mix the next day with fresh ears.",
+    "Listen from the next room and in the car before you call it done.",
+], numbered=False)
 P("Lead vocal brightness without the harshness", h2)
 P("A vocal can be fine when sung softly and piercing when pushed. Mix Prep looks for a 2.5-5 kHz band that grows "
   "faster than the mids on the loud notes, and for steady resonances there, and handles both with a dynamic "
