@@ -616,7 +616,10 @@ table([
     ["Low end", "Only kick and bass own the lows. Everything else gets as much high-pass as it can take, "
                 "and a low shelf where it overlaps them. Bass is matched to the kick and ducked by it "
                 "(sidechain on the bass Compressor, its sidechain filter passing only 30-150 Hz - 40-120 Hz when "
-                "the key is a full drum mix - so only the kick's low end triggers it). Kick loses some "
+                "the key is a full drum mix - so only the kick's low end triggers it). The duck is gentle: 2:1, attack "
+                "1 ms, a release that follows how long the kick's low end rings (50-150 ms), and a threshold "
+                "worked out from the kick's hits so a typical hit takes about 1-1.5 dB off the bass. More "
+                "than that and the bass loses its body. Kick loses some "
                 "'cardboard' around 400 Hz, bass some mud around 250 Hz (not on already-processed drums)."],
     ["Mic pairs", "Kick In/Out, Snare Top/Bottom, DI/Amp and similar pairs are treated as one instrument. "
                   "Polarity and timing are checked and written into the song (polarity flip, track delay)."],

@@ -641,18 +641,30 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
             continue  # handled as a mic pair
         if c.get("kind") == "kick_bass":
             if c["score"] > 0.35 and a.name == duck_kick and not rb.get("helper_bass"):
-                bpm = st.get("_bpm")
-                rel = round(clamp(note_ms(bpm, 0.25) * 0.6, 50, 120)) if bpm else 80
-                thr = round(clamp(a.m["level_p98"] - 10, -50, -6), 1)
+                # gentle by design: 2:1 for 1-2 dB, so the bass keeps its body. The release follows how long
+                # the kick's low end rings, not the tempo (a tempo-timed release is the pumping sound)
+                target = 1.5 if st.get("dynamics") == "Punchy" else 1.0 if st.get("dynamics") == "Light" else 1.25
+                dec = a.m.get("low_decay_ms", 0.0)
+                if dec > 0:
+                    rel = round(clamp(dec * 1.2, 50, 150))
+                else:
+                    bpm = st.get("_bpm")
+                    rel = round(clamp(note_ms(bpm, 0.25) * 0.6, 50, 120)) if bpm else 80
+                hp = a.m.get("low_hit_peak_db", -120.0)
+                if hp > -100:
+                    # at 2:1 a hit 2x target over the threshold gives the target reduction
+                    thr = round(clamp(hp - 2 * target, -60, -3), 1)
+                else:
+                    thr = round(clamp(a.m["level_p98"] - 10, -50, -6), 1)
                 # a full drum mix as the key: narrow the filter so snare/tom body can't trigger the duck
                 lo, hi = (40.0, 120.0) if a.role == "drums" or light(a) else (30.0, 150.0)
                 rb["ducking"] = rb.get("ducking", []) + [dict(
                     source=a.name, plugin="Compressor (sidechain from kick)",
-                    comp=dict(threshold=thr, ratio=4.0, knee=3.0, attack_ms=1.0, release_ms=rel, makeup=0.0,
+                    comp=dict(threshold=thr, ratio=2.0, knee=3.0, attack_ms=1.0, release_ms=rel, makeup=0.0,
                               sc_filter=True, sc_low=lo, sc_high=hi, lookahead=True, mix=1.0),
-                    setting=f"Threshold {thr} dB, 4:1, attack 1 ms, release {rel} ms, look ahead, sidechain filter "
-                            f"{lo:.0f}-{hi:.0f} Hz (only the kick's low end triggers it); "
-                            f"adjust threshold for 2-3 dB reduction on kick hits",
+                    setting=f"Threshold {thr} dB, 2:1, attack 1 ms, release {rel} ms (follows the kick's decay), "
+                            f"look ahead, sidechain filter {lo:.0f}-{hi:.0f} Hz (only the kick's low end triggers "
+                            f"it); about {target:g} dB on a typical kick hit - gentle, so the bass keeps its body",
                     why=f"Bass is sounding on {c['score'] * 100:.0f}% of kick hits at 40-125 Hz")]
                 shown.append(dict(c, action=f"Duck {b.name} from {a.name} (sidechain)"))
             continue

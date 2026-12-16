@@ -221,6 +221,10 @@ def analyse_track(path, role=None, timeline=None):
     kb = (f >= 40) & (f <= 110)
     t.m["low_peak_hz"] = float(f[kb][np.argmax(t.ltas_db[kb])]) if kb.any() else 0.0
 
+    # low-end hits at 1 ms resolution (kick-to-bass duck): the typical hit's peak through a 40-125 Hz
+    # sidechain filter, and how long it takes to fall 10 dB
+    t.m["low_hit_peak_db"], t.m["low_decay_ms"] = _low_hits(x, sr)
+
     # onset envelope (for tempo and kick/bass timing)
     flux = np.maximum(np.diff(db(bands + 1e-12), axis=1), 0).sum(axis=0)
     t.onset = np.concatenate([[0], flux]).astype(np.float32)
@@ -601,3 +605,32 @@ def analyse_folder(folder, files, progress=None, overrides=None, arranger=None, 
     bpm = estimate_tempo(tracks)
     return dict(tracks=tracks, sections=sections, activity=act_map, block_s=block_s,
                 conflicts=conflicts, bpm_estimate=bpm, skipped=skipped, pairs=pairs)
+
+
+def _low_hits(x, sr):
+    mono = x.mean(axis=1) if x.ndim > 1 else x
+    sos = signal.butter(2, [40 / (sr / 2), 125 / (sr / 2)], btype="band", output="sos")
+    y = np.abs(signal.sosfilt(sos, mono))
+    step = max(1, int(sr / 1000))
+    n = len(y) // step
+    if n < 50:
+        return -120.0, 0.0
+    env = y[:n * step].reshape(n, step).max(axis=1)              # 1 ms peak envelope
+    from scipy.ndimage import maximum_filter1d
+    env = maximum_filter1d(env, 13)                               # peak hold over one 40 Hz cycle
+    e = 20 * np.log10(env + 1e-9)
+    top = np.percentile(e, 99.5)
+    pk, _ = signal.find_peaks(e, height=top - 12, distance=80)     # hits at least 80 ms apart
+    if len(pk) < 4:
+        return -120.0, 0.0
+    peaks = e[pk]
+    decays = []
+    for i in pk:
+        j = i + 1
+        lim = min(len(e), i + 400)
+        while j < lim and e[j] > e[i] - 10:
+            j += 1
+        if j < lim:
+            decays.append(j - i)
+    return float(np.median(peaks)), float(np.median(decays)) if decays else 0.0
+
