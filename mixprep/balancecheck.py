@@ -266,3 +266,116 @@ def html(bc, esc):
             f"{ap}<table><tr><th>Part</th><th>Heard</th><th>Disappears with a pull of</th>"
             f"<th>Masks a more important part with a lift of</th><th>Share of the mix</th><th>Flags</th></tr>"
             f"{rows}</table>" + (f"<p><b>Loudness vs importance</b></p><ul>{inv}</ul>" if inv else ""))
+
+
+# ---------------------------------------------------------------- Mono first: balance in mono, pan out, trim
+# Studio Pro channels use a -3 dB (constant power) pan law; stereo channels pan as a balance control.
+SPEAKER_FLOOR = 0.25     # two speakers reach both ears: even hard-panned parts still mask each other a little
+
+
+def _lr(t, pan):
+    """Amplitude share of a part in the left and right speaker (squares sum to 1)."""
+    p = max(-100.0, min(100.0, float(pan))) / 100.0
+    if getattr(t, "is_stereo", False):
+        l, r = (1.0 if p <= 0 else 1.0 - p), (1.0 if p >= 0 else 1.0 + p)
+        s = l + r
+        return np.sqrt(l / s), np.sqrt(r / s)
+    th = (p + 1) * np.pi / 4
+    return float(np.cos(th)), float(np.sin(th))
+
+
+def _corr(t):
+    return float(np.clip(t.m.get("correlation", 1.0), 0.0, 1.0)) if getattr(t, "is_stereo", False) else 1.0
+
+
+def _overlap(ti, pi, tj, pj):
+    li, ri = _lr(ti, pi)
+    lj, rj = _lr(tj, pj)
+    raw = (li * lj + ri * rj) ** 2
+    raw *= 0.6 + 0.4 * min(_corr(ti), _corr(tj))       # a wide, decorrelated pair crowds the centre less
+    return SPEAKER_FLOOR + (1 - SPEAKER_FLOOR) * raw
+
+
+def _mono_factor(t, pan):
+    """Level in the mono fold-down relative to the part centred (1.0); hard-panned mono parts give 0.5 (-3 dB)."""
+    l, r = _lr(t, pan)
+    return (1 + 2 * _corr(t) * l * r) / 2 * (2 / (1 + _corr(t)))
+
+
+def pan_out(tracks, recs, automation=None, max_db=1.5):
+    """Mono first: the levels were set with every part in the middle (the worst case for masking). Panning a part
+    away from the others unmasks it; trim it by just enough (<= max_db) that it's no more audible than in that mono
+    balance - but never so far that it fades in the mono fold-down. Returns the report and {name: trim dB}."""
+    from .strategy import protected
+    parts, n, dt = mix_model(tracks, recs, automation)
+    idx = sorted(parts)
+    sl = slice(0, n, STEP)
+    P = {i: parts[i][0][:, sl] for i in idx}
+    pan = {i: recs[i].get("pan", 0) for i in idx}
+    T = sum(P.values())
+    rows, trims = [], {}
+    for i in idx:
+        t = tracks[i]
+        a = t.frame_active[:n][sl]
+        if a.sum() < 20:
+            continue
+        Pi = P[i][:, a]
+        live = _live(Pi)
+        Rc = (T - P[i])[:, a]                                                    # everything in the middle
+        Rs = sum(P[j][:, a] * _overlap(t, pan[i], tracks[j], pan[j]) for j in idx if j != i)
+        mi = _mono_factor(t, pan[i])
+        Rm = sum(P[j][:, a] * _mono_factor(tracks[j], pan[j]) for j in idx if j != i)
+        h_c = _share(Pi, Rc, live)
+        h_s = _share(Pi, Rs, live)
+        h_m = _share(Pi * mi, Rm, live)
+        trim = 0.0
+        if abs(pan[i]) >= 15 and t.role != "lead_vocal" and not protected(t) and h_s > h_c + 0.03:
+            for k in range(1, int(max_db / 0.25) + 1):
+                g = 10 ** (-0.25 * k / 10)
+                if _share(Pi * g, Rs, live) <= h_c + 0.01:
+                    trim = -0.25 * k
+                    break
+            else:
+                trim = -max_db
+            # keep it alive in mono: don't trim below 60% of its centred audibility in the fold-down
+            while trim < 0 and _share(Pi * mi * 10 ** (trim / 10), Rm, live) < 0.6 * h_c:
+                trim += 0.25
+            trim = round(trim, 2)
+            if trim < 0:
+                trims[t.name] = trim
+        h_s2 = _share(Pi * 10 ** (trim / 10), Rs, live)
+        if abs(pan[i]) < 15:
+            continue                                   # centred parts: nothing changes when the others pan out
+        rows.append(dict(name=t.name, pan=round(float(pan[i])), centred=round(h_c * 100), stereo=round(h_s2 * 100),
+                         stereo_before=round(h_s * 100), mono=round(_share(Pi * mi * 10 ** (trim / 10), Rm, live) * 100),
+                         trim=trim, mono_gone=_share(Pi * mi * 10 ** (trim / 10), Rm, live) < GONE <= h_c))
+    return dict(rows=rows, trims=trims), trims
+
+
+def mono_first_text(mf):
+    if not mf:
+        return []
+    L = ["", "MONO FIRST: balanced with every part in the middle, then panned out (-3 dB pan law); "
+             "centred parts are unchanged",
+         "  part (pan): heard all centred | heard in stereo, before -> after the trim | heard in the mono fold-down"
+         " | trim"]
+    for r in mf["rows"]:
+        L.append(f"  {r['name']} ({r['pan']:+d}): {r['centred']}% | {r['stereo_before']}% -> {r['stereo']}% | "
+                 f"{r['mono']}% | {r['trim']:+.2f} dB" + ("  [check] disappears in mono" if r["mono_gone"] else ""))
+    return L
+
+
+def mono_first_html(mf, esc):
+    if not mf:
+        return ""
+    rows = "".join(
+        f"<tr><td>{esc(r['name'])}</td><td>{r['pan']:+d}</td><td>{r['centred']}%</td>"
+        f"<td>{r['stereo_before']}% → {r['stereo']}%</td><td>{r['mono']}%"
+        + (" <b style='color:#c62828'>disappears</b>" if r["mono_gone"] else "") +
+        f"</td><td>{r['trim']:+.2f} dB</td></tr>" for r in mf["rows"])
+    return ("<h2>Mono first</h2><p class=meta>The balance was set with every part in the middle - the worst case "
+            "for masking, like mixing on one speaker. Then the parts were panned out. A part panned away from the "
+            "others is easier to hear, so it was trimmed by just enough (at most 1.5 dB) to be no more audible than "
+            "in the mono balance - but never so far that it fades when the mix is folded to mono.</p>"
+            "<table><tr><th>Part</th><th>Pan</th><th>Heard, all centred</th><th>Heard in stereo (before → after "
+            f"trim)</th><th>Heard in mono fold-down</th><th>Trim</th></tr>{rows}</table>")

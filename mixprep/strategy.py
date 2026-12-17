@@ -53,7 +53,9 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 eq_amount=100, comp_amount=100,
                 main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
-                send_swells=True, balance_check="Report", vocal_check="Report")
+                send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard")
+
+APPROACHES = ["Standard", "Mono first"]
 
 CHECKS = ["Report", "Report + gentle fixes", "Off"]
 
@@ -645,6 +647,23 @@ def _self_checks(tracks, recs, st, automation):
         except Exception as e:
             bc = dict(summary=f"Not measured ({e})", status="note", parts=[], inversions=[])
         return vs, bc
+    mono_first = None
+    if st.get("approach") == "Mono first":
+        from .balancecheck import pan_out
+        try:
+            mono_first, trims = pan_out(tracks, recs, automation)
+            for nm, d in trims.items():
+                for r in recs:
+                    if r["name"] == nm:
+                        r["fader_db"] = round(r["fader_db"] + d, 2)
+                        ln = (automation or {}).get("lanes", {}).get(nm) if isinstance(automation, dict) else None
+                        if ln:
+                            ln["fader_db"] = r["fader_db"]
+                        r["notes"].append(f"Mono first: {d:+.2f} dB after panning out (as audible as in the mono "
+                                          f"balance, no more)")
+        except Exception as e:
+            mono_first = dict(rows=[], trims={}, error=str(e))
+    st["_mono_first"] = mono_first
     vs, bc = run()
     applied_v, applied_b = {}, {}
     if st.get("vocal_check") == "Report + gentle fixes" and vs and vs.get("metrics"):
@@ -1510,13 +1529,14 @@ def build_plan(result, settings):
     from .sendauto import plan_sends
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
     vocal_space, balance_chk = _self_checks(tracks, recs, st, automation)
+    mono_first = st.pop("_mono_first", None)
     for r in recs:
         r.pop("_vs_eq", None)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 

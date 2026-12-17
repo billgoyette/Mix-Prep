@@ -259,7 +259,7 @@ bullets([
     "<b>Style &amp; tone:</b> Musical style, Mix style (tonal target), era vibes, Reference track, Match the "
     "target, Feel, Tempo.",
     "<b>Balance:</b> Vocal position, Dynamics, Panning strategy and coarse pans, Drum tracks, Pre-processed "
-    "tracks, EQ amount, Compression amount.",
+    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first).",
     "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
     "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
     "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space and Balance checks, "
@@ -318,6 +318,10 @@ table([
      "(see Master for streaming below)."],
     ["Tempo (BPM)", "Number, or blank", "Leave blank to detect it. Entering it makes delay and release "
      "times exact."],
+    ["Balance approach", "Standard, Mono first",
+     "Standard as before. Mono first balances everything as if centred (the worst case for masking - one "
+     "speaker), then pans out and trims each panned part by just enough to stay as audible as in that mono "
+     "balance, at most 1.5 dB (see Mono first below)."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
      "1.5 dB toward the style's target."],
@@ -500,6 +504,23 @@ P("It also flags inversions - a clearly less important part that sounds louder i
   "steady in their own spots. Pads, strings beds and room mics are listed but not flagged as buried: they're "
   "meant to be felt more than heard. With <b>Report + gentle fixes</b>, buried parts come up and parts in the way "
   "come down by at most 1.5 dB, and the report shows the result after the fix.")
+P("Mono first", h2)
+P("A classic way to mix: get the balance right in mono - on one small speaker, everything in the middle, so "
+  "every part has to earn its place by level and EQ rather than by position - then pan the parts out and change "
+  "as little as possible. Mix Prep's EQ conflict moves and levels already ignore panning, so they are mono "
+  "decisions. <b>Balance approach: Mono first</b> adds the second half:")
+bullets([
+    "<b>Panning out unmasks.</b> A part panned away from the others is easier to hear than it was in the middle. "
+    "Mix Prep measures how much, and trims the part by just enough to be no more audible than in the mono "
+    "balance - at most 1.5 dB. Centred parts, the lead vocal and protected parts aren't touched.",
+    "<b>Still alive in mono.</b> Studio Pro's channels use a -3 dB pan law: a hard-panned part sits 3 dB lower "
+    "than a centred one when the mix is folded to mono. A trim never takes a part below 60% of its mono "
+    "audibility, and the report flags any part that would disappear in the fold-down.",
+    "The mix script's <b>Mono first</b> table shows each panned part: heard with everything centred, heard in "
+    "stereo before and after the trim, and heard in the mono fold-down.",
+], numbered=False)
+P("Mix Prep pans with the channel panner (-3 dB). A Dual Pan plug-in set to another pan law changes that "
+  "track's mono fold-down a little from what the report shows.")
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([
