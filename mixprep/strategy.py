@@ -993,10 +993,10 @@ def _levels(recs, tracks, st, pairs):
     # 1) role/style/settings targets in LUFS, then faders
     for r, t in zip(recs, tracks):
         rel = t.info["level"]
-        if st["vocal"] == "Upfront" and t.role != "lead_vocal":
-            rel -= 0.5
-        elif st["vocal"] == "Blended" and t.role != "lead_vocal":
-            rel += 2.0
+        # the Vocal setting places the lead against the band: Upfront, then Balanced 1.5 dB and Blended 3 dB
+        # less forward (the lead's Front placement never stacks on top of it - see step 5)
+        if t.role != "lead_vocal":
+            rel += {"Upfront": -0.5, "Balanced": 1.0, "Blended": 2.5}.get(st["vocal"], 0.0)
         if style in ("Country", "Folk", "Alt Folk", "Americana") and t.role in ("acoustic", "steel", "fiddle", "mandolin", "banjo", "dobro"):
             rel += 1.0
         if style == "Rock" and t.role in ("electric", "lead_guitar", "kick", "snare", "drums"):
@@ -1093,7 +1093,8 @@ def _levels(recs, tracks, st, pairs):
         lead_hit = _pow_sum([t.m["level_p98"] + r["_fader"] for r, t in leads])
         for r, t in zip(recs, tracks):
             if t.role == "drums":
-                cap = lead_hit + KIT_UNDER_LEAD - t.m["level_p98"]
+                cap = (lead_hit + KIT_UNDER_LEAD + {"Upfront": 0.0, "Balanced": 1.5, "Blended": 3.0}.get(st["vocal"], 0.0)
+                       - t.m["level_p98"])
                 if r["_fader"] > cap + 0.5:
                     r["notes"].append(f"Held {r['_fader'] - cap:.1f} dB under its average-loudness level: its hits "
                                       f"set the level (peaks {t.m['peak_db'] - t.m['lufs']:.0f} dB above its average)")
@@ -1120,7 +1121,9 @@ def _levels(recs, tracks, st, pairs):
     # 5) front/back and limits
     for r, t in zip(recs, tracks):
         pl = prio_label(t)
-        if not (t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront"):
+        if t.role == "lead_vocal":
+            r["_fader"] += 3.0 * min(0.0, depth(t))      # the Vocal setting sets how forward; Back still sinks it
+        else:
             r["_fader"] += 3.0 * depth(t)
     # clicky percussion: integrated LUFS under-reads short hits (a quarter-note stick reads very quiet),
     # so its hits may not stand out above the other percussion's hits
@@ -1151,7 +1154,8 @@ def _levels(recs, tracks, st, pairs):
         for r, t in zip(recs, tracks):
             if t.role in ("lead_vocal", "kick", "snare", "toms", "bass", "overheads", "room", "drums"):
                 continue
-            room = 0.0 if protected(t) else -3.0 + 3.0 * min(0.0, depth(t))
+            vroom = {"Upfront": -3.0, "Balanced": -1.5, "Blended": 0.0}.get(st["vocal"], -3.0)
+            room = (0.0 if protected(t) else vroom + 3.0 * min(0.0, depth(t)))
             cap = lead_hit + room - t.m["level_p98"]
             if r["_fader"] > cap + 0.5:
                 r["_fader"] = cap
@@ -1168,8 +1172,8 @@ def _levels(recs, tracks, st, pairs):
     for r, t in zip(recs, tracks):
         r["_fader"] += shift
         pl = prio_label(t)
-        if t.role == "lead_vocal" and pl == "Front" and st["vocal"] == "Upfront":
-            r["level_why"] += "; Front not added on top of the Upfront vocal setting (already forward)"
+        if t.role == "lead_vocal" and pl == "Front":
+            r["level_why"] += f"; forward as the {st['vocal']} vocal setting places it (Front doesn't add more)"
         elif pl != "Normal":
             r["level_why"] += f"; {pl.lower()} in the mix"
         if abs(shift) >= 0.5:
@@ -1437,17 +1441,24 @@ def build_plan(result, settings):
         r["stages"].append(dict(stage="Pan", plugin="Channel pan", setting=r["pan_text"], why=r["pan_note"]))
         r["stages"].append(dict(stage="Level", plugin="Fader", setting=f"{r['fader_db']:+.1f} dB",
                                 why=r.pop("level_why", "")))
-        r.pop("eq_candidates", None)
+        r["_vs_eq"] = r.pop("eq_candidates", None) or []
         r.pop("eq_overflow", None)
     from .automation import plan_automation
     automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm)
     from .sendauto import plan_sends
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
+    from .vocalspace import check as vocal_space_check
+    try:
+        vocal_space = vocal_space_check(tracks, recs, st, automation)
+    except Exception as e:                      # a report, never a reason to fail the run
+        vocal_space = dict(summary=f"Not measured ({e})", status="note", rows=[], metrics=None)
+    for r in recs:
+        r.pop("_vs_eq", None)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 

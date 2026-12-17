@@ -67,7 +67,15 @@ def cli(argv):
     ap.add_argument("--restore", action="store_true", help="put the original (un-normalized) files back and stop")
     ap.add_argument("--finetune", default=None, metavar="EXPORT",
                     help="measure this export of the mix and set the Main makeup in the song's Mix Prep copy")
+    ap.add_argument("--measure-vocal", nargs=2, default=None, metavar=("VOCAL", "REST"),
+                    help="measure a separated reference (its vocal and everything else, as two files) for Vocal space")
     a = ap.parse_args(argv)
+    if a.measure_vocal:
+        from mixprep.vocalspace import measure_separated, text_lines, log_reference
+        vs = measure_separated(a.measure_vocal[0], a.measure_vocal[1], dict(style=a.style, vocal=a.vocal))
+        print("\n".join(text_lines(vs)).strip())
+        print("Logged to", log_reference(a.measure_vocal[0], vs))
+        return
     if a.restore:
         from mixprep.normalize import restore_originals
         folder = a.folder or os.path.join(os.path.dirname(a.song), "Media")
@@ -929,6 +937,31 @@ def gui():
                 q.put(("err", f"Fine-tune failed: {e}", None))
         threading.Thread(target=job, daemon=True).start()
     ttk.Button(btns, text="Fine-tune master from an export…", command=finetune_master).pack(side="left", padx=4)
+
+    def measure_vocal_ref():
+        """Vocal space of a finished record you like: its separated vocal and the rest, as two files."""
+        v = filedialog.askopenfilename(title="Pick the reference's separated VOCAL file",
+                                       filetypes=[("Audio", "*.wav *.aif *.aiff *.flac *.mp3"), ("All", "*.*")])
+        if not v:
+            return
+        r = filedialog.askopenfilename(title="Now pick the same song's file with EVERYTHING ELSE (no vocal)",
+                                       initialdir=os.path.dirname(v),
+                                       filetypes=[("Audio", "*.wav *.aif *.aiff *.flac *.mp3"), ("All", "*.*")])
+        if not r:
+            return
+        st_ = dict(style=vars_["style"].get(), vocal=vars_["vocal"].get())
+        status.set(f"Measuring the vocal space of {os.path.basename(v)}…")
+
+        def job():
+            try:
+                from mixprep.vocalspace import measure_separated, text_lines, log_reference
+                vs = measure_separated(v, r, st_)
+                path = log_reference(v, vs)
+                q.put(("p", " ".join(x.strip() for x in text_lines(vs)) + f" (logged in {os.path.basename(path)})", 1.0))
+            except Exception as e:
+                q.put(("err", f"Vocal space measure failed: {e}", None))
+        threading.Thread(target=job, daemon=True).start()
+    ttk.Button(btns, text="Measure a reference vocal…", command=measure_vocal_ref).pack(side="left", padx=4)
     go = ttk.Button(btns, text="Analyze and write script", command=start)
     go.pack(side="left", padx=4)
     folder.trace_add("write", lambda *a: None)

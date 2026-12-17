@@ -266,7 +266,8 @@ table([
      "come through."],
     ["Feel", "Laid-back, Steady, Driving", "Compressor and delay timing (releases follow the tempo)."],
     ["Vocal position", "Upfront, Balanced, Blended",
-     "Lead vocal level and presence against the band. Blended also skips the complementary EQ that "
+     "Lead vocal level and presence against the band: Balanced sits about 1.5 dB and Blended about 3 dB "
+     "further into the band than Upfront. Blended also skips the complementary EQ that "
      "clears space for the vocal."],
     ["Panning strategy", "Natural stage, Wide, LCR, Narrow",
      "Default pans for every slider you haven't touched. Pairs spread evenly (vocal stacks about "
@@ -441,6 +442,29 @@ bullets([
     "Mono: how much is lost folded to mono, and whether the low end is centered.",
     "With a reference loaded, its loudness, LRA and width side by side with yours.",
 ], numbered=False)
+P("Vocal space: does the vocal float?", h2)
+P("In a well-balanced mix the lead vocal seems to float in the middle - not sitting on top of the band, not "
+  "buried in it. The mix script's <b>Vocal space</b> section measures that on Mix Prep's model of your mix (your "
+  "stems with the faders, EQ, rides and pans it set), only where the lead sings. Report only - nothing is changed:")
+bullets([
+    "<b>Vocal over the band:</b> how much louder the lead is than everything else, measured the way a 2023 study "
+    "measured hit records (A-weighted, in one-second steps). Targets by style: Country 3-6 dB, Folk and "
+    "singer-songwriter 4-8, Americana 3-7, Praise &amp; Worship 3-6, Pop 2-5, Rock 0-3 (Upfront adds 1 dB, "
+    "Blended takes 1.5 off). Country, Pop and Rock come from the study; Folk and Worship are estimates from it.",
+    "<b>Its own range (0.5-4 kHz):</b> the lead's lead over the band where the words live, and the weakest "
+    "third-octave there. A band under the vocal in that range is the usual reason lyrics get lost.",
+    "<b>Glimpses:</b> the share of moments in 0.5-4 kHz where the voice is at least 3 dB clear of everything "
+    "else - the measure hearing research uses for following a voice in a crowd. Provisional target 40%+.",
+    "<b>Centre clearance (1-4 kHz):</b> the lead against the part of the band that sits in the centre with it. "
+    "Hard-panned guitars don't compete; centred keys and guitars do.",
+    "<b>Steadiness:</b> how much the vocal's level against the band changes phrase to phrase, after the rides.",
+    "<b>Dryness:</b> the lead's reverb send against the band's - a dry voice in a wetter bed reads as in front.",
+], numbered=False)
+P("<b>Calibrate it from records you like.</b> Split a favourite song into its vocal and everything else with "
+  "Studio Pro's stem separation (or Moises), export the two files, and click <b>Measure a reference vocal…</b>: "
+  "pick the vocal file, then the other one. Mix Prep shows the same numbers for that record and keeps them in "
+  "MixPrep-vocal-references.json in your user folder, so the targets can be tuned to the records you hear as "
+  "floating.")
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([
