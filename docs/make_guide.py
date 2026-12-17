@@ -519,8 +519,9 @@ bullets([
     "The mix script's <b>Mono first</b> table shows each panned part: heard with everything centred, heard in "
     "stereo before and after the trim, and heard in the mono fold-down.",
 ], numbered=False)
-P("Mix Prep pans with the channel panner (-3 dB). A Dual Pan plug-in set to another pan law changes that "
-  "track's mono fold-down a little from what the report shows.")
+P("Mix Prep pans with the channel panner: mono channels use the -3 dB constant-power law, and a stereo "
+  "channel's panner is a balance control (0 dB at centre; panning turns the other side down, so a stereo track "
+  "panned hard loses about 3 dB). The checks and trims account for both.")
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([

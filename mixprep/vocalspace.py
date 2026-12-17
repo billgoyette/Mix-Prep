@@ -140,6 +140,8 @@ def mix_model(tracks, recs, automation=None):
         if r.get("skip"):
             continue
         g = 10 ** ((r["fader_db"] + _ride_offsets(lanes, t.name, n, dt)) / 10)
+        from .balancecheck import _balance_gain
+        g = g * _balance_gain(t, r.get("pan", 0))          # a stereo channel panned off-centre loses level
         P = 10 ** (t.band_db[:, :n] / 10) * _eq_curve(r.get("_vs_eq") or r.get("eq_candidates") or [])[:, None] * g[None, :]
         parts[i] = (P, _centre_share(t, r.get("pan", 0)))
     return parts, n, dt

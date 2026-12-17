@@ -284,6 +284,16 @@ def _lr(t, pan):
     return float(np.cos(th)), float(np.sin(th))
 
 
+def _balance_gain(t, pan):
+    """A stereo channel's panner is a balance control (0 dB at centre): panning turns the opposite side down, so
+    the track loses level. Power relative to centred; 1.0 for mono channels (-3 dB constant power keeps level)."""
+    if not getattr(t, "is_stereo", False):
+        return 1.0
+    p = max(-100.0, min(100.0, float(pan))) / 100.0
+    l, r = (1.0 if p <= 0 else 1.0 - p), (1.0 if p >= 0 else 1.0 + p)
+    return (l * l + r * r) / 2
+
+
 def _corr(t):
     return float(np.clip(t.m.get("correlation", 1.0), 0.0, 1.0)) if getattr(t, "is_stereo", False) else 1.0
 
@@ -310,8 +320,8 @@ def pan_out(tracks, recs, automation=None, max_db=1.5):
     parts, n, dt = mix_model(tracks, recs, automation)
     idx = sorted(parts)
     sl = slice(0, n, STEP)
-    P = {i: parts[i][0][:, sl] for i in idx}
     pan = {i: recs[i].get("pan", 0) for i in idx}
+    P = {i: parts[i][0][:, sl] for i in idx}             # mix_model already applies the stereo balance loss
     T = sum(P.values())
     rows, trims = [], {}
     for i in idx:
