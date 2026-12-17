@@ -259,8 +259,8 @@ bullets([
     "<b>Style &amp; tone:</b> Musical style, Mix style (tonal target), era vibes, Reference track, Match the "
     "target, Feel, Tempo.",
     "<b>Balance:</b> Vocal position, Dynamics, Panning strategy and coarse pans, Drum tracks, Pre-processed "
-    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first), Kick duck, Leftover "
-    "masking.",
+    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first), Kick duck, Masking "
+    "dips.",
     "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
     "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
     "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space and Balance checks, "
@@ -326,9 +326,11 @@ table([
     ["Kick duck (bass)", "Pro EQ (low end only), Compressor (whole bass), Off",
      "How the bass makes room for each kick: a Pro EQ band dips only its low end (a rhythmic pulse), or a gentle "
      "2:1 Compressor ducks the whole bass (smoother), or no duck."],
-    ["Leftover masking", "Keyed EQ (gentle), Off",
-     "After the static EQ, a part that still covers the lead vocal (1-4 kHz) or a protected part (0.5-5 kHz) "
-     "gets a small dynamic Pro EQ dip keyed from it (see Leftover masking below)."],
+    ["Masking dips", "None, Mild, Medium, Aggressive",
+     "How deep other parts dip while the lead vocal or a protected part plays - every dynamic EQ dip keyed from "
+     "them, including the leftover-masking dips (see Leftover masking below). Medium, the default, caps each dip "
+     "at 3 dB; Mild at 2 dB; Aggressive is the deeper dips Mix Prep used before 0.38 (up to 5 dB). None leaves "
+     "them out, and the pads' duck under the vocal with them. The kick duck has its own setting."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
      "1.5 dB toward the style's target."],
@@ -516,7 +518,8 @@ P("Static EQ makes room gently, so sometimes a part still covers the lead vocal 
   "matters - the vocal's words (1-4 kHz), an instrument's definition (0.5-5 kHz). Mix Prep measures that on its "
   "model of the mix after the EQ and levels, and for the worst one or two offenders per important part adds a "
   "dynamic band to the offender's Pro EQ, keyed from the important part: it dips 1-2 dB only while that part "
-  "plays, only at the covered spot, and static cut plus dip never exceed 4 dB there. Less is more: if a dip "
+  "plays, only at the covered spot. How deep follows <b>Masking dips</b>: Mild 1-1.5 dB (3 dB with the static "
+  "cut at most), Medium 1-2 dB (4 dB), Aggressive 1.5-3 dB (5 dB); None adds none. Less is more: if a dip "
   "wouldn't uncover much, it isn't added, and a clean mix gets none.")
 bullets([
     "Pro EQ's static bands ignore the sidechain and its dynamic bands follow it, so one Pro EQ on the offender "

@@ -54,15 +54,18 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
-                kick_duck="Pro EQ (low end only)", leftover="Keyed EQ (gentle)")
+                kick_duck="Pro EQ (low end only)", mask_dips="Medium")
 
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
 # songs want), or the 2:1 Compressor ducks the whole bass very lightly (smoother), or none
 KICK_DUCK = ["Pro EQ (low end only)", "Compressor (whole bass)", "Off"]
-# after the static EQ: keyed dynamic dips on a part that still covers the lead vocal or a protected part in its
-# key bands while that part plays
-LEFTOVER = ["Keyed EQ (gentle)", "Off"]
+# masking dips: every dynamic EQ dip keyed from the lead vocal or a protected part (the dips for parts that clash
+# now and then, the leftover-masking dips after the static EQ) and the pads' duck under the vocal.
+# (scale on the planned depth, deepest dip, leftover dip range, static cut + dip at one spot)
+MASK_DIPS = ["None", "Mild", "Medium", "Aggressive"]
+MASK_DIP_SET = {"Mild": (0.6, 2.0, (1.0, 1.5), 3.0), "Medium": (0.8, 3.0, (1.0, 2.0), 4.0),
+                "Aggressive": (1.0, 5.0, (1.5, 3.0), 5.0)}
 
 CHECKS = ["Report", "Report + gentle fixes", "Off"]
 
@@ -698,6 +701,26 @@ def _self_checks(tracks, recs, st, automation):
         if bc and applied_b:
             bc["applied"] = applied_b
     return vs, bc
+
+
+def _mask_dip_strength(recs, mode):
+    """Masking dips knob: scale and cap every dip keyed from the vocal or a protected part (not the kick duck, not
+    self-keyed bands like the de-esser); None removes them, and the pads' duck under the vocal with them."""
+    for r in recs:
+        keep = []
+        for d in r.get("dynamic_eq", []):
+            if d.get("key") in (None, "self") or d.get("kick_duck") or d.get("leftover"):
+                keep.append(d)                 # leftover dips are already sized for the mode
+                continue
+            if mode == "None":
+                continue
+            scale, cap = MASK_DIP_SET.get(mode, MASK_DIP_SET["Medium"])[:2]
+            d["range_db"] = -round(min(abs(d["range_db"]) * scale, cap), 1)
+            if abs(d["range_db"]) >= 0.5:
+                keep.append(d)
+        r["dynamic_eq"] = keep
+        if mode == "None" and r.get("ducking"):
+            r["ducking"] = [x for x in r["ducking"] if "lead vocal" not in x.get("plugin", "")]
 
 
 def _assign_fat_eq(r):
@@ -1486,12 +1509,14 @@ def build_plan(result, settings):
     mix_balance = balance(tracks, recs, st, prio, pairs)
     spectral_manage(recs, tracks)
     leftover = None
-    if st.get("leftover", LEFTOVER[0]) != "Off":
+    mode = st.get("mask_dips", "Medium")
+    if mode in MASK_DIP_SET:
         from .unmask import leftover_masking
         try:
-            leftover = leftover_masking(tracks, recs, st)
+            leftover = leftover_masking(tracks, recs, st, *MASK_DIP_SET[mode][2:])
         except Exception as e:                  # an improvement, never a reason to fail the run
             leftover = dict(moves=[], error=str(e))
+    _mask_dip_strength(recs, mode)
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
         r.setdefault("ducking", [])

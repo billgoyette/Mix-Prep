@@ -26,7 +26,7 @@ def _fmt(f):
     return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:.0f} Hz"
 
 
-def leftover_masking(tracks, recs, st):
+def leftover_masking(tracks, recs, st, dip_range=(1.0, 2.0), max_total=MAX_TOTAL):
     from .strategy import protected, prio
     from .balancecheck import _overlap
     parts, n, dt = mix_model(tracks, recs)
@@ -86,8 +86,9 @@ def leftover_masking(tracks, recs, st):
                 continue                                # already dips there for this part
             static = sum(-c["gain"] for c in rl.get("eq_candidates", [])
                          if c["gain"] < 0 and not c.get("shelf") and abs(np.log2(c["freq"] / f)) < 0.5)
-            rng = min(2.0, max(1.0, 1.0 + (c0 - COVERED) * 4))      # small: 1-2 dB
-            rng = min(rng, MAX_TOTAL - static)
+            lo_, hi_ = dip_range
+            rng = min(hi_, max(lo_, lo_ + (c0 - COVERED) * 4 * (hi_ - lo_)))   # small by default: 1-2 dB
+            rng = min(rng, max_total - static)
             if rng < 1.0:
                 continue
             rng = round(rng, 1)
@@ -95,7 +96,7 @@ def leftover_masking(tracks, recs, st):
             after = float(((Pl[b, live[b]] * g[b]) >= Pw[b, live[b]]).mean())
             if (c0 - after) * 100 < MIN_GAIN:
                 continue                                # a dip this size wouldn't uncover enough to be worth it
-            rl["dynamic_eq"].append(dict(freq=f, range_db=-rng, q=1.4, key=tw.name,
+            rl["dynamic_eq"].append(dict(freq=f, range_db=-rng, q=1.4, key=tw.name, leftover=True,
                                          why=f"Leftover masking: still covers {tw.name} at {_fmt(f)} in "
                                              f"{c0 * 100:.0f}% of its moments after the EQ - dips only while "
                                              f"{tw.name} plays"))
@@ -129,6 +130,7 @@ def html(lo, esc):
         f"<td>{m['before']}% → {m['after']}%</td></tr>" for m in lo["moves"])
     return ("<h2>Leftover masking</h2><p class=meta>After the static EQ has made room, these parts still covered "
             "the lead vocal or a protected part in its key bands. Each gets a dynamic Pro EQ band keyed from that "
-            "part: it dips only while the important part plays, by 1-2 dB. Static cut plus dip never exceeds 4 dB.</p>"
+            "part: it dips only while the important part plays - how deep follows the Masking dips setting (Medium: 1-2 dB, "
+            "never more than 4 dB with the static cut).</p>"
             "<table><tr><th>Part</th><th>Keyed from</th><th>At</th><th>Dip</th><th>Static cut there</th>"
             f"<th>Covered (before → with the dip)</th></tr>{rows}</table>")
