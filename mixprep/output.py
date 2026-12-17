@@ -148,6 +148,8 @@ def _text(plan):
     L += _bc_lines(plan.get("balance"))
     from .balancecheck import mono_first_text as _mf_lines
     L += _mf_lines(plan.get("mono_first"))
+    from .unmask import text_lines as _lo_lines
+    L += _lo_lines(plan.get("leftover"))
     mo = plan.get("mono")
     if mo:
         L.append("")
@@ -356,7 +358,8 @@ def _mono_master_html(plan):
     from .vocalspace import html as _vs_html
     from .balancecheck import html as _bc_html
     from .balancecheck import mono_first_html as _mf_html
-    out = _mf_html(plan.get("mono_first"), _e) + _vs_html(plan.get("vocal_space"), _e) + _bc_html(plan.get("balance"), _e)
+    from .unmask import html as _lo_html
+    out = _lo_html(plan.get("leftover"), _e) + _mf_html(plan.get("mono_first"), _e) + _vs_html(plan.get("vocal_space"), _e) + _bc_html(plan.get("balance"), _e)
     mo = plan.get("mono")
     if mo:
         items = "".join(f"<li>{_e(i)}</li>" for i in mo["issues"])

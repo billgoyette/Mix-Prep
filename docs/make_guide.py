@@ -259,7 +259,8 @@ bullets([
     "<b>Style &amp; tone:</b> Musical style, Mix style (tonal target), era vibes, Reference track, Match the "
     "target, Feel, Tempo.",
     "<b>Balance:</b> Vocal position, Dynamics, Panning strategy and coarse pans, Drum tracks, Pre-processed "
-    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first), Kick duck.",
+    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first), Kick duck, Leftover "
+    "masking.",
     "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
     "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
     "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space and Balance checks, "
@@ -325,6 +326,9 @@ table([
     ["Kick duck (bass)", "Pro EQ (low end only), Compressor (whole bass), Off",
      "How the bass makes room for each kick: a Pro EQ band dips only its low end (a rhythmic pulse), or a gentle "
      "2:1 Compressor ducks the whole bass (smoother), or no duck."],
+    ["Leftover masking", "Keyed EQ (gentle), Off",
+     "After the static EQ, a part that still covers the lead vocal (1-4 kHz) or a protected part (0.5-5 kHz) "
+     "gets a small dynamic Pro EQ dip keyed from it (see Leftover masking below)."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
      "1.5 dB toward the style's target."],
@@ -507,6 +511,22 @@ P("It also flags inversions - a clearly less important part that sounds louder i
   "steady in their own spots. Pads, strings beds and room mics are listed but not flagged as buried: they're "
   "meant to be felt more than heard. With <b>Report + gentle fixes</b>, buried parts come up and parts in the way "
   "come down by at most 1.5 dB, and the report shows the result after the fix.")
+P("Leftover masking", h2)
+P("Static EQ makes room gently, so sometimes a part still covers the lead vocal or a protected part where it "
+  "matters - the vocal's words (1-4 kHz), an instrument's definition (0.5-5 kHz). Mix Prep measures that on its "
+  "model of the mix after the EQ and levels, and for the worst one or two offenders per important part adds a "
+  "dynamic band to the offender's Pro EQ, keyed from the important part: it dips 1-2 dB only while that part "
+  "plays, only at the covered spot, and static cut plus dip never exceed 4 dB there. Less is more: if a dip "
+  "wouldn't uncover much, it isn't added, and a clean mix gets none.")
+bullets([
+    "Pro EQ's static bands ignore the sidechain and its dynamic bands follow it, so one Pro EQ on the offender "
+    "carries both its static fixes and the keyed dip.",
+    "A Pro EQ has one sidechain, so each part listens to one key: the lead vocal first, then the most important "
+    "protected part. A part already keyed from something else (the kick, say) is left alone.",
+    "Kick and bass aren't dipped for this - their low end is handled by the kick duck.",
+    "The mix script's <b>Leftover masking</b> table lists each dip, the static cut it sits on, and how often the "
+    "important part was covered there before and with the dip.",
+], numbered=False)
 P("Mono first", h2)
 P("A classic way to mix: get the balance right in mono - on one small speaker, everything in the middle, so "
   "every part has to earn its place by level and EQ rather than by position - then pan the parts out and change "

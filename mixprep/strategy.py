@@ -54,12 +54,15 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
-                kick_duck="Pro EQ (low end only)")
+                kick_duck="Pro EQ (low end only)", leftover="Keyed EQ (gentle)")
 
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
 # songs want), or the 2:1 Compressor ducks the whole bass very lightly (smoother), or none
 KICK_DUCK = ["Pro EQ (low end only)", "Compressor (whole bass)", "Off"]
+# after the static EQ: keyed dynamic dips on a part that still covers the lead vocal or a protected part in its
+# key bands while that part plays
+LEFTOVER = ["Keyed EQ (gentle)", "Off"]
 
 CHECKS = ["Report", "Report + gentle fixes", "Off"]
 
@@ -990,11 +993,17 @@ def _proeq_plans(r, t, tracks_by_name):
     plans = []
     # the kick key trick shares the track's own Pro EQ when its fixes are all static (static bands ignore
     # the sidechain), so one Pro EQ keyed from the kick does both jobs
+    # likewise for a vocal (or protected part) keying leftover-masking dips: one Pro EQ does the static fixes
+    # and the keyed dips. The kick comes first, then the lead vocal, then whichever key has the most moves.
     kick_keys = [d["key"] for d in r["dynamic_eq"] if d.get("kick_duck")]
-    if own and kick_keys and not any(m.get("dynamic") for m in own) and len(own) + len(keyed[kick_keys[0]]) <= 6:
+    order = sorted(keyed, key=lambda k: (k not in kick_keys,
+                                         (tracks_by_name.get(k) is None) or tracks_by_name[k].role != "lead_vocal",
+                                         -len(keyed[k])))
+    if own and order and not any(m.get("dynamic") for m in own) and len(own) + len(keyed[order[0]]) <= 6:
+        k0 = order[0]
         own.sort(key=lambda m: (not m.get("shelf"), m["freq"]))
-        bands = assign_bands(keyed.pop(kick_keys[0]) + own)
-        plans.append(dict(kind="Fix + duck from " + kick_keys[0], sidechain=kick_keys[0], bands=bands, merged=True))
+        bands = assign_bands(keyed.pop(k0) + own)
+        plans.append(dict(kind="Fix + duck from " + k0, sidechain=k0, bands=bands, merged=True))
         own = []
     if own:
         own.sort(key=lambda m: (not m.get("shelf"), not m.get("dynamic"), m["freq"]))
@@ -1476,6 +1485,13 @@ def build_plan(result, settings):
     _throttle_eq(tracks, recs, st)
     mix_balance = balance(tracks, recs, st, prio, pairs)
     spectral_manage(recs, tracks)
+    leftover = None
+    if st.get("leftover", LEFTOVER[0]) != "Off":
+        from .unmask import leftover_masking
+        try:
+            leftover = leftover_masking(tracks, recs, st)
+        except Exception as e:                  # an improvement, never a reason to fail the run
+            leftover = dict(moves=[], error=str(e))
     for r, t in zip(recs, tracks):
         _assign_fat_eq(r)
         r.setdefault("ducking", [])
@@ -1547,7 +1563,7 @@ def build_plan(result, settings):
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 
