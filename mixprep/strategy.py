@@ -53,7 +53,9 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 eq_amount=100, comp_amount=100,
                 main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
-                send_swells=True)
+                send_swells=True, balance_check="Report", vocal_check="Report")
+
+CHECKS = ["Report", "Report + gentle fixes", "Off"]
 
 MASTER = ["Off (leave it for mastering)", "Pre-master for a mastering engineer (-18 LUFS, peaks -6 dBTP, no limiter)", "-14 LUFS (Spotify, YouTube, Amazon)", "-16 LUFS (Apple Music)",
           "-11 LUFS (loud)", "Match the reference track"]
@@ -610,6 +612,66 @@ def spectral_manage(recs, tracks):
                     c["gain"] = round(c["gain"] * 0.5, 1)
                     c["why"] = c.get("why", "") + " (halved: the octaves around it belong to more important parts)"
             claims.setdefault(o, (prio(t), tr))
+
+
+def _nudge(recs, automation, name, db):
+    for r in recs:
+        if r["name"] == name and not r.get("skip"):
+            r["fader_db"] = round(r["fader_db"] + db, 1)
+            ln = (automation or {}).get("lanes", {}).get(name) if isinstance(automation, dict) else None
+            if ln:
+                ln["fader_db"] = r["fader_db"]
+            r["notes"].append(f"Self-check: fader {db:+.1f} dB (gentle fix)")
+            return True
+    return False
+
+
+def _self_checks(tracks, recs, st, automation):
+    """Vocal space and balance checks on Mix Prep's model of the mix; with 'Report + gentle fixes', nudge faders
+    by at most 1.5 dB toward what the checks ask for, then measure again so the report shows the result."""
+    from .vocalspace import check as vs_check, LAR_TARGET, VOCAL_SHIFT
+    from .balancecheck import check as bc_check, fixes as bc_fixes
+
+    def run():
+        vs = bc = None
+        try:
+            if st.get("vocal_check", "Report") != "Off":
+                vs = vs_check(tracks, recs, st, automation)
+        except Exception as e:                  # a report, never a reason to fail the run
+            vs = dict(summary=f"Not measured ({e})", status="note", rows=[], metrics=None)
+        try:
+            if st.get("balance_check", "Report") != "Off":
+                bc = bc_check(tracks, recs, st, automation)
+        except Exception as e:
+            bc = dict(summary=f"Not measured ({e})", status="note", parts=[], inversions=[])
+        return vs, bc
+    vs, bc = run()
+    applied_v, applied_b = {}, {}
+    if st.get("vocal_check") == "Report + gentle fixes" and vs and vs.get("metrics"):
+        lo, hi = vs["target"]
+        lar = vs["metrics"]["lar"]
+        d = (lo - lar) if lar < lo else (hi - lar) if lar > hi else 0.0
+        d = round(max(-1.5, min(1.5, d)), 1)
+        if abs(d) >= 0.3:
+            for t in tracks:
+                if t.role == "lead_vocal" and _nudge(recs, automation, t.name, d):
+                    applied_v[t.name] = d
+    if st.get("balance_check") == "Report + gentle fixes" and bc and bc.get("parts"):
+        by = {t.name: t for t in tracks}
+        for name, d in bc_fixes(bc).items():
+            base = name.split(" (")[0]
+            targets = [name] if name in by else [m for m in by if m in name]   # a grouped kick or snare: all its mics
+            for nm in targets:
+                if by.get(nm) is not None and by[nm].role != "lead_vocal" and not protected(by[nm]):
+                    if _nudge(recs, automation, nm, d):
+                        applied_b[nm] = d
+    if applied_v or applied_b:
+        vs, bc = run()
+        if vs and applied_v:
+            vs["applied"] = applied_v
+        if bc and applied_b:
+            bc["applied"] = applied_b
+    return vs, bc
 
 
 def _assign_fat_eq(r):
@@ -1447,18 +1509,14 @@ def build_plan(result, settings):
     automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm)
     from .sendauto import plan_sends
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
-    from .vocalspace import check as vocal_space_check
-    try:
-        vocal_space = vocal_space_check(tracks, recs, st, automation)
-    except Exception as e:                      # a report, never a reason to fail the run
-        vocal_space = dict(summary=f"Not measured ({e})", status="note", rows=[], metrics=None)
+    vocal_space, balance_chk = _self_checks(tracks, recs, st, automation)
     for r in recs:
         r.pop("_vs_eq", None)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 

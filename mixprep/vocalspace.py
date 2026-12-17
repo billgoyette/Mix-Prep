@@ -129,29 +129,40 @@ def _fmt_hz(f):
     return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:.0f} Hz"
 
 
-def check(tracks, recs, st, automation=None):
-    lead = [i for i, t in enumerate(tracks) if t.role == "lead_vocal"]
-    if not lead or len(tracks) < 2:
-        return None
+def mix_model(tracks, recs, automation=None):
+    """Mix Prep's model of the mix: each kept part's third-octave power per frame with its fader, EQ, volume
+    rides and pan applied. Returns (parts {index: (P [bands, frames], centre share)}, n frames, dt)."""
     n = min(t.band_db.shape[1] for t in tracks)
     dt = tracks[0].frame_dt
     lanes = (automation or {}).get("lanes") if isinstance(automation, dict) else None
-    V = np.zeros((len(BAND_CENTERS), n))
-    A = np.zeros_like(V)
-    C = np.zeros_like(V)
     parts = {}
     for i, (t, r) in enumerate(zip(tracks, recs)):
         if r.get("skip"):
             continue
         g = 10 ** ((r["fader_db"] + _ride_offsets(lanes, t.name, n, dt)) / 10)
         P = 10 ** (t.band_db[:, :n] / 10) * _eq_curve(r.get("_vs_eq") or r.get("eq_candidates") or [])[:, None] * g[None, :]
+        parts[i] = (P, _centre_share(t, r.get("pan", 0)))
+    return parts, n, dt
+
+
+def check(tracks, recs, st, automation=None, model=None):
+    lead = [i for i, t in enumerate(tracks) if t.role == "lead_vocal"]
+    if not lead or len(tracks) < 2:
+        return None
+    parts_i, n, dt = model or mix_model(tracks, recs, automation)
+    V = np.zeros((len(BAND_CENTERS), n))
+    A = np.zeros_like(V)
+    C = np.zeros_like(V)
+    parts = {}
+    for i, (P, c) in parts_i.items():
         if i in lead:
             V += P
         else:
-            c = _centre_share(t, r.get("pan", 0))
             A += P
             C += P * c
-            parts[t.name] = (P, c)
+            parts[tracks[i].name] = (P, c)
+    if not V.any():
+        return None
     active = np.zeros(n, bool)
     for i in lead:
         active |= tracks[i].frame_active[:n]
@@ -309,6 +320,8 @@ def text_lines(vs):
          f"style {vs['style']}, target {vs['target'][0]:g} to {vs['target'][1]:g} dB)"]
     for status, name, val, fix in vs["rows"]:
         L.append(f"  [{status}] {name}: {val}" + (f" - {fix}" if fix else ""))
+    if vs.get("applied"):
+        L.append("  Gentle fix applied: " + ", ".join(f"{k} {v:+.1f} dB" for k, v in vs["applied"].items()))
     return L
 
 
@@ -324,7 +337,9 @@ def html(vs, esc):
             f"and not fought from the centre? Measured on Mix Prep's model of this mix, only where the lead sings "
             f"({m['seconds']} s, {m['phrases']} phrases). Style {esc(vs['style'])}: vocal {vs['target'][0]:g} to "
             f"{vs['target'][1]:g} dB over the band. Report only - nothing is changed.</p>"
-            f"<table><tr><th></th><th>Measure</th><th>This mix</th><th>What to try</th></tr>{rows}</table>")
+            + (f"<p><b>Gentle fix applied:</b> {esc(', '.join(f'{k} {v:+.1f} dB' for k, v in vs['applied'].items()))}</p>"
+               if vs.get("applied") else "")
+            + f"<table><tr><th></th><th>Measure</th><th>This mix</th><th>What to try</th></tr>{rows}</table>")
 
 
 def log_reference(vocal_path, vs):

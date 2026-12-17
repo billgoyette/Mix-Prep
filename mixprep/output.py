@@ -143,7 +143,9 @@ def _text(plan):
         L.append("")
         L.append("PROTECTED (never cut, turned down or tucked by the automatic rules): " + ", ".join(prot))
     from .vocalspace import text_lines as _vs_lines
+    from .balancecheck import text_lines as _bc_lines
     L += _vs_lines(plan.get("vocal_space"))
+    L += _bc_lines(plan.get("balance"))
     mo = plan.get("mono")
     if mo:
         L.append("")
@@ -350,7 +352,8 @@ def _normalize_html(plan):
 
 def _mono_master_html(plan):
     from .vocalspace import html as _vs_html
-    out = _vs_html(plan.get("vocal_space"), _e)
+    from .balancecheck import html as _bc_html
+    out = _vs_html(plan.get("vocal_space"), _e) + _bc_html(plan.get("balance"), _e)
     mo = plan.get("mono")
     if mo:
         items = "".join(f"<li>{_e(i)}</li>" for i in mo["issues"])

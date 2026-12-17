@@ -254,7 +254,18 @@ bullets([
 # ---------------- 4 ----------------
 P("4. Settings", h1)
 P("Every setting changes how hard and in what direction Mix Prep pushes. The defaults are safe "
-  "for most songs.")
+  "for most songs. The settings sit on five tabs:")
+bullets([
+    "<b>Style &amp; tone:</b> Musical style, Mix style (tonal target), era vibes, Reference track, Match the "
+    "target, Feel, Tempo.",
+    "<b>Balance:</b> Vocal position, Dynamics, Panning strategy and coarse pans, Drum tracks, Pre-processed "
+    "tracks, EQ amount, Compression amount.",
+    "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
+    "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
+    "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space and Balance checks, "
+    "and Normalize tracks.",
+], numbered=False)
+P("Mix Prep opens on the tab you used last.")
 table([
     ["Setting", "Choices", "What it changes"],
     ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad",
@@ -307,6 +318,12 @@ table([
      "(see Master for streaming below)."],
     ["Tempo (BPM)", "Number, or blank", "Leave blank to detect it. Entering it makes delay and release "
      "times exact."],
+    ["Vocal space check", "Report, Report + gentle fixes, Off",
+     "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
+     "1.5 dB toward the style's target."],
+    ["Balance check", "Report, Report + gentle fixes, Off",
+     "Measures each part's place in the mix (see Balance check below). Gentle fixes move a buried part up or a "
+     "part in the way down, at most 1.5 dB each; protected parts and the lead vocal aren't moved."],
 ], [1.35, 2.25, 3.0])
 P("Match the target (0-100 %)", h2)
 P("Sets how hard the tone moves push toward the Mix style curve.")
@@ -351,7 +368,7 @@ P("Mix Prep is meant to be run, listened to, adjusted and run again. A good orde
   "from where you want it - change Match the target or the Mix style / reference. Repeat until it is close, "
   "then finish by hand.")
 P("Hide settings and Hide tracks", h2)
-P("On a smaller screen, click <b>Hide settings</b> above the settings to fold them away and give the track "
+P("On a smaller screen, click <b>Hide settings</b> above the settings tabs to fold them away and give the track "
   "list the room; a one-line summary of the main settings stays in view. <b>Hide tracks</b> folds the track list "
   "away the same way. Click again to bring either back. Mix Prep remembers which way you left them.")
 P("More specific roles", h2)
@@ -465,6 +482,24 @@ P("<b>Calibrate it from records you like.</b> Split a favourite song into its vo
   "pick the vocal file, then the other one. Mix Prep shows the same numbers for that record and keeps them in "
   "MixPrep-vocal-references.json in your user folder, so the targets can be tuned to the records you hear as "
   "floating.")
+P("Balance check: does every part have its place?", h2)
+P("Mike Senior's fader trick - pull a part down until it disappears, push it up until it's too loud, and "
+  "set it between - measured on Mix Prep's model of your mix. The mix script's <b>Balance check</b> table "
+  "shows, for each part (a kick or snare recorded with several mics counts as one):")
+bullets([
+    "<b>Heard:</b> the share of its own moments where it can be heard through everything else.",
+    "<b>Disappears with a pull of:</b> how many dB down before the rest of the mix hides it. A small number "
+    "means it's close to buried; 24+ means it's well clear.",
+    "<b>Masks a more important part with a lift of:</b> how many dB up before it starts hiding a more important "
+    "part (the vocal, a featured instrument). 0 means it's already in the way.",
+    "<b>Share of the mix:</b> how much the mix's loudness drops when the part is muted. A part that barely "
+    "changes it is buried, or doubling something else.",
+], numbered=False)
+P("It also flags inversions - a clearly less important part that sounds louder inside the mix than a more "
+  "important one in the same range - and checks that featured instruments (fiddle, steel, lead guitar...) are "
+  "steady in their own spots. Pads, strings beds and room mics are listed but not flagged as buried: they're "
+  "meant to be felt more than heard. With <b>Report + gentle fixes</b>, buried parts come up and parts in the way "
+  "come down by at most 1.5 dB, and the report shows the result after the fix.")
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([

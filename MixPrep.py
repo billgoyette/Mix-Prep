@@ -15,7 +15,7 @@ from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
-from mixprep.strategy import (COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (CHECKS, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -34,6 +34,8 @@ FIELDS = [
     ("tracked_comp", "Pre-processed tracks", TRACKED),
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
+    ("vocal_check", "Vocal space check", CHECKS),
+    ("balance_check", "Balance check", CHECKS),
 ]
 
 
@@ -244,14 +246,143 @@ def gui():
             _save_json(SETTINGS_FILE, d)
     fold_btn.configure(command=lambda: (folded.set(not folded.get()), apply_fold()))
 
-    # ---- one-time track prep
-    prep = ttk.LabelFrame(frm, text="Before analysis (one time)", padding=8)
-    prep.grid(in_=body, row=0, column=0, sticky="ew", pady=(4, 0))
+    # ---- settings, in tabs: each row is label | control | a short hint
+    nb = ttk.Notebook(frm)
+    nb.grid(in_=body, row=0, column=0, sticky="ew", pady=(4, 4))
+    tabs = {}
+    for name in ("Style & tone", "Balance", "Space & color", "Automation", "Main & checks"):
+        f = ttk.Frame(nb, padding=(10, 8))
+        f.columnconfigure(2, weight=1)
+        nb.add(f, text=name)
+        tabs[name] = f
+    HINT = "#777"
+    LABELS = {k: lab for k, lab, _ in FIELDS}
+    OPTS = {k: o for k, _, o in FIELDS}
+    vars_ = {}
+
+    def combo(tab, row, key, hint="", width=26):
+        f = tabs[tab]
+        ttk.Label(f, text=LABELS[key]).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
+        v = tk.StringVar(value=DEFAULTS[key])
+        ttk.Combobox(f, textvariable=v, values=OPTS[key], state="readonly", width=width).grid(
+            row=row, column=1, sticky="w", pady=3)
+        if hint:
+            ttk.Label(f, text=hint, foreground=HINT).grid(row=row, column=2, sticky="w", padx=10)
+        vars_[key] = v
+        return v
+
+    def slot(tab, row, label):
+        f = tabs[tab]
+        if label:
+            ttk.Label(f, text=label).grid(row=row, column=0, sticky="nw", padx=(0, 8), pady=3)
+        box = ttk.Frame(f)
+        box.grid(row=row, column=1, columnspan=2, sticky="w", pady=3)
+        return box
+
+    # Style & tone
+    combo("Style & tone", 0, "style", "sets the defaults below and the tonal target")
+    combo("Style & tone", 1, "mix_style")
+    eff = tk.StringVar()
+    ttk.Label(tabs["Style & tone"], textvariable=eff, foreground="#2f6f9f").grid(row=1, column=2, sticky="w", padx=10)
+    vibef = slot("Style & tone", 2, "")
+    refpath = tk.StringVar()
+    reff = slot("Style & tone", 3, "Reference track")
+    ttk.Entry(reff, textvariable=refpath, width=44).pack(side="left")
+
+    def browse_ref():
+        p = filedialog.askopenfilename(title="Pick a finished song to aim for",
+                                       filetypes=[("Audio", "*.wav *.mp3 *.flac *.aif *.aiff *.ogg *.m4a"),
+                                                  ("All", "*.*")])
+        if p:
+            refpath.set(p)
+    ttk.Button(reff, text="Browse…", command=browse_ref).pack(side="left", padx=(6, 0))
+    ttk.Button(reff, text="Clear", command=lambda: refpath.set("")).pack(side="left", padx=4)
+    ttk.Label(reff, text="optional: its tone replaces the target", foreground=HINT).pack(side="left", padx=6)
+    match = tk.IntVar(value=100)
+    match_txt = tk.StringVar()
+    mf = slot("Style & tone", 4, "Match the target")
+    tk.Scale(mf, from_=0, to=100, resolution=5, orient="horizontal", variable=match, showvalue=False,
+             length=160).pack(side="left")
+    ttk.Label(mf, textvariable=match_txt, foreground="#2f6f9f").pack(side="left", padx=8)
+    combo("Style & tone", 5, "feel")
+    bpm = tk.StringVar()
+    bf = slot("Style & tone", 6, "Tempo (BPM)")
+    ttk.Entry(bf, textvariable=bpm, width=8).pack(side="left")
+    ttk.Label(bf, text="blank = read from the song, or estimated", foreground=HINT).pack(side="left", padx=8)
+
+    # Balance
+    combo("Balance", 0, "vocal", "how far forward the lead vocal sits")
+    combo("Balance", 1, "dynamics", "how much compression overall")
+    combo("Balance", 2, "panning")
+    coarse = tk.BooleanVar(value=False)
+    ttk.Checkbutton(slot("Balance", 3, ""), text="Coarse pans (L100 · L50 · C · R50 · R100)",
+                    variable=coarse).pack(side="left")
+    combo("Balance", 4, "drums")
+    combo("Balance", 5, "tracked_comp", "recorded through a compressor? set per track in the list too")
+    amounts = {}
+
+    def amount_word(v):
+        return ("off" if v == 0 else "very light" if v <= 25 else "light" if v <= 75 else "as planned" if v <= 100
+                else "firmer" if v <= 125 else "strong")
+    for row, (k, lab) in enumerate((("eq_amount", "EQ amount"), ("comp_amount", "Compression amount")), start=6):
+        amounts[k] = tk.IntVar(value=100)
+        txt = tk.StringVar(value="100% as planned")
+        af = slot("Balance", row, lab)
+        tk.Scale(af, from_=0, to=150, resolution=25, orient="horizontal", variable=amounts[k], showvalue=False,
+                 length=160).pack(side="left")
+        ttk.Label(af, textvariable=txt, foreground="#2f6f9f").pack(side="left", padx=8)
+        amounts[k].trace_add("write", lambda *_a, v=amounts[k], t_=txt: t_.set(f"{v.get()}% {amount_word(v.get())}"))
+
+    # Space & color
+    combo("Space & color", 0, "space", "Dry · Intimate · Room · Spacious · Big")
+    combo("Space & color", 1, "delay")
+    combo("Space & color", 2, "color", "exciter, bass grit and doubler sends")
+    combo("Space & color", 3, "color_when")
+    ttk.Label(tabs["Space & color"], text="Pick the exciter or doubler for single tracks in the track list's "
+                                          "Color column.", foreground=HINT).grid(row=4, column=0, columnspan=3,
+                                                                                 sticky="w", pady=(6, 0))
+
+    # Automation
+    combo("Automation", 0, "automation")
+    auto_vars = {}
+    af = slot("Automation", 1, "Layers")
+    for k, lab in (("auto_rides", "Rides (loud/soft bits)"), ("auto_fills", "Fills between vocal phrases"),
+                   ("auto_sections", "Section shape")):
+        auto_vars[k] = tk.BooleanVar(value=True)
+        ttk.Checkbutton(af, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
+    combo("Automation", 2, "send_auto")
+    sf = slot("Automation", 3, "Layers")
+    for k, lab in (("send_space", "Section space (dry/wet)"), ("send_throws", "Delay throws"),
+                   ("send_swells", "Reverb swells into breaks")):
+        auto_vars[k] = tk.BooleanVar(value=True)
+        ttk.Checkbutton(sf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
+    from mixprep.sendauto import THROW_WHERE
+    thrf = slot("Automation", 4, "Delay throws")
+    vars_["throw_where"] = tk.StringVar(value=THROW_WHERE[2])
+    ttk.Combobox(thrf, textvariable=vars_["throw_where"], values=THROW_WHERE, state="readonly", width=20).pack(
+        side="left")
+    amounts["throw_db"] = tk.IntVar(value=6)
+    thr_txt = tk.StringVar(value="+6 dB over the baseline")
+    tk.Scale(thrf, from_=3, to=12, resolution=1, orient="horizontal", variable=amounts["throw_db"], showvalue=False,
+             length=90).pack(side="left", padx=(10, 4))
+    ttk.Label(thrf, textvariable=thr_txt, foreground="#2f6f9f").pack(side="left")
+    amounts["throw_db"].trace_add("write", lambda *_a: thr_txt.set(f"+{amounts['throw_db'].get()} dB over the baseline"))
+    auto_vars["throw_leads"] = tk.BooleanVar(value=False)
+    ttk.Checkbutton(thrf, text="Lead instruments too", variable=auto_vars["throw_leads"]).pack(side="left", padx=(12, 0))
+
+    # Main & checks
+    combo("Main & checks", 0, "master", width=44)
+    mainf = slot("Main & checks", 1, "Main bus")
+    for k, lab in (("main_comp", "Compressor (glue)"), ("main_eq", "Tone EQ"), ("main_width", "Stereo width")):
+        auto_vars[k] = tk.BooleanVar(value=True)
+        ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
+    ttk.Label(mainf, text="untick to leave that insert as you have it", foreground=HINT).pack(side="left")
+    combo("Main & checks", 2, "vocal_check", "does the vocal float? (report; fixes move the vocal ≤1.5 dB)")
+    combo("Main & checks", 3, "balance_check", "buried parts, inversions (report; fixes move faders ≤1.5 dB)")
+    ttk.Separator(tabs["Main & checks"]).grid(row=4, column=0, columnspan=3, sticky="ew", pady=8)
     norm = tk.StringVar(value="Off")
-    ttk.Label(prep, text="Normalize tracks").grid(row=0, column=0, sticky="w", padx=(0, 6))
-    ttk.Combobox(prep, textvariable=norm, values=NORMALIZE, state="readonly", width=16).grid(row=0, column=1, sticky="w")
-    ttk.Label(prep, text="rewrites the WAV files (same bit depth and sample rate); originals kept in Mix Prep\\Originals",
-              foreground="#777").grid(row=0, column=2, sticky="w", padx=8)
+    nf = slot("Main & checks", 5, "Normalize tracks")
+    ttk.Combobox(nf, textvariable=norm, values=NORMALIZE, state="readonly", width=16).pack(side="left")
 
     def restore():
         from mixprep.normalize import restore_originals
@@ -262,18 +393,10 @@ def gui():
             return
         done = restore_originals(path)
         status.set(f"Restored {len(done)} original file(s)." if done else "No originals to restore in this folder.")
-    ttk.Button(prep, text="Restore originals", command=restore).grid(row=0, column=3, padx=4)
+    ttk.Button(nf, text="Restore originals", command=restore).pack(side="left", padx=8)
+    ttk.Label(nf, text="one time: rewrites the WAVs, originals kept in Mix Prep\\Originals",
+              foreground=HINT).pack(side="left")
 
-    # ---- settings
-    sets = ttk.LabelFrame(frm, text="Mix settings", padding=8)
-    sets.grid(in_=body, row=1, column=0, sticky="ew", pady=(8, 4))
-    vars_ = {}
-    for i, (key, label, opts) in enumerate(FIELDS):
-        r_, c_ = divmod(i, 2)
-        ttk.Label(sets, text=label).grid(row=r_, column=c_ * 2, sticky="w", padx=(0, 6), pady=3)
-        v = tk.StringVar(value=DEFAULTS[key])
-        ttk.Combobox(sets, textvariable=v, values=opts, state="readonly", width=18).grid(row=r_, column=c_ * 2 + 1, sticky="w", padx=(0, 18))
-        vars_[key] = v
     def load_settings(d):
         for k, v in (d.get("settings") or {}).items():
             if k == "tracked_comp" and v not in TRACKED:      # saved by 0.18.4/0.18.5
@@ -298,11 +421,16 @@ def gui():
                 match.set(int(d["match"]))
             except (TypeError, ValueError):
                 pass
+        if "tab" in d:
+            try:
+                nb.select(int(d["tab"]))
+            except Exception:
+                pass
+    nb.bind("<<NotebookTabChanged>>", lambda e: (lambda d: (d.update(tab=nb.index(nb.select())),
+                                                             _save_json(SETTINGS_FILE, d)))(_load_json(SETTINGS_FILE)))
+
     # Mix style follows the musical style unless you pick one; show which target will actually be used
     from mixprep.mixbalance import AUTO
-    eff = tk.StringVar()
-
-    refpath = tk.StringVar()
 
     def show_target(*_):
         ms = vars_["mix_style"].get()
@@ -316,23 +444,8 @@ def gui():
         show_target()
     vars_["style"].trace_add("write", style_changed)
     vars_["mix_style"].trace_add("write", show_target)
+    refpath.trace_add("write", show_target)
     show_target()
-    r_ = (len(FIELDS) + 1) // 2
-    ttk.Label(sets, textvariable=eff, foreground="#2f6f9f").grid(row=r_, column=3, sticky="w")
-    bpm = tk.StringVar()
-    ttk.Label(sets, text="Tempo (BPM)").grid(row=r_, column=0, sticky="w", pady=3)
-    ttk.Entry(sets, textvariable=bpm, width=8).grid(row=r_, column=1, sticky="w")
-    ttk.Label(sets, text="blank = estimate", foreground="#777").grid(row=r_, column=2, sticky="w")
-    coarse = tk.BooleanVar(value=False)
-    ttk.Checkbutton(sets, text="Coarse pans (L100 · L50 · C · R50 · R100)", variable=coarse).grid(
-        row=r_ + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))
-    match = tk.IntVar(value=100)
-    match_txt = tk.StringVar()
-    ttk.Label(sets, text="Match the target").grid(row=r_ + 2, column=0, sticky="w", pady=(6, 0))
-    tk.Scale(sets, from_=0, to=100, resolution=5, orient="horizontal", variable=match, showvalue=False,
-             length=160).grid(row=r_ + 2, column=1, sticky="w", pady=(6, 0))
-    ttk.Label(sets, textvariable=match_txt, foreground="#2f6f9f").grid(row=r_ + 2, column=2, columnspan=2,
-                                                                         sticky="w", pady=(6, 0))
 
     def show_match(*_):
         v = match.get()
@@ -341,8 +454,6 @@ def gui():
     match.trace_add("write", show_match)
     show_match()
     from mixprep.vibes import VIBES
-    vibef = ttk.Frame(sets)
-    vibef.grid(row=r_ + 9, column=0, columnspan=4, sticky="w", pady=(6, 0))
     vibe_txt = tk.StringVar()
 
     def use_vibe():
@@ -356,7 +467,7 @@ def gui():
         vars_["mix_style"].set(ms)          # changing Style resets the mix style - keep the vibe
         status.set(f"Using the {ms} settings: " + ", ".join(f"{k} {val}" for k, val in v["suggest"].items()))
     vibe_btn = ttk.Button(vibef, text="Use this vibe's settings", command=use_vibe)
-    vibe_lbl = ttk.Label(vibef, textvariable=vibe_txt, foreground="#777", wraplength=700)
+    vibe_lbl = ttk.Label(vibef, textvariable=vibe_txt, foreground=HINT, wraplength=620)
 
     def show_vibe(*_):
         v = VIBES.get(vars_["mix_style"].get())
@@ -370,76 +481,6 @@ def gui():
             vibe_lbl.pack_forget()
     vars_["mix_style"].trace_add("write", show_vibe)
     show_vibe()
-    reff = ttk.Frame(sets)
-    reff.grid(row=r_ + 4, column=0, columnspan=4, sticky="ew", pady=(6, 0))
-    ttk.Label(reff, text="Reference track").pack(side="left")
-    ttk.Entry(reff, textvariable=refpath, width=48).pack(side="left", padx=6)
-
-    def browse_ref():
-        p = filedialog.askopenfilename(title="Pick a finished song to aim for",
-                                       filetypes=[("Audio", "*.wav *.mp3 *.flac *.aif *.aiff *.ogg *.m4a"),
-                                                  ("All", "*.*")])
-        if p:
-            refpath.set(p)
-    ttk.Button(reff, text="Browse…", command=browse_ref).pack(side="left")
-    ttk.Button(reff, text="Clear", command=lambda: refpath.set("")).pack(side="left", padx=4)
-    ttk.Label(reff, text="optional: its tone replaces the Mix style target", foreground="#777").pack(
-        side="left", padx=6)
-    refpath.trace_add("write", show_target)
-    autof = ttk.Frame(sets)
-    autof.grid(row=r_ + 3, column=0, columnspan=4, sticky="w", pady=(4, 0))
-    ttk.Label(autof, text="Automation layers:").pack(side="left")
-    auto_vars = {k: tk.BooleanVar(value=True) for k in ("auto_rides", "auto_fills", "auto_sections")}
-    for k, lab in (("auto_rides", "Rides (loud/soft bits)"), ("auto_fills", "Fills between vocal phrases"),
-                   ("auto_sections", "Section shape")):
-        ttk.Checkbutton(autof, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
-    sendf = ttk.Frame(sets)
-    sendf.grid(row=r_ + 7, column=0, columnspan=4, sticky="w", pady=(4, 0))
-    ttk.Label(sendf, text="Send automation layers:").pack(side="left")
-    for k, lab in (("send_space", "Section space (dry/wet)"), ("send_throws", "Delay throws"),
-                   ("send_swells", "Reverb swells into breaks")):
-        auto_vars[k] = tk.BooleanVar(value=True)
-        ttk.Checkbutton(sendf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
-    amounts = {}
-    from mixprep.sendauto import THROW_WHERE
-    thrf = ttk.Frame(sets)
-    thrf.grid(row=r_ + 8, column=0, columnspan=4, sticky="w", pady=(4, 0))
-    ttk.Label(thrf, text="Delay throws (trailing echoes):").pack(side="left")
-    vars_["throw_where"] = tk.StringVar(value=THROW_WHERE[2])
-    ttk.Combobox(thrf, textvariable=vars_["throw_where"], values=THROW_WHERE, state="readonly", width=20).pack(
-        side="left", padx=(8, 8))
-    ttk.Label(thrf, text="amount").pack(side="left")
-    amounts["throw_db"] = tk.IntVar(value=6)
-    thr_txt = tk.StringVar(value="+6 dB over the baseline")
-    tk.Scale(thrf, from_=3, to=12, resolution=1, orient="horizontal", variable=amounts["throw_db"], showvalue=False,
-             length=90).pack(side="left", padx=(4, 4))
-    ttk.Label(thrf, textvariable=thr_txt, foreground="#2f6f9f", width=22).pack(side="left")
-    amounts["throw_db"].trace_add("write", lambda *_a: thr_txt.set(f"+{amounts['throw_db'].get()} dB over the baseline"))
-    auto_vars["throw_leads"] = tk.BooleanVar(value=False)
-    ttk.Checkbutton(thrf, text="Lead instruments too", variable=auto_vars["throw_leads"]).pack(side="left", padx=(8, 0))
-    mainf = ttk.Frame(sets)
-    mainf.grid(row=r_ + 5, column=0, columnspan=4, sticky="w", pady=(4, 0))
-    ttk.Label(mainf, text="Main bus:").pack(side="left")
-    for k, lab in (("main_comp", "Compressor (glue)"), ("main_eq", "Tone EQ"), ("main_width", "Stereo width")):
-        auto_vars[k] = tk.BooleanVar(value=True)
-        ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(8, 0))
-    ttk.Label(mainf, text="untick to leave that Main insert as you have it", foreground="#777").pack(
-        side="left", padx=8)
-    amtf = ttk.Frame(sets)
-    amtf.grid(row=r_ + 6, column=0, columnspan=4, sticky="w", pady=(6, 0))
-
-    def amount_word(v):
-        return ("off" if v == 0 else "very light" if v <= 25 else "light" if v <= 75 else "as planned" if v <= 100
-                else "firmer" if v <= 125 else "strong")
-    for k, lab in (("eq_amount", "EQ amount"), ("comp_amount", "Compression amount")):
-        amounts[k] = tk.IntVar(value=100)
-        txt = tk.StringVar()
-        ttk.Label(amtf, text=lab).pack(side="left", padx=(0, 4))
-        tk.Scale(amtf, from_=0, to=150, resolution=25, orient="horizontal", variable=amounts[k], showvalue=False,
-                 length=110).pack(side="left")
-        ttk.Label(amtf, textvariable=txt, foreground="#2f6f9f", width=16).pack(side="left", padx=(4, 12))
-        amounts[k].trace_add("write", lambda *_a, v=amounts[k], t_=txt: t_.set(f"{v.get()}% {amount_word(v.get())}"))
-        txt.set("100% as planned")
 
     # ---- track list
     tl = ttk.LabelFrame(frm, text="Tracks", padding=6)
@@ -855,7 +896,7 @@ def gui():
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],
                                        auto=mem["auto"], amounts=mem["amounts"], folded=bool(folded.get()),
-                                       tracks_hidden=bool(tracks_hidden.get())))
+                                       tracks_hidden=bool(tracks_hidden.get()), tab=nb.index(nb.select())))
         go.state(["disabled"])
         prog["value"] = 0
         status.set("Starting…")
@@ -991,6 +1032,11 @@ def gui():
             metas[0]["sq_set"] = True
             vars_["master"].set(MASTER[1])
             vars_["send_auto"].set("Normal")
+            vars_["vocal_check"].set("Report + gentle fixes")
+            vars_["balance_check"].set("Report + gentle fixes")
+            for k_ in range(len(tabs)):                    # visit every settings tab once
+                nb.select(k_)
+                root.update_idletasks()
             vars_["mix_style"].set("60s (Motown / Beatles, plate and chamber)")
             use_vibe()
             shot = os.environ.get("MIXPREP_SHOT")
