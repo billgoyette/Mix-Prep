@@ -259,7 +259,7 @@ bullets([
     "<b>Style &amp; tone:</b> Musical style, Mix style (tonal target), era vibes, Reference track, Match the "
     "target, Feel, Tempo.",
     "<b>Balance:</b> Vocal position, Dynamics, Panning strategy and coarse pans, Drum tracks, Pre-processed "
-    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first).",
+    "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first), Kick duck.",
     "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
     "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
     "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space and Balance checks, "
@@ -322,6 +322,9 @@ table([
      "Standard as before. Mono first balances everything as if centred (the worst case for masking - one "
      "speaker), then pans out and trims each panned part by just enough to stay as audible as in that mono "
      "balance, at most 1.5 dB (see Mono first below)."],
+    ["Kick duck (bass)", "Pro EQ (low end only), Compressor (whole bass), Off",
+     "How the bass makes room for each kick: a Pro EQ band dips only its low end (a rhythmic pulse), or a gentle "
+     "2:1 Compressor ducks the whole bass (smoother), or no duck."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
      "1.5 dB toward the style's target."],
@@ -706,13 +709,15 @@ table([
     ["Chain per track", "HPF, Comp 1, EQ, Comp 2, Transient / Sibilance / Harshness, Mod FX, Delay, Reverb, "
                         "Pan, Level. HPF, gate, Comp 1 and EQ live in the Fat Channel."],
     ["Low end", "Only kick and bass own the lows. Everything else gets as much high-pass as it can take, "
-                "and a low shelf where it overlaps them. Bass is matched to the kick and ducked by it. The duck is the kick key trick: a Pro EQ "
-                "dynamic band on the bass at the kick's note (about 45-100 Hz, Q 1.4), keyed from the kick, "
-                "dipping about 2 dB on each hit (1.5 dB on Light, 2.5 dB on Punchy). Only the boom steps "
-                "aside; the bass's pick and note definition aren't touched. Static fixes share that Pro EQ, "
-                "since they ignore the sidechain. If the bass's Pro EQ already has a dynamic band of its own, "
-                "the duck falls back to the Compressor: 2:1, attack 1 ms, a release that follows the kick's "
-                "ring (50-150 ms), about 1-1.5 dB per hit. Its sidechain filter passes only 30-150 Hz (40-120 Hz when the key is a full drum mix), so only the kick's low end triggers it. More than that and the bass loses its body. Kick loses some "
+                "and a low shelf where it overlaps them. Bass is matched to the kick and ducked by it. The <b>Kick duck</b> setting (Balance tab) picks how: <b>Pro EQ (low end only)</b>, the default, is the "
+                "kick key trick - a Pro EQ dynamic band on the bass at the kick's note (about 45-100 Hz, Q 1.4), keyed "
+                "from the kick, dipping about 2 dB on each hit (1.5 dB on Light, 2.5 dB on Punchy). Only the boom "
+                "steps aside; the pick and note definition aren't touched, and it gives the bass a rhythmic pulse "
+                "that suits some songs more than others. Static fixes share that Pro EQ. <b>Compressor (whole "
+                "bass)</b> ducks the whole bass instead, smoother and less rhythmic: 2:1, attack 1 ms, a release "
+                "that follows the kick's ring (50-150 ms), about 1-1.5 dB per hit (Pro EQ mode also falls back to "
+                "this when the bass's Pro EQ already has a dynamic band of its own). <b>Off</b> leaves kick and "
+                "bass to the EQ alone. Its sidechain filter passes only 30-150 Hz (40-120 Hz when the key is a full drum mix), so only the kick's low end triggers it. More than that and the bass loses its body. Kick loses some "
                 "'cardboard' around 400 Hz, bass some mud around 250 Hz (not on already-processed drums)."],
     ["Spectral management", "After Dave Moulton: the most important parts claim the octaves they're boosted in. "
                             "When the mix needs a lift in the mids or presence, the lead and other front parts get "

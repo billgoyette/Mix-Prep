@@ -15,7 +15,7 @@ from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
-from mixprep.strategy import (APPROACHES, CHECKS, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -35,6 +35,7 @@ FIELDS = [
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
     ("approach", "Balance approach", APPROACHES),
+    ("kick_duck", "Kick duck (bass)", KICK_DUCK),
     ("vocal_check", "Vocal space check", CHECKS),
     ("balance_check", "Balance check", CHECKS),
 ]
@@ -313,6 +314,7 @@ def gui():
 
     # Balance
     combo("Balance", 9, "approach", "Mono first: balance with everything centred, then pan out and trim")
+    combo("Balance", 10, "kick_duck", "Pro EQ dips only the low end (rhythmic); Compressor ducks the whole bass gently")
     combo("Balance", 0, "vocal", "how far forward the lead vocal sits")
     combo("Balance", 1, "dynamics", "how much compression overall")
     combo("Balance", 2, "panning")
@@ -1037,6 +1039,7 @@ def gui():
             vars_["vocal_check"].set("Report + gentle fixes")
             vars_["balance_check"].set("Report + gentle fixes")
             vars_["approach"].set("Mono first")
+            vars_["kick_duck"].set("Compressor (whole bass)")
             for k_ in range(len(tabs)):                    # visit every settings tab once
                 nb.select(k_)
                 root.update_idletasks()

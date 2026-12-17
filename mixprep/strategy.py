@@ -53,9 +53,13 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 eq_amount=100, comp_amount=100,
                 main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
-                send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard")
+                send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
+                kick_duck="Pro EQ (low end only)")
 
 APPROACHES = ["Standard", "Mono first"]
+# the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
+# songs want), or the 2:1 Compressor ducks the whole bass very lightly (smoother), or none
+KICK_DUCK = ["Pro EQ (low end only)", "Compressor (whole bass)", "Off"]
 
 CHECKS = ["Report", "Report + gentle fixes", "Off"]
 
@@ -758,7 +762,10 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
         if frozenset((a.name, b.name)) in pair_names:
             continue  # handled as a mic pair
         if c.get("kind") == "kick_bass":
-            if c["score"] > 0.35 and a.name == duck_kick and not rb.get("helper_bass"):
+            mode = st.get("kick_duck", KICK_DUCK[0])
+            if mode == "Off" and c["score"] > 0.35 and a.name == duck_kick:
+                shown.append(dict(c, action=f"No duck ({b.name} from {a.name}): Kick duck is set to Off"))
+            if c["score"] > 0.35 and a.name == duck_kick and not rb.get("helper_bass") and mode != "Off":
                 # gentle by design: 2:1 for 1-2 dB, so the bass keeps its body. The release follows how long
                 # the kick's low end rings, not the tempo (a tempo-timed release is the pumping sound)
                 target = 1.5 if st.get("dynamics") == "Punchy" else 1.0 if st.get("dynamics") == "Light" else 1.25
@@ -782,11 +789,11 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                 kf = round(clamp(kf, 45, 100))
                 rng = {"Light": -1.5, "Punchy": -2.5}.get(st.get("dynamics"), -2.0)
                 kthr = round(clamp((hp if hp > -100 else a.m["level_p98"] - 4) - 6, -60, -6), 1)
-                rb["dynamic_eq"].append(dict(freq=kf, range_db=rng, q=1.4, key=a.name, kick_duck=True,
-                                             threshold=kthr,
-                                             why=f"Kick key trick: the bass dips about {-rng:g} dB around "
-                                                 f"{fmt_hz(kf)} on each kick hit, keeping its body and attack "
-                                                 f"(bass sounding on {c['score'] * 100:.0f}% of kick hits)"))
+                if not mode.startswith("Compressor"):
+                    rb["dynamic_eq"].append(dict(
+                        freq=kf, range_db=rng, q=1.4, key=a.name, kick_duck=True, threshold=kthr,
+                        why=f"Kick key trick: the bass dips about {-rng:g} dB around {fmt_hz(kf)} on each kick "
+                            f"hit, keeping its body and attack (bass sounding on {c['score'] * 100:.0f}% of kick hits)"))
                 # fallback if the bass's Pro EQ is busy with its own fixes
                 rb["_kick_comp"] = dict(
                     source=a.name, plugin="Compressor (sidechain from kick)",
@@ -796,7 +803,11 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                             f"look ahead, sidechain filter {lo:.0f}-{hi:.0f} Hz (only the kick's low end triggers "
                             f"it); about {target:g} dB on a typical kick hit - gentle, so the bass keeps its body",
                     why=f"Bass is sounding on {c['score'] * 100:.0f}% of kick hits at 40-125 Hz")
-                shown.append(dict(c, action=f"Duck {b.name}'s low end from {a.name} (Pro EQ keyed from the kick)"))
+                if mode.startswith("Compressor"):
+                    rb.setdefault("ducking", []).insert(0, rb.pop("_kick_comp"))
+                    shown.append(dict(c, action=f"Duck {b.name} from {a.name} (Compressor, sidechain from the kick)"))
+                else:
+                    shown.append(dict(c, action=f"Duck {b.name}'s low end from {a.name} (Pro EQ keyed from the kick)"))
             continue
         if c["score"] < 0.35:
             continue
