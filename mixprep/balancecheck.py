@@ -389,3 +389,110 @@ def mono_first_html(mf, esc):
             "in the mono balance - but never so far that it fades when the mix is folded to mono.</p>"
             "<table><tr><th>Part</th><th>Pan</th><th>Heard, all centred</th><th>Heard in stereo (before → after "
             f"trim)</th><th>Heard in mono fold-down</th><th>Trim</th></tr>{rows}</table>")
+
+
+# ---------------------------------------------------------------- car & room: what disappears under noise
+# Headphones hide nothing; a car's road noise (strong in the lows, falling ~5 dB/octave above 100 Hz) and a room's
+# background (about pink) mask the quieter supporting parts first. Played at a normal level the music sits about
+# 12 dB above the road noise in a car and 20 dB above the background in a room (A-weighted).
+LISTEN = {"Car": ("road noise", 12.0), "Room": ("pink background", 20.0)}
+
+
+def _noise(kind, T):
+    f = BAND_CENTERS
+    shape = np.where(f <= 100, 0.0, -5 * np.log2(f / 100)) if kind == "Car" else np.zeros_like(f)
+    N = 10 ** (shape / 10)
+    mix_a = float((T * AW[:, None]).sum(axis=0).mean())
+    return N * mix_a / float((N * AW).sum()) * 10 ** (-LISTEN[kind][1] / 10)
+
+
+def translation(tracks, recs, automation=None, max_db=1.5, bed_max_db=2.0, bc=None):
+    """Each part's share of heard moments in quiet, in a room and in a car. Flags supporting parts the car takes
+    away, and beds too low to be heard even in quiet; the fixes raise them, gently, never into masking a more
+    important part (the Balance check's lift margin)."""
+    from .strategy import protected, depth
+    parts, n, dt = mix_model(tracks, recs, automation)
+    idx = sorted(parts)
+    sl = slice(0, n, STEP)
+    P = {i: parts[i][0][:, sl] for i in idx}
+    T = sum(P.values())
+    noise = {k: _noise(k, T) for k in LISTEN}
+    margin = {}
+    for r in (bc or {}).get("parts", []):
+        margin[r["name"]] = r.get("up")
+    rows, fixes = [], {}
+    for i in idx:
+        t = tracks[i]
+        a = t.frame_active[:n][sl]
+        if a.sum() < 20 or t.role == "lead_vocal":
+            continue
+        Pi, R = P[i][:, a], (T - P[i])[:, a]
+        live = _live(Pi)
+        q = _share(Pi, R, live)
+        room = _share(Pi, R + noise["Room"][:, None], live)
+        car = _share(Pi, R + noise["Car"][:, None], live)
+        bed = t.role in BED or depth(t) < 0
+        flag, need = None, 0.0
+        if q >= 0.08 and car < 0.65 * q:
+            flag = f"Fades in the car: heard {q * 100:.0f}% of its moments in quiet, {car * 100:.0f}% with road noise"
+            target = 0.75 * q
+            cap = bed_max_db if bed else max_db
+        elif q < (0.05 if bed else 0.08) and t.role not in ("room", "overheads"):
+            flag = (f"Too low to be heard even in quiet ({q * 100:.0f}% of its moments) - it vanishes in a car; "
+                    "try Supporting parts: Present")
+            target = 0.06 if bed else 0.10
+            cap = bed_max_db if bed else max_db
+        if flag:
+            g_db = 0.0
+            for k in range(1, int(cap / 0.25) + 1):
+                g = 10 ** (0.25 * k / 10)
+                ok = _share(Pi * g, R + noise["Car"][:, None], live) >= target if "Fades" in flag else \
+                    _share(Pi * g, R, live) >= target
+                g_db = 0.25 * k
+                if ok:
+                    break
+            up = margin.get(t.name)
+            if up is not None:
+                g_db = min(g_db, max(0.0, up - 0.5))     # never into masking a more important part
+            if protected(t):
+                g_db = 0.0 if False else g_db
+            need = round(g_db, 2)
+            if need >= 0.25:
+                fixes[t.name] = need
+        rows.append(dict(name=t.name, quiet=round(q * 100), room=round(room * 100), car=round(car * 100),
+                         flag=flag, fix=need))
+    worst = [r for r in rows if r["flag"]]
+    summary = ("Supporting parts hold up in a room and a car" if not worst else
+               f"{len(worst)} part{'s' if len(worst) != 1 else ''} fade{'s' if len(worst) == 1 else ''} in a car or "
+               f"are too low to hear")
+    return dict(rows=rows, summary=summary, status="note" if worst else "ok"), fixes
+
+
+def translation_text(tr):
+    if not tr:
+        return []
+    L = ["", f"CAR & ROOM TEST: {tr['summary']}",
+         "  part: heard in quiet | room (background 20 dB under the music) | car (road noise 12 dB under)"]
+    for r in tr["rows"]:
+        L.append(f"  {r['name']}: {r['quiet']}% | {r['room']}% | {r['car']}%"
+                 + (f"  [note] {r['flag']}" if r["flag"] else ""))
+    if tr.get("applied"):
+        L.append("  Gentle fixes applied: " + ", ".join(f"{k} {v:+.2f} dB" for k, v in tr["applied"].items()))
+    return L
+
+
+def translation_html(tr, esc):
+    if not tr:
+        return ""
+    rows = "".join(f"<tr><td>{esc(r['name'])}</td><td>{r['quiet']}%</td><td>{r['room']}%</td><td>{r['car']}%</td>"
+                   f"<td>{esc(r['flag'] or '')}</td></tr>" for r in tr["rows"])
+    ap = ""
+    if tr.get("applied"):
+        ap = "<p><b>Gentle fixes applied:</b> " + esc(", ".join(f"{k} {v:+.2f} dB" for k, v in tr["applied"].items())) + "</p>"
+    return (f"<h2>Car &amp; room test</h2><p><b>{esc(tr['summary'])}</b></p>"
+            "<p class=meta>Headphones hide nothing. Played in a room (background noise about 20 dB under the music) "
+            "or a car (road noise about 12 dB under, strongest in the lows), the quieter supporting parts disappear "
+            "first. Each part's share of heard moments in quiet, in a room and in a car, on Mix Prep's model of this "
+            f"mix. The lead vocal is covered by the Vocal space check.</p>{ap}"
+            "<table><tr><th>Part</th><th>Quiet</th><th>Room</th><th>Car</th><th></th></tr>"
+            f"{rows}</table>")

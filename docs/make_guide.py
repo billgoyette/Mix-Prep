@@ -260,11 +260,11 @@ bullets([
     "target, Feel, Tempo.",
     "<b>Balance:</b> Vocal position, Dynamics, Panning strategy and coarse pans, Drum tracks, Pre-processed "
     "tracks, EQ amount, Compression amount, Balance approach (Standard or Mono first), Kick duck, Masking "
-    "dips.",
+    "dips, Supporting parts.",
     "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
     "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
-    "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space and Balance checks, "
-    "and Normalize tracks.",
+    "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space, Balance and Car &amp; "
+    "room checks, and Normalize tracks.",
 ], numbered=False)
 P("Mix Prep opens on the tab you used last.")
 table([
@@ -331,6 +331,13 @@ table([
      "them, including the leftover-masking dips (see Leftover masking below). Medium, the default, caps each dip "
      "at 3 dB; Mild at 2 dB; Aggressive is the deeper dips Mix Prep used before 0.38 (up to 5 dB). None leaves "
      "them out, and the pads' duck under the vocal with them. The kick duck has its own setting."],
+    ["Supporting parts", "Tucked, Normal, Present, Forward",
+     "Everything but the core (lead vocal, kick, snare, bass, kit) moves together against it: -1.5, 0, +1.5 or "
+     "+3 dB. Normal is the textbook placement (pads about 13 dB under the vocal); Present and Forward keep "
+     "supporting parts audible on speakers and in a car, where headphones forgive everything."],
+    ["Car & room test", "Report, Report + gentle fixes, Off",
+     "What fades with background noise (see Car & room test below). Gentle fixes raise a fading part at most "
+     "1.5 dB (beds 2 dB), never into masking a more important part."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
      "1.5 dB toward the style's target."],
@@ -548,6 +555,23 @@ bullets([
 P("Mix Prep pans with the channel panner: mono channels use the -3 dB constant-power law, and a stereo "
   "channel's panner is a balance control (0 dB at centre; panning turns the other side down, so a stereo track "
   "panned hard loses about 3 dB). The checks and trims account for both.")
+P("Car & room test", h2)
+P("A mix that sounds great on headphones can lose its supporting parts in the car. Headphones hide nothing; a "
+  "car's road noise is loud and strongest in the lows and low-mids, exactly where rhythm guitars, keys, pads and "
+  "the kick's body live, so the quieter supporting parts go first while the vocal holds. The mix script's "
+  "<b>Car &amp; room test</b> plays Mix Prep's model of your mix against two noises and shows, for every part "
+  "but the lead vocal, the share of its moments you can still hear:")
+bullets([
+    "<b>Quiet:</b> no noise - the headphone case.",
+    "<b>Room:</b> a pink background about 20 dB under the music.",
+    "<b>Car:</b> road noise about 12 dB under the music (A-weighted), falling 5 dB per octave above 100 Hz.",
+], numbered=False)
+P("A part is flagged when the car takes away more than a third of what you hear of it, or when it's too low to "
+  "hear even in quiet (pads, organs and keys placed the textbook 10-15 dB under the vocal often are, in a full "
+  "arrangement). <b>Report + gentle fixes</b> raises a fading part by at most 1.5 dB (beds 2 dB), never so far "
+  "that it starts masking a more important part. For a bigger change, set <b>Supporting parts</b> on the Balance "
+  "tab to Present (+1.5 dB) or Forward (+3 dB): the whole band comes up against the core, and the vocal space and "
+  "balance checks show what that does to the vocal.")
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([

@@ -15,7 +15,7 @@ from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
-from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -37,8 +37,10 @@ FIELDS = [
     ("approach", "Balance approach", APPROACHES),
     ("kick_duck", "Kick duck (bass)", KICK_DUCK),
     ("mask_dips", "Masking dips", MASK_DIPS),
+    ("support", "Supporting parts", SUPPORT),
     ("vocal_check", "Vocal space check", CHECKS),
     ("balance_check", "Balance check", CHECKS),
+    ("translation", "Car & room test", CHECKS),
 ]
 
 
@@ -319,6 +321,7 @@ def gui():
     combo("Balance", 10, "kick_duck", "Pro EQ dips only the low end (rhythmic); Compressor ducks the whole bass gently")
     combo("Balance", 0, "vocal", "how far forward the lead vocal sits")
     combo("Balance", 1, "dynamics", "how much compression overall")
+    combo("Balance", 12, "support", "the band and beds against the core: Present/Forward hold up on speakers and in a car")
     combo("Balance", 2, "panning")
     coarse = tk.BooleanVar(value=False)
     ttk.Checkbutton(slot("Balance", 3, ""), text="Coarse pans (L100 · L50 · C · R50 · R100)",
@@ -385,9 +388,10 @@ def gui():
     ttk.Label(mainf, text="untick to leave that insert as you have it", foreground=HINT).pack(side="left")
     combo("Main & checks", 2, "vocal_check", "does the vocal float? (report; fixes move the vocal ≤1.5 dB)")
     combo("Main & checks", 3, "balance_check", "buried parts, inversions (report; fixes move faders ≤1.5 dB)")
-    ttk.Separator(tabs["Main & checks"]).grid(row=4, column=0, columnspan=3, sticky="ew", pady=8)
+    combo("Main & checks", 4, "translation", "what fades in a car or a noisy room (fixes raise parts ≤1.5 dB, beds ≤2)")
+    ttk.Separator(tabs["Main & checks"]).grid(row=5, column=0, columnspan=3, sticky="ew", pady=8)
     norm = tk.StringVar(value="Off")
-    nf = slot("Main & checks", 5, "Normalize tracks")
+    nf = slot("Main & checks", 6, "Normalize tracks")
     ttk.Combobox(nf, textvariable=norm, values=NORMALIZE, state="readonly", width=16).pack(side="left")
 
     def restore():
@@ -1043,6 +1047,8 @@ def gui():
             vars_["approach"].set("Mono first")
             vars_["kick_duck"].set("Compressor (whole bass)")
             vars_["mask_dips"].set("Mild")
+            vars_["translation"].set("Report + gentle fixes")
+            vars_["support"].set("Present")
             for k_ in range(len(tabs)):                    # visit every settings tab once
                 nb.select(k_)
                 root.update_idletasks()

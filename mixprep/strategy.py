@@ -54,7 +54,8 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 main_comp=True, main_eq=True, main_width=True, color="Normal", color_when="Follow the energy", send_auto="Off", send_space=True, send_throws=True, throw_where="At most every 4 bars", throw_db=6,
                 throw_leads=False,
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
-                kick_duck="Pro EQ (low end only)", mask_dips="Medium")
+                kick_duck="Pro EQ (low end only)", mask_dips="Medium",
+                translation="Report", support="Normal")
 
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
@@ -64,6 +65,11 @@ KICK_DUCK = ["Pro EQ (low end only)", "Compressor (whole bass)", "Off"]
 # now and then, the leftover-masking dips after the static EQ) and the pads' duck under the vocal.
 # (scale on the planned depth, deepest dip, leftover dip range, static cut + dip at one spot)
 MASK_DIPS = ["None", "Mild", "Medium", "Aggressive"]
+# Supporting parts: how far the band and beds sit under the core. Normal = the textbook placements; Present and
+# Forward keep supporting parts audible on speakers and in a car (headphones forgive everything)
+SUPPORT = ["Tucked", "Normal", "Present", "Forward"]
+SUPPORT_SHIFT = {"Tucked": -1.5, "Normal": 0.0, "Present": 1.5, "Forward": 3.0}
+CORE_ROLES = ("lead_vocal", "kick", "snare", "bass", "drums", "toms", "hats")
 MASK_DIP_SET = {"Mild": (0.6, 2.0, (1.0, 1.5), 3.0), "Medium": (0.8, 3.0, (1.0, 2.0), 4.0),
                 "Aggressive": (1.0, 5.0, (1.5, 3.0), 5.0)}
 
@@ -694,6 +700,25 @@ def _self_checks(tracks, recs, st, automation):
                 if by.get(nm) is not None and by[nm].role != "lead_vocal" and not protected(by[nm]):
                     if _nudge(recs, automation, nm, d):
                         applied_b[nm] = d
+    tr = None
+    if st.get("translation", "Report") != "Off":
+        from .balancecheck import translation
+        try:
+            tr, tfix = translation(tracks, recs, automation, bc=bc)
+            if st.get("translation") == "Report + gentle fixes":
+                by = {t.name: t for t in tracks}
+                applied_t = {}
+                for nm, d in tfix.items():
+                    if by.get(nm) is not None and _nudge(recs, automation, nm, d):
+                        applied_t[nm] = d
+                if applied_t:
+                    applied_b.update({})
+                    tr, _ = translation(tracks, recs, automation, bc=bc)
+                    tr["applied"] = applied_t
+                    vs, bc = run()
+        except Exception as e:
+            tr = dict(rows=[], summary=f"Not measured ({e})", status="note")
+    st["_translation"] = tr
     if applied_v or applied_b:
         vs, bc = run()
         if vs and applied_v:
@@ -1121,6 +1146,9 @@ def _levels(recs, tracks, st, pairs):
         # less forward (the lead's Front placement never stacks on top of it - see step 5)
         if t.role != "lead_vocal":
             rel += {"Upfront": -0.5, "Balanced": 1.0, "Blended": 2.5}.get(st["vocal"], 0.0)
+        # Supporting parts: everything but the core (lead vocal, kick, snare, bass, kit) up or down together
+        if t.role not in CORE_ROLES:
+            rel += SUPPORT_SHIFT.get(st.get("support", "Normal"), 0.0)
         if style in ("Country", "Folk", "Alt Folk", "Americana") and t.role in ("acoustic", "steel", "fiddle", "mandolin", "banjo", "dobro"):
             rel += 1.0
         if style == "Rock" and t.role in ("electric", "lead_guitar", "kick", "snare", "drums"):
@@ -1582,13 +1610,14 @@ def build_plan(result, settings):
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
     vocal_space, balance_chk = _self_checks(tracks, recs, st, automation)
     mono_first = st.pop("_mono_first", None)
+    translation_chk = st.pop("_translation", None)
     for r in recs:
         r.pop("_vs_eq", None)
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, translation=translation_chk, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 
