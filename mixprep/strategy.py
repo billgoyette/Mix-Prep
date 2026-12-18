@@ -632,14 +632,14 @@ def spectral_manage(recs, tracks):
             claims.setdefault(o, (prio(t), tr))
 
 
-def _nudge(recs, automation, name, db):
+def _nudge(recs, automation, name, db, note=None):
     for r in recs:
         if r["name"] == name and not r.get("skip"):
             r["fader_db"] = round(r["fader_db"] + db, 1)
             ln = (automation or {}).get("lanes", {}).get(name) if isinstance(automation, dict) else None
             if ln:
                 ln["fader_db"] = r["fader_db"]
-            r["notes"].append(f"Self-check: fader {db:+.1f} dB (gentle fix)")
+            r["notes"].append(note or f"Self-check: fader {db:+.1f} dB (gentle fix)")
             return True
     return False
 
@@ -1611,16 +1611,29 @@ def build_plan(result, settings):
     automation = plan_automation(tracks, recs, st, result["sections"], depth, bpm)
     from .sendauto import plan_sends
     send_automation = plan_sends(tracks, recs, st, result["sections"], bpm)
+    # a learned style: families moved toward it on the balance as it finally stands, then the checks measure it
+    from .learnstyle import apply_levels as _style_levels, compare as _style_compare
+    style_nudges = _style_levels(tracks, recs, st, lambda name, d: _nudge(
+        recs, automation, name, d, f"Fader {d:+.1f} dB toward the learned {st.get('custom_name')} style"))
     vocal_space, balance_chk = _self_checks(tracks, recs, st, automation)
+    try:
+        learned = _style_compare(tracks, recs, st)
+        if learned is not None:
+            learned["nudges"] = style_nudges
+    except Exception as e:                  # a report, never a reason to fail the run
+        learned = dict(name=st.get("custom_name"), songs=0, rows=[("-", f"Not compared ({e})")], nudges=style_nudges)
     mono_first = st.pop("_mono_first", None)
     translation_chk = st.pop("_translation", None)
     for r in recs:
         r.pop("_vs_eq", None)
+        for s_ in r["stages"]:              # late moves (gentle fixes, a learned style): the Level line shows the final fader
+            if s_["stage"] == "Level":
+                s_["setting"] = f"{r['fader_db']:+.1f} dB"
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, translation=translation_chk, vca_mode=st.get("vca", "By family"),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, translation=translation_chk, learned=learned, vca_mode=st.get("vca", "By family"),
                 master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])

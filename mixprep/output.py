@@ -82,7 +82,7 @@ def _text(plan):
     L = []
     L.append("MIX PREP - REFERENCE MIX SCRIPT")
     L.append("=" * 60)
-    L.append(f"Style {st['style']} | Dynamics {st['dynamics']} | Feel {st['feel']} | Vocal {st['vocal']} | "
+    L.append(f"Style {st['style']}{(' + learned ' + st['custom_name']) if st.get('custom_name') else ''} | Dynamics {st['dynamics']} | Feel {st['feel']} | Vocal {st['vocal']} | "
              f"Panning {st['panning']} | Space {st['space']} | Delay {st['delay']}")
     L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
     for sk in plan.get("skipped", []):
@@ -144,6 +144,9 @@ def _text(plan):
         L.append("PRIMARY - the must-hear parts (never cut, turned down or tucked by the automatic rules): " + ", ".join(prot))
     from .vocalspace import text_lines as _vs_lines
     from .balancecheck import text_lines as _bc_lines
+    from .learnstyle import text_lines as _ls_lines
+    _lr = plan.get("learned")
+    L += _ls_lines(_lr, (_lr or {}).get("nudges"))
     L += _vs_lines(plan.get("vocal_space"))
     L += _bc_lines(plan.get("balance"))
     from .balancecheck import translation_text as _tr_lines
@@ -362,7 +365,9 @@ def _mono_master_html(plan):
     from .balancecheck import mono_first_html as _mf_html
     from .unmask import html as _lo_html
     from .balancecheck import translation_html as _tr_html
-    out = _lo_html(plan.get("leftover"), _e) + _mf_html(plan.get("mono_first"), _e) + _vs_html(plan.get("vocal_space"), _e) + _bc_html(plan.get("balance"), _e) + _tr_html(plan.get("translation"), _e)
+    from .learnstyle import html as _ls_html
+    _lr = plan.get("learned")
+    out = _ls_html(_lr, (_lr or {}).get("nudges"), _e) + _lo_html(plan.get("leftover"), _e) + _mf_html(plan.get("mono_first"), _e) + _vs_html(plan.get("vocal_space"), _e) + _bc_html(plan.get("balance"), _e) + _tr_html(plan.get("translation"), _e)
     mo = plan.get("mono")
     if mo:
         items = "".join(f"<li>{_e(i)}</li>" for i in mo["issues"])
@@ -462,7 +467,7 @@ th{{font-weight:600;white-space:nowrap}} .n{{text-align:right;font-variant-numer
 a{{color:var(--acc)}} code{{font-size:12px}} .inserts{{font-size:13px;margin:4px 0 10px}} .settings span{{display:inline-block;margin-right:16px}}
 </style></head><body>
 <h1>Mix Script</h1>
-<p class="meta settings"><span>Style <b>{_e(st['style'])}</b></span><span>Dynamics <b>{_e(st['dynamics'])}</b></span>
+<p class="meta settings"><span>Style <b>{_e(st['style'])}{(' + learned ' + _e(st['custom_name'])) if st.get('custom_name') else ''}</b></span><span>Dynamics <b>{_e(st['dynamics'])}</b></span>
 <span>Feel <b>{_e(st['feel'])}</b></span><span>Vocal <b>{_e(st['vocal'])}</b></span><span>Panning <b>{_e(st['panning'])}</b></span>
 <span>Space <b>{_e(st['space'])}</b></span><span>Delay <b>{_e(st['delay'])}</b></span>
 <span>Mix style <b>{_e((plan.get('mix_balance') or {}).get('style', ''))}</b></span>

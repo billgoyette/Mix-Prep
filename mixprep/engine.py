@@ -10,6 +10,8 @@ from .strategy import build_plan
 def run(folder, settings, progress=None, overrides=None, song=None):
     if song and not folder:
         folder = os.path.join(os.path.dirname(song), "Media")
+    from .learnstyle import resolve
+    settings = resolve(settings)           # a learned style: its base style plus the learned targets
     files = list_audio_files(folder)
     if not files:
         raise RuntimeError("No audio files found in that folder (WAV works best).")

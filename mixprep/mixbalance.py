@@ -167,6 +167,9 @@ def balance(tracks, recs, st, prio, pairs=()):
     if ref:
         name = f"Reference: {ref['name']}"
         tgt_style = target_curve(None, ref["octaves"])
+    elif (st.get("custom") or {}).get("tone") and (st.get("mix_style") or "Auto (from style)") not in MIX_STYLES:
+        name = f"Learned: {st.get('custom_name')}"
+        tgt_style = target_curve(None, st["custom"]["tone"])
     else:
         name = st.get("mix_style") or "Auto (from style)"
         if name not in MIX_STYLES:

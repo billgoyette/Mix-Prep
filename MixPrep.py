@@ -50,8 +50,9 @@ def cli(argv):
     ap = argparse.ArgumentParser(description="Mix Prep " + __version__)
     ap.add_argument("--folder", default=None, help="stems folder (default: the song's Media folder)")
     ap.add_argument("--song", default=None, help="Studio Pro .song to write a Mix Prep copy of")
+    from mixprep.learnstyle import list_styles
     for key, label, opts in FIELDS:
-        ap.add_argument("--" + key, choices=opts, default=DEFAULTS[key])
+        ap.add_argument("--" + key, choices=(opts + list_styles()) if key == "style" else opts, default=DEFAULTS[key])
     ap.add_argument("--bpm", type=float, default=None)
     ap.add_argument("--throw-where", default="At most every 4 bars",
                     help="delay throws: 'After every phrase', 'At most every 2 bars', 'At most every 4 bars', 'Section ends only'")
@@ -76,9 +77,23 @@ def cli(argv):
     ap.add_argument("--restore", action="store_true", help="put the original (un-normalized) files back and stop")
     ap.add_argument("--finetune", default=None, metavar="EXPORT",
                     help="measure this export of the mix and set the Main makeup in the song's Mix Prep copy")
+    ap.add_argument("--learn-style", default=None, metavar="FOLDER",
+                    help="learn a style from separated stems: one song's folder, or a folder of song folders "
+                         "(with --style-name; --style sets the built-in style it builds on)")
+    ap.add_argument("--style-name", default=None, help="name of the learned style (an existing one gets the songs added)")
     ap.add_argument("--measure-vocal", nargs=2, default=None, metavar=("VOCAL", "REST"),
                     help="measure a separated reference (its vocal and everything else, as two files) for Vocal space")
     a = ap.parse_args(argv)
+    if a.learn_style:
+        from mixprep.learnstyle import learn, summary_lines
+        base = a.style if not a.style.endswith(" (learned)") else None
+        prof, path, done, failed = learn(a.learn_style, a.style_name or os.path.basename(os.path.normpath(a.learn_style)),
+                                         base, progress=lambda m, f: print(m))
+        print("\n".join(summary_lines(prof)))
+        for f in failed:
+            print("  skipped:", f)
+        print("Saved:", path)
+        return
     if a.measure_vocal:
         from mixprep.vocalspace import measure_separated, text_lines, log_reference
         vs = measure_separated(a.measure_vocal[0], a.measure_vocal[1], dict(style=a.style, vocal=a.vocal))
@@ -105,7 +120,8 @@ def cli(argv):
         tgt = master_target(a.master, ref)
         print(finetune(sc, a.finetune, tgt, wt, wfrom, premaster=is_premaster(a.master)))
         from mixprep.health import check, write_html
-        hc = check(a.finetune, dict(dynamics=a.dynamics, style=a.style, mix_style=a.mix_style), tgt, a.reference)
+        from mixprep.learnstyle import resolve
+        hc = check(a.finetune, resolve(dict(dynamics=a.dynamics, style=a.style, mix_style=a.mix_style)), tgt, a.reference)
         out_dir = os.path.join(os.path.dirname(os.path.abspath(a.song)), "Mix Prep")
         os.makedirs(out_dir, exist_ok=True)
         print("Export check:", write_html(os.path.join(out_dir, "Export Check.html"), hc, a.finetune))
@@ -194,7 +210,7 @@ def song_memory_path(stems_folder):
 
 def gui():
     import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
 
     from mixprep.audio_io import list_audio_files
     from mixprep.roles import LABEL_TO_ROLE, ROLES, base_role, guess_role, side_hint
@@ -265,14 +281,18 @@ def gui():
     HINT = "#777"
     LABELS = {k: lab for k, lab, _ in FIELDS}
     OPTS = {k: o for k, _, o in FIELDS}
+    from mixprep.learnstyle import list_styles as _learned
+    OPTS["style"] = list(OPTS["style"]) + _learned()
     vars_ = {}
+    boxes = {}
 
     def combo(tab, row, key, hint="", width=26):
         f = tabs[tab]
         ttk.Label(f, text=LABELS[key]).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
         v = tk.StringVar(value=DEFAULTS[key])
-        ttk.Combobox(f, textvariable=v, values=OPTS[key], state="readonly", width=width).grid(
-            row=row, column=1, sticky="w", pady=3)
+        cb = ttk.Combobox(f, textvariable=v, values=OPTS[key], state="readonly", width=width)
+        cb.grid(row=row, column=1, sticky="w", pady=3)
+        boxes[key] = cb
         if hint:
             ttk.Label(f, text=hint, foreground=HINT).grid(row=row, column=2, sticky="w", padx=10)
         vars_[key] = v
@@ -288,6 +308,34 @@ def gui():
 
     # Style & tone
     combo("Style & tone", 0, "style", "sets the defaults below and the tonal target")
+
+    def learn_style():
+        """Learn a style from separated stems: one song's folder, or a folder of song folders."""
+        d = filedialog.askdirectory(title="Pick a song's stems folder, or a folder of song folders")
+        if not d:
+            return
+        cur = vars_["style"].get()
+        guess = cur[: -len(" (learned)")] if cur.endswith(" (learned)") else ""
+        name = simpledialog.askstring("Learn a style", "Name for this style (an existing name adds these songs to it):",
+                                      initialvalue=guess, parent=root)
+        if not name or not name.strip():
+            return
+        base = None if cur.endswith(" (learned)") else cur
+        status.set(f"Learning the style {name.strip()}…")
+
+        def job():
+            try:
+                from mixprep.learnstyle import learn, summary_lines
+                prof, path, done, failed = learn(d, name.strip(), base, progress=lambda m, f: q.put(("p", m, f)))
+                msg = " ".join(x.strip() for x in summary_lines(prof)) + f" - saved as {os.path.basename(path)}"
+                if failed:
+                    msg += f" ({len(failed)} folder(s) skipped: {'; '.join(failed)[:200]})"
+                q.put(("styles", msg, prof["name"] + " (learned)"))
+            except Exception as e:
+                q.put(("err", f"Learning the style failed: {e}", None))
+        threading.Thread(target=job, daemon=True).start()
+    ttk.Button(tabs["Style & tone"], text="Learn a style from stems…", command=learn_style).grid(
+        row=0, column=3, sticky="w", padx=6)
     combo("Style & tone", 1, "mix_style")
     eff = tk.StringVar()
     ttk.Label(tabs["Style & tone"], textvariable=eff, foreground="#2f6f9f").grid(row=1, column=2, sticky="w", padx=10)
@@ -414,6 +462,8 @@ def gui():
         for k, v in (d.get("settings") or {}).items():
             if k == "tracked_comp" and v not in TRACKED:      # saved by 0.18.4/0.18.5
                 v = "Played parts pre-processed" if str(v).startswith("Yes") else "Raw"
+            if k == "style" and v not in OPTS["style"]:
+                continue                                       # a learned style that has since been removed
             if k in vars_ and v:
                 vars_[k].set(v)
         for k, v in (d.get("amounts") or {}).items():
@@ -450,7 +500,11 @@ def gui():
         if refpath.get().strip():
             eff.set("target: reference track " + os.path.basename(refpath.get().strip()))
             return
-        eff.set("target: " + (AUTO.get(vars_["style"].get(), "Natural / Americana") if ms.startswith("Auto") else ms))
+        sv = vars_["style"].get()
+        if ms.startswith("Auto") and sv.endswith(" (learned)"):
+            eff.set("target: the learned style " + sv[: -len(" (learned)")])
+            return
+        eff.set("target: " + (AUTO.get(sv, "Natural / Americana") if ms.startswith("Auto") else ms))
 
     def style_changed(*_):
         vars_["mix_style"].set("Auto (from style)")   # a new musical style resets the tonal target to match it
@@ -852,6 +906,11 @@ def gui():
                     open_btn.state(["!disabled"])
                     folder_btn.state(["!disabled"])
                     webbrowser.open("file:///" + b.replace("\\", "/"))
+                elif kind == "styles":
+                    status.set(a)
+                    prog["value"] = 1.0
+                    boxes["style"]["values"] = [s for s in OPTS["style"] if not s.endswith(" (learned)")] + _learned()
+                    vars_["style"].set(b)
                 elif kind == "err":
                     status.set("Error: " + a)
                     go.state(["!disabled"])
@@ -946,7 +1005,11 @@ def gui():
 
         do_width = auto_vars["main_width"].get()
         ms_, st_ = vars_["mix_style"].get(), vars_["style"].get()
-        hst = dict(dynamics=vars_["dynamics"].get(), style=st_, mix_style=ms_)
+        from mixprep.learnstyle import resolve as _resolve
+        try:
+            hst = _resolve(dict(dynamics=vars_["dynamics"].get(), style=st_, mix_style=ms_))
+        except Exception:
+            hst = dict(dynamics=vars_["dynamics"].get(), style=st_, mix_style=ms_)
 
         def job():
             try:
@@ -1004,6 +1067,11 @@ def gui():
         if not r:
             return
         st_ = dict(style=vars_["style"].get(), vocal=vars_["vocal"].get())
+        try:
+            from mixprep.learnstyle import resolve as _resolve
+            st_ = _resolve(st_)
+        except Exception:
+            pass
         status.set(f"Measuring the vocal space of {os.path.basename(v)}…")
 
         def job():

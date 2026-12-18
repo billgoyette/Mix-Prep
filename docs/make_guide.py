@@ -269,8 +269,10 @@ bullets([
 P("Mix Prep opens on the tab you used last.")
 table([
     ["Setting", "Choices", "What it changes"],
-    ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad",
-     "Overall approach: compression character, which tonal target Auto picks, default pans and places."],
+    ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad, "
+     "plus any style you've learned (shown as \"Name (learned)\")",
+     "Overall approach: compression character, which tonal target Auto picks, default pans and places. A learned "
+     "style also sets the family levels, the vocal target and the tonal target (see Learned styles)."],
     ["Dynamics", "Light, Natural, Balanced, Controlled, Punchy",
      "How much compression. A part is compressed only when its level actually moves around (lead vocal and "
      "bass always, to hold them steady against the band); a part that is barely uneven gets only a light "
@@ -597,6 +599,34 @@ bullets([
 P("<b>Tracks you didn't use are muted</b> in the (Mix Prep) song: the ones you unticked in the track list, and "
   "any already muted in your song. A track whose name didn't match an audio file is left alone, so a naming slip "
   "can't silently drop a part - the report lists it instead.")
+P("Learned styles", h2)
+P("Teach Mix Prep a style from records you like. In Studio Pro, load a commercial song, use Separate Stems "
+  "(vocals, drums, bass, guitar, piano and other; with Moises you can split lead and backing vocals too) and export "
+  "the stems with every fader at 0 dB and nothing on Main - one folder per song. The full song can sit in the same "
+  "folder: Mix Prep recognises it as the one the stems add up to and uses it for the overall tone. Stem files need "
+  "the family in their names (vocals, drums, bass, guitar, piano, other), which Studio Pro's export gives them.")
+bullets([
+    "<b>Learn a style from stems…</b> (Style &amp; tone tab): pick one song's folder, or a folder of song folders - "
+    "Mix Prep works through every song in it. Give the style a name; picking an existing name adds the songs to it "
+    "(a song already in it is measured again).",
+    "<b>What it learns</b> per family (vocals, backing vocals, drums, bass, guitars, piano/keys, other): its level "
+    "against the vocals, its tone (octave balance), its dynamics (how much its level moves, how far its hits stand "
+    "out) and its stereo width; and per song, how far the vocal sits over the band and the overall tone.",
+    "<b>The composite</b>: the style is the average of all its songs, and Mix Prep keeps how much they vary. Three "
+    "to five songs make a steady style; ten is better.",
+    "<b>Using it</b>: pick \"Name (learned)\" in Musical style. It runs on the built-in style that was selected when "
+    "you first learned it, and on top of that: each family moves toward where the style puts it against the vocals "
+    "(at most 3 dB, only past how much the style's own songs vary; the lead vocal never moves and Primary parts are never turned down), the Vocal space "
+    "target becomes the style's (+/-1.5 dB), and Mix style on Auto aims at the style's overall tone. The report's "
+    "Learned style section shows what moved and compares each family's tone and dynamics with the style.",
+    "<b>The file</b>: each style is one .mixstyle file in the \"MixPrep Styles\" folder in your home folder, with "
+    "every song's measurements and the composite. Copy it to share the style or keep a backup; delete it to remove "
+    "the style.",
+    "<b>Limits</b>: separation isn't perfect (some bleed between stems blurs a level by a dB or so - another reason "
+    "to learn several songs); it learns families, not single parts (all the guitars arrive as one stem); and "
+    "commercial songs are mastered, so it learns balance and tone, not how hard to compress.",
+], numbered=False)
+P('Command line: <font face="Courier">--learn-style FOLDER --style-name NAME --style Folk</font>.')
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([

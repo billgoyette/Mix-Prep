@@ -117,6 +117,8 @@ def check(export, st, target_lufs=None, ref_path=None):
     # tone against the target (or the reference)
     if ref:
         tgt, what = np.array(ref["octaves"]), f"the reference ({ref['name']})"
+    elif (st.get("custom") or {}).get("tone") and st.get("mix_style") not in MIX_STYLES:
+        tgt, what = np.array(st["custom"]["tone"]), f"the learned {st.get('custom_name')} style"
     else:
         name = st.get("mix_style")
         if name not in MIX_STYLES:

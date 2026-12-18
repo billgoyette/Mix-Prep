@@ -177,6 +177,10 @@ def check(tracks, recs, st, automation=None, model=None):
 def _judge(m, st, parts=None, active=None, recs=None, lead=None):
     style = st.get("style", "Country")
     lo, hi = LAR_TARGET.get(style, (2.0, 6.0))
+    lar_l = (st.get("custom") or {}).get("lar")
+    if lar_l:                                  # a learned style: where its songs put the vocal, +/-1.5 dB
+        lo, hi = lar_l["mean"] - 1.5, lar_l["mean"] + 1.5
+        style = st.get("custom_name") or style
     sh = VOCAL_SHIFT.get(st.get("vocal"), 0.0)
     lo, hi = lo + sh, hi + sh
     rows = []
