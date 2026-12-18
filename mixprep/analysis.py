@@ -66,6 +66,23 @@ def integrated_lufs(x, sr):
     return float(-0.691 + db(np.mean(gated))), lk
 
 
+def hit_lufs(x, sr, pct=95.0):
+    """How loud a part's hits sound: K-weighted 100 ms windows, the level exceeded 5% of the time while it plays
+    (like ISO 532-1's N5 for sounds that come and go). One stray click doesn't move it, unlike the sample peak."""
+    y = x
+    for b, a in k_weighting(sr):
+        y = signal.lfilter(b, a, y, axis=0)
+    ms = np.sum(y.astype(np.float64) ** 2, axis=1) if y.ndim > 1 else y.astype(np.float64) ** 2
+    blk, hop = int(0.1 * sr), int(0.025 * sr)
+    if len(ms) < blk:
+        return -70.0
+    c = np.concatenate([[0.0], np.cumsum(ms)])
+    st = np.arange(0, len(ms) - blk + 1, hop)
+    lk = -0.691 + db((c[st + blk] - c[st]) / blk + 1e-20)
+    act = lk > max(float(np.max(lk)) - 45, -70)
+    return float(np.percentile(lk[act], pct)) if act.any() else -70.0
+
+
 # ---------------------------------------------------------------- per track
 class SilentTrack(Exception):
     pass
@@ -122,6 +139,7 @@ def analyse_track(path, role=None, timeline=None):
         raise SilentTrack(t.name)
     t.m["peak_db"] = float(20 * np.log10(max(peak, 1e-9)))
     t.m["lufs"], _ = integrated_lufs(x, sr)
+    t.m["hit_lufs"] = hit_lufs(x, sr)
     t.m["mean_power_db"] = float(db(np.mean(mono.astype(np.float64) ** 2) + 1e-20))
 
     # short-term RMS (300 ms) and activity

@@ -1282,15 +1282,18 @@ def _levels(recs, tracks, st, pairs):
     PERC = ("percussion", "shaker", "tambourine")
     perc = [(r, t) for r, t in zip(recs, tracks) if t.role in PERC]
     snap = {id(t): r["_fader"] for r, t in perc}
-    crest = {id(t): t.m["peak_db"] - t.m["lufs"] for r, t in perc}
+    # judged by how loud the hits sound (100 ms windows), not the single loudest sample: one stray click on a
+    # shaker made it look like a stick part and pulled it 4-7 dB down
+    hit = {id(t): t.m.get("hit_lufs", t.m["peak_db"]) for r, t in perc}
+    crest = {id(t): hit[id(t)] - t.m["lufs"] for r, t in perc}
     for r, t in perc:
         if protected(t):
             continue
         others = [t2 for r2, t2 in perc if t2 is not t]
         if not others or crest[id(t)] < float(np.median([crest[id(t2)] for t2 in others])) + 3.0:
             continue     # only parts whose loudness reading is out of line with their hits
-        peers = [snap[id(t2)] + t2.m["peak_db"] for t2 in others]
-        cap = float(np.median(peers)) - t.m["peak_db"] - (1.5 * max(0.0, -depth(t)))
+        peers = [snap[id(t2)] + hit[id(t2)] for t2 in others]
+        cap = float(np.median(peers)) - hit[id(t)] - (1.5 * max(0.0, -depth(t)))
         if r["_fader"] > cap + 0.5:
             r["_fader"] = cap
             r["level_why"] += "; held so its hits don't stand out above the other percussion"
