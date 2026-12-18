@@ -84,20 +84,35 @@ def _resample_to(x, sr, to):
     return signal.resample_poly(x, int(to) // g, int(sr) // g, axis=0)
 
 
+def _lag(a, b, maxlag):
+    """Samples to drop from the start of a so it lines up with b (an MP3 starts a little late)."""
+    n = len(a) + len(b)
+    f = 1 << (n - 1).bit_length()
+    c = np.fft.irfft(np.fft.rfft(a, f) * np.conj(np.fft.rfft(b, f)), f)
+    c = np.concatenate([c[-maxlag:], c[:maxlag + 1]])
+    return int(np.argmax(c)) - maxlag
+
+
 def _find_composite(items):
-    """The full song among the files: the one that sums the others (or named like the song/mix)."""
+    """The full song among the files: the one that sums the others (an MP3's start delay is lined up first).
+    Returns (index, lag in samples) or (None, 0)."""
     if len(items) < 3:
-        return None
+        return None, 0
     n = min(len(x) for _, x in items)
     mono = [x[:n].mean(axis=1)[::8] for _, x in items]
     total = np.sum(mono, axis=0)
-    best, best_r = None, 1.0
+    best, best_r, best_lag = None, 1.0, 0
+    seg = slice(len(total) // 3, len(total) // 3 + min(len(total) // 3, 6000 * 20))
     for i, (p, _) in enumerate(items):
         rest = total - mono[i]
-        r = float(np.sum((mono[i] - rest) ** 2) / max(np.sum(mono[i] ** 2), 1e-20))
+        lag = _lag(mono[i][seg], rest[seg], 400)
+        a = mono[i][max(lag, 0):]
+        b = rest[max(-lag, 0):]
+        m = min(len(a), len(b))
+        r = float(np.sum((a[:m] - b[:m]) ** 2) / max(np.sum(a[:m] ** 2), 1e-20))
         if r < best_r:
-            best, best_r = i, r
-    return best if best_r < 0.35 else None
+            best, best_r, best_lag = i, r, lag * 8
+    return (best, best_lag) if best_r < 0.35 else (None, 0)
 
 
 def song_folders(root):
@@ -170,8 +185,10 @@ def learn_song(folder, progress=None):
         x, sr = _load(p)
         sr0 = sr0 or sr
         loaded.append((p, _resample_to(x, sr, sr0)))
-    ci = _find_composite(loaded)
+    ci, lag = _find_composite(loaded)
     comp = loaded.pop(ci) if ci is not None else None
+    if comp is not None and lag > 0:
+        comp = (comp[0], comp[1][lag:])
     stems = {}
     for p, x in loaded:
         fam = classify(p)
@@ -191,8 +208,10 @@ def learn_song(folder, progress=None):
     anchor = res["fam"]["vocals"]["lufs"]
     for f, m in res["fam"].items():
         m["vs_vocal"] = round(m["lufs"] - anchor, 2)
-    # the whole song: tone from the full song if it's there (mastered), else the stems summed
-    mix = comp[1][:n] if comp is not None else np.sum([a if a.shape[1] == 2 else np.repeat(a, 2, axis=1)
+    # the whole song: tone from the full song if it's there (mastered), else the stems summed. An MP3 or AAC cuts
+    # the top octave, so a lossy full song is recognised (and left out of the stems) but the tone comes from the stems
+    lossy = comp is not None and os.path.splitext(comp[0])[1].lower() in (".mp3", ".m4a", ".aac", ".ogg")
+    mix = comp[1][:n] if comp is not None and not lossy and len(comp[1]) >= n else np.sum([a if a.shape[1] == 2 else np.repeat(a, 2, axis=1)
                                                        for a in fam_audio.values()], axis=0)
     res["tone"] = _octaves(mix, sr0)
     # vocal over the band, measured the same way as Mix Prep's Vocal space check
