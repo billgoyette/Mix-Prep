@@ -15,6 +15,7 @@ from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
+from mixprep.vca import VCA_MODES
 from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
@@ -41,6 +42,7 @@ FIELDS = [
     ("vocal_check", "Vocal space check", CHECKS),
     ("balance_check", "Balance check", CHECKS),
     ("translation", "Car & room test", CHECKS),
+    ("vca", "VCA groups", VCA_MODES),
 ]
 
 
@@ -386,6 +388,7 @@ def gui():
         auto_vars[k] = tk.BooleanVar(value=True)
         ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
     ttk.Label(mainf, text="untick to leave that insert as you have it", foreground=HINT).pack(side="left")
+    combo("Main & checks", 7, "vca", "By family: a VCA per family (Drums, Acoustics, Keys & Pads, Vocals...) at 0 dB")
     combo("Main & checks", 2, "vocal_check", "does the vocal float? (report; fixes move the vocal ≤1.5 dB)")
     combo("Main & checks", 3, "balance_check", "buried parts, inversions (report; fixes move faders ≤1.5 dB)")
     combo("Main & checks", 4, "translation", "what fades in a car or a noisy room (fixes raise parts ≤1.5 dB, beds ≤2)")
@@ -1049,6 +1052,7 @@ def gui():
             vars_["mask_dips"].set("Mild")
             vars_["translation"].set("Report + gentle fixes")
             vars_["support"].set("Present")
+            vars_["vca"].set("By family")
             for k_ in range(len(tabs)):                    # visit every settings tab once
                 nb.select(k_)
                 root.update_idletasks()

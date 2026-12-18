@@ -55,7 +55,7 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 throw_leads=False,
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
                 kick_duck="Pro EQ (low end only)", mask_dips="Medium",
-                translation="Report", support="Normal")
+                translation="Report", support="Normal", vca="By family")
 
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
@@ -1617,7 +1617,8 @@ def build_plan(result, settings):
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)
-    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, translation=translation_chk, master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
+    return dict(settings=st, bpm=bpm, automation=automation, send_automation=send_automation, mix_balance=mix_balance, time_fit=time_fit, fader_shift=fader_shift, mono=mono, vocal_space=vocal_space, balance=balance_chk, mono_first=mono_first, leftover=leftover, translation=translation_chk, vca_mode=st.get("vca", "By family"),
+                master=master, bpm_source=bpm_source, fx_channels=build_fx_channels(st, bpm),
                 tracks=recs, conflicts=conflicts, skipped=result.get("skipped", []), pairs=pairs, sections=result["sections"],
                 activity=np.asarray(result["activity"]).tolist(), block_s=result["block_s"])
 

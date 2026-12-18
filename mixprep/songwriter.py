@@ -629,6 +629,16 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
     report["unmatched_tracks"] = [r["name"] for r in plan["tracks"] if _norm(r["name"]) not in seen]
     xml = _write_automation(xml, files, plan, report)
     xml = _write_send_automation(xml, files, plan, report)
+    # VCA groups (and tracks you didn't use, muted)
+    from . import vca as _vca
+    cname = "Devices/mixerconsole.xml"
+    cbom = files.get(cname, b"").startswith(b"\xef\xbb\xbf")
+    console = files[cname].decode("utf-8-sig") if cname in files else None
+    xml, console, vnotes = _vca.apply(xml, console, plan, plan.get("vca_mode", "By family"),
+                                      _channels, _norm, _set_attr)
+    if console is not None:
+        files[cname] = (b"\xef\xbb\xbf" if cbom else b"") + console.encode("utf-8")
+    report["fx"] += vnotes
     files[MIXER] = (b"\xef\xbb\xbf" if bom else b"") + xml.encode("utf-8")
     files.update(edits_presets)
     with zipfile.ZipFile(out_path, "w") as zout:

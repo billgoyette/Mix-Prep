@@ -264,7 +264,7 @@ bullets([
     "<b>Space &amp; color:</b> Depth / ambience, Delay use, Color and when it comes in.",
     "<b>Automation:</b> Volume automation and its layers, Send automation and its layers, Delay throws.",
     "<b>Main &amp; checks:</b> Master for streaming, the Main bus inserts, the Vocal space, Balance and Car &amp; "
-    "room checks, and Normalize tracks.",
+    "room checks, VCA groups, and Normalize tracks.",
 ], numbered=False)
 P("Mix Prep opens on the tab you used last.")
 table([
@@ -338,6 +338,11 @@ table([
     ["Car & room test", "Report, Report + gentle fixes, Off",
      "What fades with background noise (see Car & room test below). Gentle fixes raise a fading part at most "
      "1.5 dB (beds 2 dB), never into masking a more important part."],
+    ["VCA groups", "By family, Keep mine, Off",
+     "By family gives the (Mix Prep) song a VCA per family - Drums, Bass, Acoustics, Electrics, Strings &amp; "
+     "Steel, Keys &amp; Pads, Vocals (lead and backing together) - for any family with two or more tracks, all at "
+     "0 dB. A VCA already in your template with a matching name (Vocal, Guitars, Keys...) is reused. Keep mine "
+     "leaves your VCAs and assignments as they are. See VCA groups below."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
      "1.5 dB toward the style's target."],
@@ -572,6 +577,25 @@ P("A part is flagged when the car takes away more than a third of what you hear 
   "that it starts masking a more important part. For a bigger change, set <b>Supporting parts</b> on the Balance "
   "tab to Present (+1.5 dB) or Forward (+3 dB): the whole band comes up against the core, and the vocal space and "
   "balance checks show what that does to the vocal.")
+P("VCA groups", h2)
+P("A VCA fader moves other faders instead of carrying audio: pull the Acoustics VCA down 2 dB and every "
+  "acoustic comes down 2 dB, their sends to the reverbs and delays with them (so the wet/dry balance holds), and "
+  "Mix Prep's rides keep working underneath. It's the quickest way to rebalance whole families - for the car, "
+  "say - without touching the relationships inside each one.")
+bullets([
+    "<b>By family</b> (the default) adds a VCA per family with two or more tracks: Drums (kit and percussion), "
+    "Bass, Acoustics, Electrics, Strings &amp; Steel, Keys &amp; Pads, Vocals (lead and backing together). They "
+    "start at 0 dB, so the mix sounds exactly as Mix Prep made it until you move one. A VCA already in your "
+    "template with a matching name is reused - a <b>Guitars</b> VCA takes the acoustics and electrics, a "
+    "<b>Vocal</b> VCA the vocals - and set to 0 dB. A track you've put on a VCA of your own stays on it.",
+    "<b>Keep mine</b> leaves your VCAs where they are; Mix Prep sets each track's own fader so the overall level is "
+    "still what it planned (Studio Pro stores a track's level as its own fader plus its VCA).",
+    "<b>Off</b> adds no VCAs.",
+    "Write VCA moves in Touch with the FaderPort to ride a whole family through the song.",
+], numbered=False)
+P("<b>Tracks you didn't use are muted</b> in the (Mix Prep) song: the ones you unticked in the track list, and "
+  "any already muted in your song. A track whose name didn't match an audio file is left alone, so a naming slip "
+  "can't silently drop a part - the report lists it instead.")
 P("Checking the mix by ear", h2)
 P("The numbers only go so far. Habits from mixers like Bob Clearmountain that catch what a meter can't:")
 bullets([
