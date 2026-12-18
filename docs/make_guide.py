@@ -583,11 +583,12 @@ P("A VCA fader moves other faders instead of carrying audio: pull the Acoustics 
   "Mix Prep's rides keep working underneath. It's the quickest way to rebalance whole families - for the car, "
   "say - without touching the relationships inside each one.")
 bullets([
-    "<b>By family</b> (the default) adds a VCA per family with two or more tracks: Drums (kit and percussion), "
-    "Bass, Acoustics, Electrics, Strings &amp; Steel, Keys &amp; Pads, Vocals (lead and backing together). They "
+    "<b>By family</b> (the default) puts every track on a family VCA, even a family of one, so the whole mix can "
+    "be moved with VCAs: Drums (the kit), Percussion (shakers, tambourines, claps, loops), Bass, Acoustics, Electrics, Strings &amp; Steel, Keys &amp; Pads, Vocals (lead and backing together). They "
     "start at 0 dB, so the mix sounds exactly as Mix Prep made it until you move one. A VCA already in your "
     "template with a matching name is reused - a <b>Guitars</b> VCA takes the acoustics and electrics, a "
-    "<b>Vocal</b> VCA the vocals - and set to 0 dB. A track you've put on a VCA of your own stays on it.",
+    "<b>Vocal</b> VCA the vocals - and set to 0 dB. A track you've put on a VCA of your own stays on it. "
+    "A muted track still joins its family's VCA, so if you unmute it later it moves with its group.",
     "<b>Keep mine</b> leaves your VCAs where they are; Mix Prep sets each track's own fader so the overall level is "
     "still what it planned (Studio Pro stores a track's level as its own fader plus its VCA).",
     "<b>Off</b> adds no VCAs.",

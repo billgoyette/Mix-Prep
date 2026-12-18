@@ -115,7 +115,7 @@ _PATTERNS = [
     ("cymbals", r"\b(cymbals?|crash|ride|china|splash)\b"),
     ("overheads", r"\b(oh|ohs|overhead|overheads)\b"),
     ("room", r"\b(room|amb|ambience)\b"),
-    ("shaker", r"\b(shaker|shakers|shkr|egg)\b"),
+    ("shaker", r"\b(shaker|shakers|shake|shakes|shkr|egg)\b"),
     ("tambourine", r"\b(tamb|tambo|tambourine|tamborine|jingle)\b"),
     ("claps", r"\b(clap|claps|snap|snaps)\b"),
     ("perc_loop", r"\b(loop|loops|perc ?loop|stick ?loop)\b"),

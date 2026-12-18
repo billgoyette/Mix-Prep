@@ -14,6 +14,7 @@ With "VCA groups: By family", the families get VCAs at 0 dB (a matching VCA alre
 import math
 import re
 import uuid
+from . import roles as _roles
 from xml.sax.saxutils import escape as _esc, unescape as _unesc
 
 
@@ -22,8 +23,9 @@ def _attr(v):
 
 # family, roles, names a VCA in the template may already have
 FAMILIES = [
-    ("Drums", ("kick", "snare", "toms", "hats", "overheads", "room", "drums", "percussion", "shaker", "tambourine",
-               "loop"), ("drums", "drum", "kit", "perc", "percussion")),
+    ("Drums", ("kick", "snare", "toms", "hats", "overheads", "room", "drums", "loop"), ("drums", "drum", "kit")),
+    ("Percussion", ("percussion", "shaker", "tambourine", "claps", "perc_loop"),
+     ("percussion", "perc", "shakers", "tambourines")),
     ("Bass", ("bass",), ("bass",)),
     ("Acoustics", ("acoustic",), ("acoustics", "acoustic", "ags", "guitars", "guitar", "gtrs")),
     ("Electrics", ("electric", "lead_guitar"), ("electrics", "electric", "egs", "guitars", "guitar", "gtrs")),
@@ -33,6 +35,7 @@ FAMILIES = [
      ("keys & pads", "keys", "keyboards", "pads", "synths")),
     ("Vocals", ("lead_vocal", "bgv"), ("vocals", "vocal", "vox", "voices", "bgvs")),
 ]
+_FAM_ROLES = {ro for _f, rs, _a in FAMILIES for ro in rs}
 VCA_MODES = ["By family", "Keep mine", "Off"]
 
 
@@ -53,6 +56,34 @@ def _vcas(xml):
     return out
 
 
+_CUR = re.compile(r'<Attributes x:id="VCATarget"[^>]*>\s*<Connection x:id="vcaTarget" objectID="(\{[^}]+\})/Output"'
+                  r'[^>]*/>\s*</Attributes>')
+
+
+def _base(role, label):
+    """The family role for a track; a left-out track has no analysis, so it goes by its name."""
+    role = role or _roles.guess_role(label)
+    if role in _FAM_ROLES:
+        return role
+    b = _roles.base_role(role) if role else None
+    return b
+
+
+def _connect(block, target, level_db):
+    """Put the channel on a VCA, its own fader set so its level stays level_db."""
+    diff = level_db - target["gain_db"]
+    new = (f'<Attributes x:id="VCATarget" diffToMaster="{diff!r}">\n'
+           f'\t\t\t\t\t<Connection x:id="vcaTarget" objectID="{target["uid"]}/Output" '
+           f'friendlyName="{_attr(target["label"])}"/>\n\t\t\t\t</Attributes>')
+    cur = _CUR.search(block)
+    if cur:
+        return block[:cur.start()] + new + block[cur.end():]
+    ifx = re.search(r'<Attributes x:id="InputFX"[^>]*/>', block)
+    if ifx:
+        return block[:ifx.end()] + "\n\t\t\t\t" + new + block[ifx.end():]
+    return block
+
+
 def apply(xml, console, plan, mode, channels_fn, norm, set_attr):
     """Returns (audiomixer xml, mixerconsole xml or None, report lines)."""
     notes = []
@@ -65,10 +96,11 @@ def apply(xml, console, plan, mode, channels_fn, norm, set_attr):
         roles = {}
         for r in plan["tracks"]:
             if not r.get("skip"):
-                roles.setdefault(r.get("role"), []).append(r["name"])
+                roles.setdefault(_base(r.get("role"), r["name"]), []).append(r["name"])
+        # every family in the song gets a VCA, even with one track, so the whole mix can be moved by VCAs
         for fam, fam_roles, aliases in FAMILIES:
             members = [n for ro in fam_roles for n in roles.get(ro, [])]
-            if len(members) < 2:
+            if not members:
                 continue
             hit = next((v for v in vcas + new_vcas if v["label"].strip().lower() in aliases), None)
             if hit is None:
@@ -97,31 +129,29 @@ def apply(xml, console, plan, mode, channels_fn, norm, set_attr):
         head_end = block.find(">") + 1
         head = block[:head_end]
         if r is None or r.get("skip"):
-            if (r is not None or norm(label) in left_out) and 'mute="1"' not in head:
+            gone = r is not None or norm(label) in left_out
+            if gone and 'mute="1"' not in head:
                 head = set_attr(head, "mute", "1")
                 muted.append(label)
             block = head + block[head_end:]
+            if gone and mode == "By family":     # a muted part still joins its family, so unmuting it later fits
+                fam = fam_of_role.get(_base(r.get("role") if r else None, label))
+                g = re.search(r'\bgain="([^"]*)"', head)
+                if fam in managed and g:
+                    block = _connect(block, vca_by_uid[managed[fam]], _db(g.group(1)))
+                    assigned.setdefault(vca_by_uid[managed[fam]]["label"], []).append(label)
             out.append(block)
             continue
         cur = re.search(r'<Attributes x:id="VCATarget"[^>]*>\s*<Connection x:id="vcaTarget" objectID="(\{[^}]+\})/Output"'
                         r'[^>]*/>\s*</Attributes>', block)
         target = vca_by_uid.get(cur.group(1)) if cur else None
-        fam = fam_of_role.get(r.get("role"))
+        fam = fam_of_role.get(_base(r.get("role"), label))
         if mode == "By family" and fam in managed:
             mine_unmanaged = target is not None and target["uid"] not in managed.values()
             if not mine_unmanaged:                 # a track you put on your own VCA stays there
                 target = vca_by_uid[managed[fam]]
         if target is not None and mode != "Off":
-            diff = r["fader_db"] - target["gain_db"]
-            new = (f'<Attributes x:id="VCATarget" diffToMaster="{diff!r}">\n'
-                   f'\t\t\t\t\t<Connection x:id="vcaTarget" objectID="{target["uid"]}/Output" '
-                   f'friendlyName="{_attr(target["label"])}"/>\n\t\t\t\t</Attributes>')
-            if cur:
-                block = block[:cur.start()] + new + block[cur.end():]
-            else:
-                ifx = re.search(r'<Attributes x:id="InputFX"[^>]*/>', block)
-                if ifx:
-                    block = block[:ifx.end()] + "\n\t\t\t\t" + new + block[ifx.end():]
+            block = _connect(block, target, r["fader_db"])
             assigned.setdefault(target["label"], []).append(label)
         out.append(block)
     out.append(xml[pos:])
