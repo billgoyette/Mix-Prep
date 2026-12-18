@@ -201,10 +201,10 @@ def plan_automation(tracks, recs, st, sections, depth, bpm):
                 if share < 0.3:                          # sits well under it already
                     continue
                 for a, b in _blocks(both, dt, phrase):
-                    add(i, a, b, round(-1.5 * s * 2) / 2, f"made room for {tp.name} (protected) while it plays")
+                    add(i, a, b, round(-1.5 * s * 2) / 2, f"made room for {tp.name} (primary) while it plays")
                 moved.append(t.name)
             if moved:
-                actions.append(f"Protected {tp.name} kept clear: {', '.join(moved)} ease back while it plays")
+                actions.append(f"Primary {tp.name} kept clear: {', '.join(moved)} ease back while it plays")
 
     # 3) section shape
     thin = []

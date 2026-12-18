@@ -67,7 +67,7 @@ def cli(argv):
                          "Double, Exciter + Double, Grit)")
     ap.add_argument("--squeezed", default="",
                     help="comma-separated pre-processed track names (overrides --tracked_comp per track)")
-    ap.add_argument("--protect", default="", help="comma-separated track names (file names without extension) to protect")
+    ap.add_argument("--protect", "--primary", dest="protect", default="", help="comma-separated track names (file names without extension) to mark Primary (must-hear)")
     ap.add_argument("--reference", default=None, metavar="FILE",
                     help="a finished song whose tone (and, with --master 'Match the reference track', loudness) to aim for")
     ap.add_argument("--no-main-comp", action="store_true", help="leave the Main Compressor as it is")
@@ -319,7 +319,7 @@ def gui():
 
     # Balance
     combo("Balance", 9, "approach", "Mono first: balance with everything centred, then pan out and trim")
-    combo("Balance", 11, "mask_dips", "how deep parts dip while the vocal or a protected part plays")
+    combo("Balance", 11, "mask_dips", "how deep parts dip while the vocal or a primary part plays")
     combo("Balance", 10, "kick_duck", "Pro EQ dips only the low end (rhythmic); Compressor ducks the whole bass gently")
     combo("Balance", 0, "vocal", "how far forward the lead vocal sits")
     combo("Balance", 1, "dynamics", "how much compression overall")
@@ -655,7 +655,7 @@ def gui():
                 song_tl = timeline_events(sp_)
             except Exception:
                 song_tl = {}
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Protect", "Pre-\nprocessed", "Color", "")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Primary", "Pre-\nprocessed", "Color", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)

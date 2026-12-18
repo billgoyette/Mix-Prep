@@ -141,7 +141,7 @@ def _text(plan):
     prot = [r["name"] for r in plan["tracks"] if r.get("protected")]
     if prot:
         L.append("")
-        L.append("PROTECTED (never cut, turned down or tucked by the automatic rules): " + ", ".join(prot))
+        L.append("PRIMARY - the must-hear parts (never cut, turned down or tucked by the automatic rules): " + ", ".join(prot))
     from .vocalspace import text_lines as _vs_lines
     from .balancecheck import text_lines as _bc_lines
     L += _vs_lines(plan.get("vocal_space"))
@@ -411,7 +411,7 @@ def _html(plan):
     for i, r in enumerate(plan["tracks"]):
         sends = ", ".join(f"{x['fx'].split(' (')[0]} {x['level_db']}" for x in r["sends"])
         rows.append(f"<tr><td><a href='#t{i}'>{_e(r['name'])}</a></td><td>{_e(r['role_label'])}</td>"
-                    f"<td>{_e(r['bus'])}{' <b>· protected</b>' if r.get('protected') else ''}</td>"
+                    f"<td>{_e(r['bus'])}{' <b>· primary</b>' if r.get('protected') else ''}</td>"
                     f"<td class=n>{r['measures']['lufs']:.1f}</td>"
                     f"<td class=n>{r['fader_db']:+.1f}</td><td class=n>{_e(r['pan_text'])}</td>"
                     f"<td>{_e(sends)}</td></tr>")

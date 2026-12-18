@@ -327,7 +327,7 @@ table([
      "How the bass makes room for each kick: a Pro EQ band dips only its low end (a rhythmic pulse), or a gentle "
      "2:1 Compressor ducks the whole bass (smoother), or no duck."],
     ["Masking dips", "None, Mild, Medium, Aggressive",
-     "How deep other parts dip while the lead vocal or a protected part plays - every dynamic EQ dip keyed from "
+     "How deep other parts dip while the lead vocal or a primary part plays - every dynamic EQ dip keyed from "
      "them, including the leftover-masking dips (see Leftover masking below). Medium, the default, caps each dip "
      "at 3 dB; Mild at 2 dB; Aggressive is the deeper dips Mix Prep used before 0.38 (up to 5 dB). None leaves "
      "them out, and the pads' duck under the vocal with them. The kick duck has its own setting."],
@@ -348,7 +348,7 @@ table([
      "1.5 dB toward the style's target."],
     ["Balance check", "Report, Report + gentle fixes, Off",
      "Measures each part's place in the mix (see Balance check below). Gentle fixes move a buried part up or a "
-     "part in the way down, at most 1.5 dB each; protected parts and the lead vocal aren't moved."],
+     "part in the way down, at most 1.5 dB each; primary parts and the lead vocal aren't moved."],
 ], [1.35, 2.25, 3.0])
 P("Match the target (0-100 %)", h2)
 P("Sets how hard the tone moves push toward the Mix style curve.")
@@ -388,7 +388,7 @@ bullets([
 ])
 P("Dialing it in", h2)
 P("Mix Prep is meant to be run, listened to, adjusted and run again. A good order: set the track roles, Depth, "
-  "Protect and Pre-processed boxes first; then run and listen. Too squeezed - lower Compression amount (or tick "
+  "Primary and Pre-processed boxes first; then run and listen. Too squeezed - lower Compression amount (or tick "
   "Pre-processed on the parts that came in compressed). Too processed or thin - lower EQ amount. Tone too far "
   "from where you want it - change Match the target or the Mix style / reference. Repeat until it is close, "
   "then finish by hand.")
@@ -526,7 +526,7 @@ P("It also flags inversions - a clearly less important part that sounds louder i
   "meant to be felt more than heard. With <b>Report + gentle fixes</b>, buried parts come up and parts in the way "
   "come down by at most 1.5 dB, and the report shows the result after the fix.")
 P("Leftover masking", h2)
-P("Static EQ makes room gently, so sometimes a part still covers the lead vocal or a protected part where it "
+P("Static EQ makes room gently, so sometimes a part still covers the lead vocal or a primary part where it "
   "matters - the vocal's words (1-4 kHz), an instrument's definition (0.5-5 kHz). Mix Prep measures that on its "
   "model of the mix after the EQ and levels, and for the worst one or two offenders per important part adds a "
   "dynamic band to the offender's Pro EQ, keyed from the important part: it dips 1-2 dB only while that part "
@@ -537,7 +537,7 @@ bullets([
     "Pro EQ's static bands ignore the sidechain and its dynamic bands follow it, so one Pro EQ on the offender "
     "carries both its static fixes and the keyed dip.",
     "A Pro EQ has one sidechain, so each part listens to one key: the lead vocal first, then the most important "
-    "protected part. A part already keyed from something else (the kick, say) is left alone.",
+    "primary part. A part already keyed from something else (the kick, say) is left alone.",
     "Kick and bass aren't dipped for this - their low end is handled by the kick duck.",
     "The mix script's <b>Leftover masking</b> table lists each dip, the static cut it sits on, and how often the "
     "important part was covered there before and with the dip.",
@@ -550,7 +550,7 @@ P("A classic way to mix: get the balance right in mono - on one small speaker, e
 bullets([
     "<b>Panning out unmasks.</b> A part panned away from the others is easier to hear than it was in the middle. "
     "Mix Prep measures how much, and trims the part by just enough to be no more audible than in the mono "
-    "balance - at most 1.5 dB. Centred parts, the lead vocal and protected parts aren't touched.",
+    "balance - at most 1.5 dB. Centred parts, the lead vocal and primary parts aren't touched.",
     "<b>Still alive in mono.</b> Studio Pro's channels use a -3 dB pan law: a hard-panned part sits 3 dB lower "
     "than a centred one when the mix is folded to mono. A trim never takes a part below 60% of its mono "
     "audibility, and the report flags any part that would disappear in the fold-down.",
@@ -648,7 +648,7 @@ table([
              "almost every decision, so check it first."],
     ["Pan", "Slider from L100 through C to R100 (steps of 5, or the five coarse positions)."],
     ["Depth", "Slider: Back, Far, Normal, Near, Front (see section 6)."],
-    ["Protect", "Tick for the must-haves of the song, the parts the mix is built around (see below). "
+    ["Primary", "Tick for the must-hear parts, the must-haves of the song, the parts the mix is built around (see below). "
                 "The lead vocal is ticked by default."],
     ["Pre-processed", "Tick a part that arrives already compressed and EQ'd - tracked through outboard gear, "
                       "or a VST preset with its own processing. It still gets what it needs to fit the mix "
@@ -669,22 +669,22 @@ P("Acoustic guitars, mandolin, banjo and dobro recorded close, or with a bright 
   "brighter it gets a gentle shelf cut above 8 kHz (about 1.5-4 dB, half that on Pre-processed parts), keeps its "
   "top out of the mix-balance lifts and the 'up front' brightening, and gets no automatic Exciter send. The "
   "report says how much brighter it measured.", note)
-P("Protect", h2)
-P("Depth says where a part sits; Protect says the song can't lose it. A protected part is never cut, turned "
+P("Primary", h2)
+P("Depth says where a part sits; Primary says the song can't lose it - the must-hear parts. A primary part is never cut, turned "
   "down or tucked by the automatic rules:")
 bullets([
     "No tone-balance cuts or fader trims on it; the other parts and the Main EQ make the adjustment.",
-    "In a frequency clash the other part makes room, except against the lead vocal (a protected part gets "
+    "In a frequency clash the other part makes room, except against the lead vocal (a primary part gets "
     "only a light dip while the vocal sings) and against kick and bass in their own low end.",
     "Not held down as a late layer, as clicky percussion or under the lead vocal's loudest moments, not "
     "tucked under the vocal by the automation, and never listed as a part to thin out.",
-    "Never trimmed to keep the lead vocal or the core clear - a protected part counts as core, and the "
-    "unprotected parts give way.",
-    "Volume automation never rides it down. While it plays, the unprotected parts that crowd its own range "
+    "Never trimmed to keep the lead vocal or the core clear - a primary part counts as core, and the "
+    "other parts give way.",
+    "Volume automation never rides it down. While it plays, the other parts that crowd its own range "
     "(about an octave either side of where it is strongest) ease back about 1.5 dB, phrase by phrase - the same "
     "room the lead vocal gets. The drums, bass and lead vocal don't move for it.",
 ])
-P("Protect only a few parts (lead vocal, the signature guitar or piano line). If everything is protected, "
+P("Mark only a few parts Primary (lead vocal, the signature guitar or piano line). If everything is primary, "
   "nothing gives way.", note)
 P("Remembered choices", h2)
 P("Your roles, pans, depths and Use ticks are saved with each song (in its Mix Prep folder) and come back "
@@ -889,7 +889,7 @@ P("Everything can also run without the window:", body)
 S.append(Paragraph('<font face="Courier" size="9.5">MixPrep.exe --song "C:\\Songs\\My Song\\My Song.song" '
                    '--style Country --mix_style "Modern Nashville" --match 75 --bpm 131</font>', body))
 P("Other options: --folder, --dynamics, --feel, --vocal, --panning, --space, --delay, --automation, --master, "
-  "--reference FILE, --normalize, --protect \"Lead Vox,AG\", --restore (put the originals back), --finetune EXPORT (with --song). "
+  "--reference FILE, --normalize, --protect \"Lead Vox,AG\" (the Primary parts), --restore (put the originals back), --finetune EXPORT (with --song). "
   "Without a track list, the default roles, pans and depths are used.", small)
 
 doc = SimpleDocTemplate(OUT, pagesize=letter, leftMargin=0.9 * inch, rightMargin=0.9 * inch,

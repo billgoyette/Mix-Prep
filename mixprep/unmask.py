@@ -123,13 +123,13 @@ def html(lo, esc):
         return ""
     if not lo.get("moves"):
         return ("<h2>Leftover masking</h2><p class=meta>After the static EQ, nothing still covers the lead vocal or a "
-                "protected part in its key bands - no keyed dips needed.</p>")
+                "primary part in its key bands - no keyed dips needed.</p>")
     rows = "".join(
         f"<tr><td>{esc(m['part'])}</td><td>{esc(m['key'])}</td><td>{_fmt(m['freq'])}</td>"
         f"<td>{m['range_db']:+.1f} dB</td><td>{(str(m['static_db']) + ' dB') if m['static_db'] else '-'}</td>"
         f"<td>{m['before']}% → {m['after']}%</td></tr>" for m in lo["moves"])
     return ("<h2>Leftover masking</h2><p class=meta>After the static EQ has made room, these parts still covered "
-            "the lead vocal or a protected part in its key bands. Each gets a dynamic Pro EQ band keyed from that "
+            "the lead vocal or a primary part in its key bands. Each gets a dynamic Pro EQ band keyed from that "
             "part: it dips only while the important part plays - how deep follows the Masking dips setting (Medium: 1-2 dB, "
             "never more than 4 dB with the static cut).</p>"
             "<table><tr><th>Part</th><th>Keyed from</th><th>At</th><th>Dip</th><th>Static cut there</th>"

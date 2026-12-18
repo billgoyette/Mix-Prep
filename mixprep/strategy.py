@@ -884,11 +884,11 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
         if protected(lose) and lose.role != win.role:
             if win.role == "lead_vocal" and c["score"] >= 0.45:
                 rl["dynamic_eq"].append(dict(freq=c["center"], range_db=-2.0, q=1.4, key=win.name,
-                                             why=f"Protected, so only a light dip while {win.name} sings"))
-                shown.append(dict(c, action=f"{lose.name} is protected: light dynamic dip keyed from {win.name} "
+                                             why=f"Primary, so only a light dip while {win.name} sings"))
+                shown.append(dict(c, action=f"{lose.name} is a primary part: light dynamic dip keyed from {win.name} "
                                             f"@ {fmt_hz(c['center'])}, no static cut"))
             else:
-                shown.append(dict(c, action=f"{lose.name} is protected - no cut; separate them by pan or arrangement"))
+                shown.append(dict(c, action=f"{lose.name} is a primary part - no cut; separate them by pan or arrangement"))
             continue
         persistent = c["overlap"] > 0.5 and c["score"] > 0.5
         amt = -round(clamp(1.5 + (c["score"] - 0.35) * 6, 1.5, 4.0), 1)
