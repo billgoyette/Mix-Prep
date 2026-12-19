@@ -290,7 +290,8 @@ table([
     ["Delay use", "Minimal, Slapback, Rhythmic, Ambient", "Delay times and send levels."],
     ["Reverb A plays", "As in the song, Mixverb, Studio Verb",
      "Which plug-in plays on Reverb A (the vocal plate). Put both on the channel in your template; Mix Prep switches "
-     "the chosen one on, bypasses the channel's other reverbs, and sets its decay for the song. As in the song keeps "
+     "the chosen one on, bypasses the channel's other reverbs, and sets the decay of every Mixverb and Studio Verb "
+     "on the channel for the song - so you can also switch between them in Studio Pro and compare like with like. As in the song keeps "
      "whatever you have switched on (and sets it if it's a Mixverb or Studio Verb)."],
     ["Reverb B plays", "As in the song, Mixverb, Room Reverb",
      "The same for Reverb B (the band's room or hall). Room Reverb plays as you dialed it: its Length and Pre are "

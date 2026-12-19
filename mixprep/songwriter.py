@@ -223,48 +223,47 @@ def _bypass(block, slot, on):
     return block[:slot["start"]] + tag + block[tag_end:]
 
 
+def _set_all_reverbs(block, files, f):
+    """Set every Mixverb and Studio Verb on the channel for this song - the bypassed ones too, so switching between
+    them in Studio Pro compares like with like. Returns the names set."""
+    done = []
+    for s_ in _inserts(block):
+        if s_["cls"] in ("Mixverb", "Studio Verb") and s_["preset_path"] in files and f.get("params"):
+            new = _fx_state(files[s_["preset_path"]].decode("utf-8-sig"), s_["cls"], f["params"])
+            if new:
+                files[s_["preset_path"]] = (new.encode("utf-8") if s_["cls"] == "Studio Verb"
+                                            else b"\xef\xbb\xbf" + new.encode("utf-8"))
+                done.append(s_["cls"])
+    return done
+
+
 def _play_reverb(block, files, f, label, report):
-    """Reverb A / B: switch on the plug-in picked in the settings (Mixverb, Studio Verb or Room Reverb), bypass the
-    channel's other reverbs, and set it if Mix Prep can (Mixverb, Studio Verb; Room Reverb stays as you set it).
-    Returns the new block, or None when the picked plug-in isn't on the channel."""
+    """Reverb A / B / Blend: switch on the plug-in picked in the settings, bypass the channel's other reverbs, and
+    set every Mixverb and Studio Verb on the channel for the song (Room Reverb stays as you set it), so you can also
+    switch between them in Studio Pro. Returns the new block, or None when there's no reverb to work with."""
     want = f.get("play") or "As in the song"
     slots = _inserts(block)
     if want == "As in the song":
-        # whatever reverb you have switched on keeps playing; Mix Prep sets it if it can (never a bypassed one)
         live = [s_ for s_ in slots if _is_reverb(s_, block) and not _is_bypassed(block, s_)]
         if not live:
             return None
-        target, want = live[0], live[0]["cls"]
-        path = target["preset_path"]
-        if want in ("Mixverb", "Studio Verb") and path in files and f.get("params"):
-            new = _fx_state(files[path].decode("utf-8-sig"), want, f["params"])
-            if new:
-                files[path] = new.encode("utf-8") if want == "Studio Verb" else b"\xef\xbb\xbf" + new.encode("utf-8")
-                report["fx"].append(f"{label}: {want} set ({f['use']})")
-                return block
-        report["fx"].append(f"{label}: {want} left as you set it (Mix Prep sets Mixverb and Studio Verb)")
-        return block
-    hit = [s_ for s_ in slots if s_["cls"] == want]
-    if not hit:
-        report["fx"].append(f"{label}: no {want} on this channel - add one to your template to use it "
-                            f"(the channel was set as before)")
-        return None
-    target = hit[0]
-    others = [s_ for s_ in slots if s_ is not target and _is_reverb(s_, block)]
-    # edit from the end of the block so earlier offsets stay valid
-    for s_ in sorted(others + [target], key=lambda x: -x["start"]):
-        block = _bypass(block, s_, s_ is not target)
-    path = target["preset_path"]
-    if want in ("Mixverb", "Studio Verb") and path in files and f.get("params"):
-        raw = files[path].decode("utf-8-sig")
-        new = _fx_state(raw, want, f["params"])
-        if new:
-            files[path] = (new.encode("utf-8") if want == "Studio Verb" else b"\xef\xbb\xbf" + new.encode("utf-8"))
-            report["fx"].append(f"{label}: {want} playing and set ({f['use']})"
-                                + (f"; other reverbs bypassed: {', '.join(s_['cls'] for s_ in others)}" if others else ""))
-            return block
-    report["fx"].append(f"{label}: {want} playing, kept as you set it"
-                        + (f"; other reverbs bypassed: {', '.join(s_['cls'] for s_ in others)}" if others else ""))
+        target = live[0]
+    else:
+        hit = [s_ for s_ in slots if s_["cls"] == want]
+        if not hit:
+            report["fx"].append(f"{label}: no {want} on this channel - add one to your template to use it "
+                                f"(the channel was set as before)")
+            return None
+        target = hit[0]
+        others = [s_ for s_ in slots if s_ is not target and _is_reverb(s_, block)]
+        for s_ in sorted(others + [target], key=lambda x: -x["start"]):   # from the end: offsets stay valid
+            block = _bypass(block, s_, s_ is not target)
+    set_ = _set_all_reverbs(block, files, f)
+    plays = target["cls"]
+    how = "set for the song" if plays in set_ else "kept as you set it"
+    extra = [c for c in set_ if c != plays]
+    report["fx"].append(f"{label}: {plays} playing, {how} ({f['use']})"
+                        + (f"; also set, bypassed, to compare: {', '.join(extra)}" if extra else ""))
     return block
 
 
