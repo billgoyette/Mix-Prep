@@ -165,8 +165,12 @@ def _fx_state(old, cls, params):
         a = d.get("parameters", {}).get("algoreverb")
         if a is None:
             return None
-        a["roomsize"] = round(float(params.get("decay", params["size"] * 3.0)), 2)   # Size, in seconds
-        a["damping"] = round(float(params["damp"]), 3)
+        # Time (what you hear) = Size x Decay: aim Time at the song's decay and keep your Decay % (its character)
+        rate = float(a.get("decayrate") or 1.0) or 1.0
+        a["roomsize"] = round(float(params.get("decay", params["size"] * 3.0)) / rate, 3)
+        a["damping"] = round(float(params["damp"]), 3)                   # -1..1; positive darkens the tail
+        a["predelaytime"] = round(float(params["predelay"]), 4)          # seconds
+        a["predelaysync"] = 0.0
         a["mixwetdry"] = 1.0
         return _json.dumps(d, indent="\t")
     if cls == "Beat Delay" and params["kind"] == "delay":
