@@ -159,6 +159,16 @@ def _fx_state(old, cls, params):
     if cls == "Mixverb" and params["kind"] == "reverb":
         return _set_xml_attrs(old, dict(predelay=f"{params['predelay']:.4f}", size=f"{params['size']:.3f}",
                                         damp=f"{params['damp']:.3f}", width="1", mix="1", gateactive="0"))
+    if cls == "Studio Verb" and params["kind"] == "reverb":
+        import json as _json
+        d = _json.loads(old)
+        a = d.get("parameters", {}).get("algoreverb")
+        if a is None:
+            return None
+        a["roomsize"] = round(float(params.get("decay", params["size"] * 3.0)), 2)   # Size, in seconds
+        a["damping"] = round(float(params["damp"]), 3)
+        a["mixwetdry"] = 1.0
+        return _json.dumps(d, indent="\t")
     if cls == "Beat Delay" and params["kind"] == "delay":
         return _set_xml_attrs(old, dict(beatsnu=f"{params['beats']:.4f}", feedback=f"{params['feedback']:g}",
                                         locut=f"{params['locut']:g}", hicut=f"{params['hicut']:g}", mix="100"))
@@ -193,11 +203,78 @@ def _add_send(xml, channel_label, block_text_fn):
     return xml[:at] + ins + xml[at:], True
 
 
+_REVERBS = ("Mixverb", "Studio Verb", "Room Reverb", "Open Air", "Room Reverb 2")
+
+
+def _is_reverb(slot, block):
+    head = block[slot["start"]:slot["end"]]
+    return slot["cls"] in _REVERBS or "Reverb" in (re.search(r'subCategory="([^"]*)"', head) or [None, ""])[1]
+
+
+def _is_bypassed(block, slot):
+    return 'bypass="1"' in block[slot["start"]:block.index(">", slot["start"])]
+
+
+def _bypass(block, slot, on):
+    """Switch an insert slot's bypass in its opening tag."""
+    tag_end = block.index(">", slot["start"])
+    tag = block[slot["start"]:tag_end]
+    tag = re.sub(r'\s+bypass="\d"', "", tag) + (' bypass="1"' if on else "")
+    return block[:slot["start"]] + tag + block[tag_end:]
+
+
+def _play_reverb(block, files, f, label, report):
+    """Reverb A / B: switch on the plug-in picked in the settings (Mixverb, Studio Verb or Room Reverb), bypass the
+    channel's other reverbs, and set it if Mix Prep can (Mixverb, Studio Verb; Room Reverb stays as you set it).
+    Returns the new block, or None when the picked plug-in isn't on the channel."""
+    want = f.get("play") or "As in the song"
+    slots = _inserts(block)
+    if want == "As in the song":
+        # whatever reverb you have switched on keeps playing; Mix Prep sets it if it can (never a bypassed one)
+        live = [s_ for s_ in slots if _is_reverb(s_, block) and not _is_bypassed(block, s_)]
+        if not live:
+            return None
+        target, want = live[0], live[0]["cls"]
+        path = target["preset_path"]
+        if want in ("Mixverb", "Studio Verb") and path in files and f.get("params"):
+            new = _fx_state(files[path].decode("utf-8-sig"), want, f["params"])
+            if new:
+                files[path] = new.encode("utf-8") if want == "Studio Verb" else b"\xef\xbb\xbf" + new.encode("utf-8")
+                report["fx"].append(f"{label}: {want} set ({f['use']})")
+                return block
+        report["fx"].append(f"{label}: {want} left as you set it (Mix Prep sets Mixverb and Studio Verb)")
+        return block
+    hit = [s_ for s_ in slots if s_["cls"] == want]
+    if not hit:
+        report["fx"].append(f"{label}: no {want} on this channel - add one to your template to use it "
+                            f"(the channel was set as before)")
+        return None
+    target = hit[0]
+    others = [s_ for s_ in slots if s_ is not target and _is_reverb(s_, block)]
+    # edit from the end of the block so earlier offsets stay valid
+    for s_ in sorted(others + [target], key=lambda x: -x["start"]):
+        block = _bypass(block, s_, s_ is not target)
+    path = target["preset_path"]
+    if want in ("Mixverb", "Studio Verb") and path in files and f.get("params"):
+        raw = files[path].decode("utf-8-sig")
+        new = _fx_state(raw, want, f["params"])
+        if new:
+            files[path] = (new.encode("utf-8") if want == "Studio Verb" else b"\xef\xbb\xbf" + new.encode("utf-8"))
+            report["fx"].append(f"{label}: {want} playing and set ({f['use']})"
+                                + (f"; other reverbs bypassed: {', '.join(s_['cls'] for s_ in others)}" if others else ""))
+            return block
+    report["fx"].append(f"{label}: {want} playing, kept as you set it"
+                        + (f"; other reverbs bypassed: {', '.join(s_['cls'] for s_ in others)}" if others else ""))
+    return block
+
+
 def _apply_fx(xml, files, plan, report):
     """Set the four FX channels' effects and every track's sends to them."""
     fxdefs = {_fxkey(f["name"]): f for f in plan.get("fx_channels", [])}
     found = {}
-    for start, end, label in _channels(xml, "AudioEffectChannel"):
+    # from the end of the song backwards: switching a reverb on or off changes the text, and the channels
+    # further down would otherwise move under us
+    for start, end, label in reversed(_channels(xml, "AudioEffectChannel")):
         f = fxdefs.get(_fxkey(label))
         if not f:
             continue
@@ -221,6 +298,11 @@ def _apply_fx(xml, files, plan, report):
             report["fx"].append(f"{label}: " + (" > ".join(done) + f" set ({f['use']})" if done else
                                 "no Pro EQ / Red Light Distortion / Chorus found - left as is"))
             continue
+        if f.get("play"):
+            nb = _play_reverb(block, files, f, label, report)
+            if nb is not None:
+                xml = xml[:start] + nb + xml[end:]
+                continue
         slot = re.search(r'<Attributes x:id="deviceData" name="([^"]*)">.*?<String x:id="presetPath" text="([^"]*)"/>', block, re.S)
         cls = re.search(r'<Attributes x:id="classInfo"[^>]*\bname="([^"]*)"', block)
         if slot and cls and f.get("params") and slot.group(2) in files:

@@ -16,7 +16,7 @@ from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
 from mixprep.vca import VCA_MODES
-from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -27,6 +27,9 @@ FIELDS = [
     ("panning", "Panning strategy", PANNING),
     ("space", "Depth / ambience", SPACES),
     ("delay", "Delay use", DELAYS),
+    ("reverb_a", "Reverb A plays", REVERB_A),
+    ("reverb_b", "Reverb B plays", REVERB_B),
+    ("reverb_blend", "Blend plays", REVERB_BLEND),
     ("mix_style", "Mix style (tonal target)", MIX_STYLE_CHOICES),
     ("automation", "Volume automation", AUTOMATION),
     ("send_auto", "Send automation", SEND_AUTO),
@@ -400,6 +403,9 @@ def gui():
     ttk.Label(tabs["Space & color"], text="Pick the exciter or doubler for single tracks in the track list's "
                                           "Color column.", foreground=HINT).grid(row=4, column=0, columnspan=3,
                                                                                  sticky="w", pady=(6, 0))
+    combo("Space & color", 5, "reverb_a", "vocal plate: Mix Prep sets either one")
+    combo("Space & color", 6, "reverb_b", "band room: Mixverb set by Mix Prep, Room Reverb kept as you set it")
+    combo("Space & color", 7, "reverb_blend", "short glue room: same choice")
 
     # Automation
     combo("Automation", 0, "automation")

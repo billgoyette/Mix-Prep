@@ -288,6 +288,14 @@ table([
      "L50/R50, guitars L100/R100 on Natural)."],
     ["Depth / ambience", "Dry, Intimate, Room, Spacious, Big", "Reverb amount, size and pre-delay."],
     ["Delay use", "Minimal, Slapback, Rhythmic, Ambient", "Delay times and send levels."],
+    ["Reverb A plays", "As in the song, Mixverb, Studio Verb",
+     "Which plug-in plays on Reverb A (the vocal plate). Put both on the channel in your template; Mix Prep switches "
+     "the chosen one on, bypasses the channel's other reverbs, and sets its decay for the song. As in the song keeps "
+     "whatever you have switched on (and sets it if it's a Mixverb or Studio Verb)."],
+    ["Reverb B plays", "As in the song, Mixverb, Room Reverb",
+     "The same for Reverb B (the band's room or hall). Room Reverb plays as you dialed it: its Length and Pre are "
+     "offsets from the room's own sound, so Mix Prep leaves them to you."],
+    ["Blend plays", "As in the song, Mixverb, Room Reverb", "The same for the Blend channel (the short glue room)."],
     ["Mix style (tonal target)", "Auto, Modern Nashville, Modern Pop, Natural / Americana, Classic (70s/80s), "
      "Worship, Indie Pop, Folk, Modern Alt Folk",
      "The overall frequency balance the mix aims for. Auto picks one from the Musical style; the "

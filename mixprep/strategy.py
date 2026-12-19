@@ -14,6 +14,9 @@ VOCALS = ["Upfront", "Balanced", "Blended"]
 PANNING = ["Natural stage", "Wide", "LCR", "Narrow"]
 SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
+REVERB_A = ["As in the song", "Mixverb", "Studio Verb"]          # the plug-in that plays on Reverb A (vocal plate)
+REVERB_B = ["As in the song", "Mixverb", "Room Reverb"]          # and on Reverb B (the band's room or hall)
+REVERB_BLEND = ["As in the song", "Mixverb", "Room Reverb"]      # and on Blend (the short glue room)
 # a drum mix's loudest moments vs the lead vocal's: set by ear on a real song (Running to You, EZdrummer mix -
 # right at 5.5 dB under; Mix Prep's +6 dB more was clearly too hot)
 KIT_UNDER_LEAD = -5.5
@@ -47,7 +50,7 @@ from .color import COLOR, COLOR_WHEN  # noqa: E402
 AUTOMATION = ["Off", "Gentle", "Normal", "Strong"]
 
 DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfront",
-                panning="Natural stage", space="Room", delay="Rhythmic", mix_style="Auto (from style)", bpm=None,
+                panning="Natural stage", space="Room", delay="Rhythmic", reverb_a="As in the song", reverb_b="As in the song", reverb_blend="As in the song", mix_style="Auto (from style)", bpm=None,
                 match=100, automation="Normal", auto_rides=True, auto_fills=True, auto_sections=True,
                 normalize="Off", master="Off (leave it for mastering)", drums="Auto-detect", tracked_comp="Raw",
                 eq_amount=100, comp_amount=100,
@@ -234,11 +237,11 @@ def build_fx_channels(st, bpm):
         dict(name="Reverb A", use="vocal plate", plugin="Mixverb (or Room Reverb / Open Air plate)",
              settings=f"Decay ~{decay * 0.85:.1f} s (Mixverb size {size(decay * 0.85) * 100:.0f}%, damping 20%), "
                       f"pre-delay {pre:.0f} ms, 100% wet",
-             params=dict(kind="reverb", predelay=pre / 1000, size=size(decay * 0.85), damp=0.2)),
+             params=dict(kind="reverb", predelay=pre / 1000, size=size(decay * 0.85), damp=0.2, decay=decay * 0.85)),
         dict(name="Reverb B", use="room/hall", plugin="Mixverb (or Room Reverb)",
              settings=f"Decay ~{decay:.1f} s (Mixverb size {size(decay) * 100:.0f}%, damping 35%), "
                       f"pre-delay {pre * 0.6:.0f} ms, 100% wet",
-             params=dict(kind="reverb", predelay=pre * 0.6 / 1000, size=size(decay), damp=0.35)),
+             params=dict(kind="reverb", predelay=pre * 0.6 / 1000, size=size(decay), damp=0.35, decay=decay)),
     ]
     slap_beats = round(max(0.110 * bpm / 60.0, 0.0625), 4) if bpm else 0.1875
     if d == "Slapback":
@@ -292,12 +295,18 @@ def build_fx_channels(st, bpm):
                    params=dict(kind="delay", beats=1.0, feedback=35, locut=400, hicut=4500)))
     # optional: a short, nearly invisible room that puts parts recorded one at a time in the same space
     # (Mike Senior's "blend" reverb). Used only if the song has an FX channel named Blend.
+    for f_ in fx:
+        if f_["name"] == "Reverb A":
+            f_["play"] = st.get("reverb_a", "As in the song")
+        elif f_["name"] == "Reverb B":
+            f_["play"] = st.get("reverb_b", "As in the song")
     fx.append(dict(name="Blend", use="short blend room", plugin="Mixverb", optional=True,
                    settings="Optional - add it to your template. A very short room (Mixverb size 12%, damping 50%, "
                             "no pre-delay, 100% wet, about 0.3-0.4 s). It shouldn't be heard as reverb: it glues "
                             "parts recorded separately into one space. Sent from the band and backing vocals, "
                             "not the kick, bass or lead vocal.",
-                   params=dict(kind="reverb", predelay=0.0, size=0.12, damp=0.5)))
+                   params=dict(kind="reverb", predelay=0.0, size=0.12, damp=0.5, decay=0.36),
+                   play=st.get("reverb_blend", "As in the song")))
     if st.get("color", "Normal") != "Off" or st.get("_color_picked"):
         from .color import fx_channels
         fx += fx_channels()
