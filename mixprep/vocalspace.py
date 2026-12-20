@@ -326,6 +326,10 @@ def text_lines(vs):
          f"style {vs['style']}, target {vs['target'][0]:g} to {vs['target'][1]:g} dB)"]
     for status, name, val, fix in vs["rows"]:
         L.append(f"  [{status}] {name}: {val}" + (f" - {fix}" if fix else ""))
+    am = vs.get("aimed")
+    if am and am.get("moved"):
+        L.append(f"  Vocal setting aimed the lead: {am['moved']:+.1f} dB (it measured {am['before']:+.1f}, aimed at "
+                 f"{am['aim']:.1f}; backing vocals followed halfway)")
     if vs.get("applied"):
         L.append("  Gentle fix applied: " + ", ".join(f"{k} {v:+.1f} dB" for k, v in vs["applied"].items()))
     return L
@@ -342,7 +346,11 @@ def html(vs, esc):
             f"<p class=meta>Does the lead vocal float - slightly above the band, clear where the words live, steady, "
             f"and not fought from the centre? Measured on Mix Prep's model of this mix, only where the lead sings "
             f"({m['seconds']} s, {m['phrases']} phrases). Style {esc(vs['style'])}: vocal {vs['target'][0]:g} to "
-            f"{vs['target'][1]:g} dB over the band. Report only - nothing is changed.</p>"
+            f"{vs['target'][1]:g} dB over the band. The Vocal setting aims the lead into this range (the middle of it) "
+            f"when it starts outside; the rest is measured and reported.</p>"
+            + (f"<p><b>Vocal setting aimed the lead:</b> {vs['aimed']['moved']:+.1f} dB (it measured "
+               f"{vs['aimed']['before']:+.1f}, aimed at {vs['aimed']['aim']:.1f}; backing vocals followed halfway)</p>"
+               if (vs.get("aimed") or {}).get("moved") else "")
             + (f"<p><b>Gentle fix applied:</b> {esc(', '.join(f'{k} {v:+.1f} dB' for k, v in vs['applied'].items()))}</p>"
                if vs.get("applied") else "")
             + f"<table><tr><th></th><th>Measure</th><th>This mix</th><th>What to try</th></tr>{rows}</table>")

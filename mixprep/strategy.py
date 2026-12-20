@@ -689,6 +689,43 @@ def _nudge(recs, automation, name, db, note=None):
     return False
 
 
+AIM_UP, AIM_DOWN = 6.0, 3.0      # most the Vocal setting moves the lead (dB)
+
+
+def _aim_vocal(tracks, recs, st, automation):
+    """The Vocal setting aims the lead at the genre's target: measure where it sits over the band on Mix Prep's model
+    and, if it's outside the range for the Style and Vocal setting (Upfront: the top of the range, Blended: the
+    bottom), move it to the middle of that range - at most +6 / -3 dB. Backing vocals follow halfway, so they stay
+    tucked under the lead. Inside the range nothing moves."""
+    from .vocalspace import check as vs_check
+    leads = [t for t in tracks if t.role == "lead_vocal"]
+    if not leads:
+        return None
+    try:
+        vs = vs_check(tracks, recs, st, automation)
+    except Exception:
+        return None
+    if not vs or not vs.get("metrics") or not vs.get("target"):
+        return None
+    lo, hi = vs["target"]
+    lar = vs["metrics"]["lar"]
+    if lo <= lar <= hi:
+        return dict(moved=0.0, before=lar, aim=None, target=(lo, hi))
+    aim = (lo + hi) / 2
+    d = round(max(-AIM_DOWN, min(AIM_UP, aim - lar)), 1)
+    if abs(d) < 0.3:
+        return dict(moved=0.0, before=lar, aim=aim, target=(lo, hi))
+    why = (f"Vocal {st.get('vocal', 'Balanced')}: {d:+.1f} dB to sit {aim:.1f} dB over the band "
+           f"({st.get('custom_name') or st.get('style')} target {lo:.1f} to {hi:.1f}; it measured {lar:+.1f})")
+    for t in leads:
+        _nudge(recs, automation, t.name, d, why)
+    for t in tracks:
+        if t.role in ("bgv", "choir") or (t.role or "").startswith("bgv"):
+            _nudge(recs, automation, t.name, round(d / 2, 1),
+                   f"Vocal {st.get('vocal', 'Balanced')}: {d / 2:+.1f} dB, following the lead halfway")
+    return dict(moved=d, before=lar, aim=aim, target=(lo, hi))
+
+
 def _self_checks(tracks, recs, st, automation):
     """Vocal space and balance checks on Mix Prep's model of the mix; with 'Report + gentle fixes', nudge faders
     by at most 1.5 dB toward what the checks ask for, then measure again so the report shows the result."""
@@ -725,6 +762,7 @@ def _self_checks(tracks, recs, st, automation):
         except Exception as e:
             mono_first = dict(rows=[], trims={}, error=str(e))
     st["_mono_first"] = mono_first
+    st["_vocal_aim"] = _aim_vocal(tracks, recs, st, automation)
     vs, bc = run()
     applied_v, applied_b = {}, {}
     if st.get("vocal_check") == "Report + gentle fixes" and vs and vs.get("metrics"):
@@ -770,6 +808,8 @@ def _self_checks(tracks, recs, st, automation):
             vs["applied"] = applied_v
         if bc and applied_b:
             bc["applied"] = applied_b
+    if vs is not None and st.get("_vocal_aim"):
+        vs["aimed"] = st["_vocal_aim"]
     return vs, bc
 
 

@@ -280,9 +280,11 @@ table([
      "come through."],
     ["Feel", "Laid-back, Steady, Driving", "Compressor and delay timing (releases follow the tempo)."],
     ["Vocal position", "Upfront, Balanced, Blended",
-     "Lead vocal level and presence against the band: Balanced sits about 1.5 dB and Blended about 3 dB "
-     "further into the band than Upfront. Blended also skips the complementary EQ that "
-     "clears space for the vocal."],
+     "Where the lead vocal sits over the band, aimed at the Style's industry target (or your learned style's): "
+     "Upfront aims at the top of the range, Balanced the middle, Blended the bottom. After the balance is built, "
+     "Mix Prep measures the vocal on its model of the mix and, if it's outside that range, moves it to the middle "
+     "of it (at most +6 / -3 dB; backing vocals follow halfway). Inside the range nothing moves. The Vocal space "
+     "report shows what moved. Blended also skips the complementary EQ that clears space for the vocal."],
     ["Panning strategy", "Natural stage, Wide, LCR, Narrow",
      "Default pans for every slider you haven't touched. Pairs spread evenly (vocal stacks about "
      "L50/R50, guitars L100/R100 on Natural)."],
