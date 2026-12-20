@@ -282,7 +282,9 @@ table([
     ["Vocal position", "Upfront, Balanced, Blended",
      "Where the lead vocal sits over the band, aimed at the Style's industry target (or your learned style's): "
      "Upfront aims at the top of the range, Balanced the middle, Blended the bottom. After the balance is built, "
-     "Mix Prep measures the vocal on its model of the mix and, if it's outside that range, moves it to the middle "
+     "Mix Prep measures the vocal on its model of the mix (counting the lead's own exciter, doubler, plate and "
+     "delay as vocal - checked against separated stems of real mixes) and, if it's outside that range, moves it to "
+     "the middle "
      "of it (at most +6 / -3 dB; backing vocals follow halfway). Inside the range nothing moves. The Vocal space "
      "report shows what moved. Blended also skips the complementary EQ that clears space for the vocal."],
     ["Panning strategy", "Natural stage, Wide, LCR, Narrow",
