@@ -15,8 +15,42 @@ PANNING = ["Natural stage", "Wide", "LCR", "Narrow"]
 SPACES = ["Dry", "Intimate", "Room", "Spacious", "Big"]
 DELAYS = ["Minimal", "Slapback", "Rhythmic", "Ambient"]
 REVERB_A = ["As in the song", "Mixverb", "Studio Verb"]          # the plug-in that plays on Reverb A (vocal plate)
-REVERB_B = ["As in the song", "Mixverb", "Room Reverb"]          # and on Reverb B (the band's room or hall)
-REVERB_BLEND = ["As in the song", "Mixverb", "Room Reverb"]      # and on Blend (the short glue room)
+BY_VIBE = "Room Reverb (picked by vibe)"
+REVERB_B = ["As in the song", "Mixverb", "Room Reverb", BY_VIBE]       # and on Reverb B (the band's room or hall)
+REVERB_BLEND = ["As in the song", "Mixverb", "Room Reverb", BY_VIBE]   # and on Blend (the short glue room)
+
+# Room Reverb's room for each kind of space a vibe asks for: (type, size in metres, what it is). Types: 0 S. Room,
+# 1 Room, 2 M. Hall, 3 L. Hall. Starting points to judge by ear; the user's Length and Pre trims are kept.
+ROOMS = {
+    "small studio room": (0, 6.0, "S. Room, 6 m"),
+    "live room": (1, 9.0, "Room, 9 m"),
+    "wood room": (1, 11.0, "Room, 11 m"),
+    "echo chamber": (1, 8.0, "Room, 8 m"),
+    "smooth hall": (2, 16.0, "M. Hall, 16 m"),
+    "big hall": (3, 25.0, "L. Hall, 25 m"),
+}
+SPACE_ROOM = {"Dry": (0, 5.0, 0.55), "Intimate": (0, 7.0, 0.5), "Room": (1, 12.0, 0.4),
+              "Spacious": (2, 18.0, 0.35), "Big": (3, 25.0, 0.3)}
+TYPE_NAME = ["S. Room", "Room", "M. Hall", "L. Hall"]
+
+
+def room_for(st, vibe_spec=None):
+    """Room Reverb settings for Reverb B: from the era vibe's room if there is one, else from Space."""
+    space = st.get("space", "Room")
+    scale = {"Dry": 0.8, "Intimate": 0.9, "Room": 1.0, "Spacious": 1.15, "Big": 1.3}.get(space, 1.0)
+    big = 1.15 if st.get("style") in ("Praise & Worship", "Ballad") else 1.0
+    if vibe_spec and vibe_spec[0] in ROOMS:
+        t, m, _ = ROOMS[vibe_spec[0]]
+        damp = vibe_spec[2]
+        why = f"{vibe_spec[0]} (the vibe)"
+    else:
+        t, m, damp = SPACE_ROOM.get(space, SPACE_ROOM["Room"])
+        why = f"Space {space}"
+    size = round(min(30.0, max(3.0, m * scale * big)), 1)
+    return dict(type=t, size=size, damp=round(damp, 2), why=why)
+
+
+BLEND_ROOM = dict(type=0, size=5.0, damp=0.5, why="a small damped room - glue, not a room you hear")
 # a drum mix's loudest moments vs the lead vocal's: set by ear on a real song (Running to You, EZdrummer mix -
 # right at 5.5 dB under; Mix Prep's +6 dB more was clearly too hot)
 KIT_UNDER_LEAD = -5.5
@@ -267,7 +301,8 @@ def build_fx_channels(st, bpm):
             return dict(name=name, use=use, plugin="Mixverb (or Room Reverb)",
                         settings=f"{use}: Mixverb size {sz * 100:.0f}%, damping {damp * 100:.0f}%, "
                                  f"pre-delay {pre_ms:.0f} ms, 100% wet",
-                        params=dict(kind="reverb", predelay=pre_ms / 1000, size=sz, damp=damp))
+                        params=dict(kind="reverb", predelay=pre_ms / 1000, size=sz, damp=damp, decay=sz * 3.0),
+                        spec=spec)
 
         def dl(name, spec):
             use, t, fbk, lo, hi = spec
@@ -300,13 +335,14 @@ def build_fx_channels(st, bpm):
             f_["play"] = st.get("reverb_a", "As in the song")
         elif f_["name"] == "Reverb B":
             f_["play"] = st.get("reverb_b", "As in the song")
+            f_["room"] = room_for(st, f_.get("spec") if vibe else None)
     fx.append(dict(name="Blend", use="short blend room", plugin="Mixverb", optional=True,
                    settings="Optional - add it to your template. A very short room (Mixverb size 12%, damping 50%, "
                             "no pre-delay, 100% wet, about 0.3-0.4 s). It shouldn't be heard as reverb: it glues "
                             "parts recorded separately into one space. Sent from the band and backing vocals, "
                             "not the kick, bass or lead vocal.",
                    params=dict(kind="reverb", predelay=0.0, size=0.12, damp=0.5, decay=0.36),
-                   play=st.get("reverb_blend", "As in the song")))
+                   play=st.get("reverb_blend", "As in the song"), room=dict(BLEND_ROOM)))
     if st.get("color", "Normal") != "Off" or st.get("_color_picked"):
         from .color import fx_channels
         fx += fx_channels()

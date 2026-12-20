@@ -159,6 +159,14 @@ def _fx_state(old, cls, params):
     if cls == "Mixverb" and params["kind"] == "reverb":
         return _set_xml_attrs(old, dict(predelay=f"{params['predelay']:.4f}", size=f"{params['size']:.3f}",
                                         damp=f"{params['damp']:.3f}", width="1", mix="1", gateactive="0"))
+    if cls == "Room Reverb" and params.get("room"):
+        rm = params["room"]
+        out = old
+        for k, v in (("roomtype", rm["type"]), ("roomsize", rm["size"]), ("damping", rm["damp"])):
+            out, n = re.subn(r'(\b%s=")[^"]*(")' % k, r'\g<1>%s\g<2>' % v, out, count=1)
+            if not n:
+                return None
+        return out
     if cls == "Studio Verb" and params["kind"] == "reverb":
         import json as _json
         d = _json.loads(old)
@@ -246,6 +254,9 @@ def _play_reverb(block, files, f, label, report):
     set every Mixverb and Studio Verb on the channel for the song (Room Reverb stays as you set it), so you can also
     switch between them in Studio Pro. Returns the new block, or None when there's no reverb to work with."""
     want = f.get("play") or "As in the song"
+    by_vibe = want == "Room Reverb (picked by vibe)"
+    if by_vibe:
+        want = "Room Reverb"
     slots = _inserts(block)
     if want == "As in the song":
         live = [s_ for s_ in slots if _is_reverb(s_, block) and not _is_bypassed(block, s_)]
@@ -264,6 +275,17 @@ def _play_reverb(block, files, f, label, report):
             block = _bypass(block, s_, s_ is not target)
     set_ = _set_all_reverbs(block, files, f)
     plays = target["cls"]
+    if by_vibe and f.get("room") and target["preset_path"] in files:
+        p_ = dict(f.get("params") or {}, room=f["room"])
+        new = _fx_state(files[target["preset_path"]].decode("utf-8-sig"), "Room Reverb", p_)
+        if new:
+            files[target["preset_path"]] = b"\xef\xbb\xbf" + new.encode("utf-8")
+            rm = f["room"]
+            from .strategy import TYPE_NAME
+            report["fx"].append(f"{label}: Room Reverb playing, room picked from {rm['why']}: {TYPE_NAME[rm['type']]}, "
+                                f"{rm['size']:g} m, dampness {rm['damp'] * 100:.0f}% (your Length and Pre trims kept)"
+                                + (f"; also set, bypassed, to compare: {', '.join(set_)}" if set_ else ""))
+            return block
     how = "set for the song" if plays in set_ else "kept as you set it"
     extra = [c for c in set_ if c != plays]
     report["fx"].append(f"{label}: {plays} playing, {how} ({f['use']})"

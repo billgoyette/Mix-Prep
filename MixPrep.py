@@ -404,7 +404,7 @@ def gui():
                                           "Color column.", foreground=HINT).grid(row=4, column=0, columnspan=3,
                                                                                  sticky="w", pady=(6, 0))
     combo("Space & color", 5, "reverb_a", "vocal plate: Mix Prep sets either one")
-    combo("Space & color", 6, "reverb_b", "band room: Mixverb set by Mix Prep, Room Reverb kept as you set it")
+    combo("Space & color", 6, "reverb_b", "band room: Mixverb set by Mix Prep; Room Reverb as you set it, or picked by vibe")
     combo("Space & color", 7, "reverb_blend", "short glue room: same choice")
 
     # Automation

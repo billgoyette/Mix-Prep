@@ -293,10 +293,15 @@ table([
      "the chosen one on, bypasses the channel's other reverbs, and sets the decay of every Mixverb and Studio Verb "
      "on the channel for the song - so you can also switch between them in Studio Pro and compare like with like. As in the song keeps "
      "whatever you have switched on (and sets it if it's a Mixverb or Studio Verb)."],
-    ["Reverb B plays", "As in the song, Mixverb, Room Reverb",
-     "The same for Reverb B (the band's room or hall). Room Reverb plays as you dialed it: its Length and Pre are "
-     "offsets from the room's own sound, so Mix Prep leaves them to you."],
-    ["Blend plays", "As in the song, Mixverb, Room Reverb", "The same for the Blend channel (the short glue room)."],
+    ["Reverb B plays", "As in the song, Mixverb, Room Reverb, Room Reverb (picked by vibe)",
+     "The same for Reverb B (the band's room or hall). Room Reverb plays as you dialed it. Picked by vibe sets its "
+     "room from the era vibe in Mix style (small studio room, live room, wood room, echo chamber, smooth hall, big "
+     "hall) or, without a vibe, from Space (Dry/Intimate: S. Room; Room: Room 12 m; Spacious: M. Hall; Big: L. "
+     "Hall) - type, size and dampness. Your Length and Pre trims stay: they're offsets from the room's own sound, "
+     "and a bigger room still means a longer tail."],
+    ["Blend plays", "As in the song, Mixverb, Room Reverb, Room Reverb (picked by vibe)",
+     "The same for the Blend channel. Picked by vibe always gives a small damped room (S. Room, 5 m) - glue, not a "
+     "room you hear."],
     ["Mix style (tonal target)", "Auto, Modern Nashville, Modern Pop, Natural / Americana, Classic (70s/80s), "
      "Worship, Indie Pop, Folk, Modern Alt Folk",
      "The overall frequency balance the mix aims for. Auto picks one from the Musical style; the "
