@@ -402,6 +402,10 @@ def _comp1(t, st, bpm):
            "pad": 30, "organ": 30, "strings": 30, "choir": 25}.get(t.role, 20)
     if dyn in ("Punchy", "Light") or squeezed:
         att *= 1.5
+    if t.info.get("dark"):                # rubber bridge: little sustain to even out - keep the pluck
+        att = max(att, 25)
+        ratio = min(ratio, 2.5)
+        thr = clamp(ref - gr / (1 - 1 / ratio), -50, -2)
     if bpm:
         rel = note_ms(bpm, 0.5 if st["feel"] != "Laid-back" else 1.0)
         if st["feel"] == "Driving":
@@ -452,7 +456,8 @@ def plan_track(t, ctx):
     r["fat"]["hpf"] = hpf
     r["stages"].append(dict(stage="HPF", plugin="Fat Channel HPF",
                             setting=f"{hpf} Hz",
-                            why=f"Lowest useful content starts near {fmt_hz(t.m['low_3pct_hz'])}"
+                            why=(f"Lowest useful content starts near {fmt_hz(t.m['low_3pct_hz'])}" if t.m['low_3pct_hz'] >= 20
+                                 else "Content (or rumble) right down to the bottom - the low end of this role's range")
                                 + (f"; fundamental around {fmt_hz(t.m['fundamental_hz'])}" if t.role in ("bass", "kick") else "")))
     if light(t):
         r["light"] = t.light_why
@@ -486,8 +491,11 @@ def plan_track(t, ctx):
     z = t.zones
     if t.role not in ("bass", "kick", "drums", "toms") and z["lowmid"] > z["mid"] + 4:
         amt = -clamp((z["lowmid"] - z["mid"] - 4) * 0.6 + 2, 2, 5)
+        if t.info.get("dark"):          # rubber bridge: the low-mid thump is the instrument - a light clean-up only
+            amt = max(amt, -2.0)
         r["eq_candidates"].append(dict(freq=300, gain=round(amt, 1), q=0.9, prio=70,
-                                       why=f"Low-mid build-up ({z['lowmid']:.0f} vs mid {z['mid']:.0f} dB re total): mud"))
+                                       why=f"Low-mid build-up ({z['lowmid']:.0f} vs mid {z['mid']:.0f} dB re total): mud"
+                                           + ("; kept light - the thump is the sound" if t.info.get("dark") else "")))
     if t.role == "kick" and z["lowmid"] > z["low"] - 6:
         r["eq_candidates"].append(dict(freq=380, gain=-3, q=1.4, prio=65, why="Boxy kick resonance region"))
     tonal = t.role in ("lead_vocal", "bgv", "bass", "steel", "lead_guitar", "fiddle", "harmonica", "choir", "strings", "pad", "organ")
@@ -504,6 +512,8 @@ def plan_track(t, ctx):
                                            f"(+{res['excess_db']:.1f} dB) - dips only on loud notes, so the vocal "
                                            f"keeps its brightness"))
             continue
+        if t.info.get("dark") and 150 <= res["freq"] <= 500:
+            continue                    # rubber bridge: its 150-500 Hz body peak is the thump, not a ring
         if res["steady"] >= need and static_n < 2:
             static_n += 1
             r["eq_candidates"].append(dict(freq=res["freq"], gain=-round(clamp(res["excess_db"] * 0.3, 2, 4), 1), q=4.0,
@@ -562,7 +572,7 @@ def plan_track(t, ctx):
             r["eq_candidates"].append(dict(freq=3500, gain=need, q=0.8, prio=55, why="Presence for intelligibility"))
         if st["style"] in ("Folk", "Country", "Americana", "Praise & Worship", "Pop", "Ballad") and z["air"] < -28:
             r["eq_candidates"].append(dict(freq=10000, gain=1.5, q=0.7, shelf=True, prio=40, why="A little air"))
-    if t.role == "acoustic" and st["style"] in ("Folk", "Country", "Americana", "Praise & Worship", "Ballad") and z["air"] < -26:
+    if t.role == "acoustic" and not t.info.get("dark") and st["style"] in ("Folk", "Country", "Americana", "Praise & Worship", "Ballad") and z["air"] < -26:
         r["eq_candidates"].append(dict(freq=10000, gain=1.5, q=0.7, shelf=True, prio=40, why="Sparkle on strums"))
     if t.role == "bass" and z["mid"] < -20:
         # narrow and a little higher, so the lift doesn't spill back into the 300-600 Hz mud zone

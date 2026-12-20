@@ -423,7 +423,11 @@ bullets([
     "Drums: <b>Drum kit (stereo mix)</b>, or the pieces - Kick, Snare, Toms, Hi-hat, <b>Cymbals (close mics)</b>, "
     "Overheads, Drum room; Percussion, <b>Percussion loop</b>, Shaker, Tambourine, <b>Claps / snaps</b>.",
     "Bass: Bass, <b>Upright / acoustic bass</b>, <b>Synth bass / 808</b>.",
-    "Guitars: Acoustic, <b>strummed</b> or <b>fingerpicked</b>; Electric, <b>clean</b> or <b>distorted</b>; Lead guitar.",
+    "Guitars: Acoustic, <b>strummed</b> or <b>fingerpicked</b>; Electric, <b>clean</b> or <b>distorted</b>; Lead guitar; "
+    "<b>Rubber bridge</b>, clean or distorted (named Rubber, Rub, RB or RBG; add Dist/Fuzz/Drive for the distorted one). "
+    "A rubber bridge mutes the strings: dark, thumpy, short notes with a soft attack. Mix Prep keeps that: no air, "
+    "exciter or treble lifts, a gentle low cut, only a light clean-up of the low-mid thump, no transient taming, and "
+    "slow, light compression (2.5:1, 25 ms attack).",
     "Keys and more: Piano, <b>Electric piano (Rhodes/Wurli)</b>, Organ, <b>Accordion</b>, Pad/synth, "
     "<b>Synth lead</b>, Strings, <b>Solo strings</b>, <b>Brass / horns</b>, <b>Woodwinds</b>, <b>Sax</b>, "
     "<b>FX / risers / swells</b>.",

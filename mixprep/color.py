@@ -105,6 +105,8 @@ def color_sends(t, st, squeezed=False):
         add("Exciter", bgv_x)
         add("Double", bgv_d)
     elif t.role in EXCITE_ROLES:
+        if t.info.get("dark"):
+            return out                        # dark on purpose (rubber bridge): no exciter on Auto
         from .strategy import bright_excess
         if bright_excess(t) >= 1.0:
             return out                        # bright as recorded: no exciter on Auto (pick it by hand if wanted)

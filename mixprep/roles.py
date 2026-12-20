@@ -76,6 +76,14 @@ VARIANTS = {
     "acoustic_picked":  dict(base="acoustic", label="Acoustic guitar - fingerpicked", level=-7.0, priority=66,
                              hpf=(90, 160), reverb=0.9, delay=0.5),
     "electric_clean":   dict(base="electric", label="Electric guitar - clean", reverb=0.8, delay=0.7),
+    # rubber bridge: strings muted at the bridge - dark, thumpy and short, with a soft, muted attack (the indie-folk
+    # sound), clean or through drive. Its darkness is the point: no air, no exciter, no treble lifts; a gentle low
+    # cut keeps the thump; no transient taming (the rubber already softens the attack) and slow, light compression
+    "rubber_bridge":    dict(base="electric", label="Rubber bridge guitar - clean", level=-6.0, priority=64,
+                             hpf=(70, 120), reverb=0.8, delay=0.6, mod=None, transient=False, dark=True),
+    "rubber_bridge_dist": dict(base="electric", label="Rubber bridge guitar - distorted", level=-5.0, priority=64,
+                               hpf=(80, 130), reverb=0.5, delay=0.4, mod=None, transient=False, dark=True,
+                               self_compressed=True),
     "electric_dist":    dict(base="electric", label="Electric guitar - distorted", level=-5.0, hpf=(110, 180),
                              reverb=0.5, delay=0.4, mod=None, self_compressed=True),
     "upright_bass":     dict(base="bass", label="Upright / acoustic bass", transient=True, hpf=(35, 55)),
@@ -134,6 +142,9 @@ _PATTERNS = [
     ("woodwinds", r"\b(flute|clarinet|oboe|bassoon|woodwinds?|piccolo|whistle)\b"),
     ("accordion", r"\b(accordion|accordian|squeeze ?box|concertina)\b"),
     ("harmonica", r"\b(harp|harmonica)\b"),
+    ("rubber_bridge_dist", r"\b(rubber ?bridge|rubber|rb|rbg)\b.*\b(dist|distorted|distortion|crunch|drive|od|fuzz|dirty)\b"
+                           r"|\b(dist|distorted|distortion|crunch|drive|od|fuzz|dirty)\b.*\b(rubber ?bridge|rubber|rb|rbg)\b"),
+    ("rubber_bridge", r"\b(rubber ?bridge|rubber|rb|rbg|rbgtr|rb ?gtr|rb ?guitar)\b|\brub(ber)?(bridge|guitar|gtr|g)\w*|\brub\b"),
     ("acoustic_picked", r"\b(fingerpick\w*|finger ?pick\w*|picked|fingerstyle|arp|arpeggio|fp)\b"),
     ("acoustic", r"\b(ag|ags|ac|acc|acou|acoustic|acgtr|ac ?gtr|ac ?guitar|aco|12 ?string|nashville)\b"),
     ("lead_guitar", r"\b(lead ?g(tr|uitar)?|ld ?gtr|solo|lead)\b"),
