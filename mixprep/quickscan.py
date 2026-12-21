@@ -13,14 +13,16 @@ def _db(x):
 def quick_scan(path, max_seconds=60.0):
     x, sr = load_audio(path)
     stereo = False
+    narrow = True
     if x.shape[1] >= 2:
         L, R = x[:, 0], x[:, 1]
         side = np.sum((L - R) ** 2) / (np.sum((L + R) ** 2) + 1e-20)
         stereo = side > 10 ** (-30 / 10)
+        narrow = side < 10 ** (-12 / 10)     # two channels, but nearly mono: can be panned like a mono part
     mono = x.mean(axis=1).astype(np.float64)
     rms_db = float(_db(np.mean(mono ** 2)))
     if np.max(np.abs(mono)) < 1e-4:
-        return dict(stereo=stereo, rms_db=rms_db, sound_role=None, sound_why="silent")
+        return dict(stereo=stereo, narrow=narrow, rms_db=rms_db, sound_role=None, sound_why="silent")
     # busiest window
     win = int(min(max_seconds, len(mono) / sr) * sr)
     if len(mono) > win:
@@ -38,7 +40,7 @@ def quick_scan(path, max_seconds=60.0):
     fp = P.sum(axis=0)
     act = _db(fp) > _db(fp.max()) - 35
     if act.sum() < 10:
-        return dict(stereo=stereo, rms_db=rms_db, sound_role=None, sound_why="too little sound")
+        return dict(stereo=stereo, narrow=narrow, rms_db=rms_db, sound_role=None, sound_why="too little sound")
     Pa = P[:, act]
     spec = Pa.mean(axis=1)
     tot = spec.sum()
@@ -87,4 +89,4 @@ def quick_scan(path, max_seconds=60.0):
         role, why = "piano", "struck notes with body"
     elif cent > 600:
         role, why = "electric", "sustained midrange"
-    return dict(stereo=stereo, rms_db=rms_db, sound_role=role, sound_why=why)
+    return dict(stereo=stereo, narrow=narrow, rms_db=rms_db, sound_role=role, sound_why=why)

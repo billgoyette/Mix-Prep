@@ -378,17 +378,24 @@ MAIN_BANDS = [("lf", 80, 0.7, True, (63, 125)), ("lmf", 350, 0.7, False, (250, 5
 
 def _main_eq(total, tgt):
     """Gentle broad Pro EQ on Main for what the track moves leave: up to +/-3 dB, wide bells and shelves."""
-    gains = {b[0]: 0.0 for b in MAIN_BANDS}
+    bands = list(MAIN_BANDS)
+    gains = {b[0]: 0.0 for b in bands}
     t_oct = np.array(_octaves(tgt))
+    d0 = np.array(_octaves(relative_to_1k(total))) - t_oct
+    d0 = d0 - d0[OCT.index(1000)]
+    if d0[OCT.index(125)] > 0.5 and d0[OCT.index(63)] < d0[OCT.index(125)] - 2.0:
+        # a 125 Hz build-up over a sub that is already light: a wide bell at 125 Hz takes the build-up without
+        # thinning the bottom octave (a low shelf would cut both)
+        bands[0] = ("lf", 125, 0.9, False, (125,))
     for _ in range(12):
-        moves = [dict(band=b, freq=f, q=q, shelf=sh, gain=gains[b]) for b, f, q, sh, _o in MAIN_BANDS]
+        moves = [dict(band=b, freq=f, q=q, shelf=sh, gain=gains[b]) for b, f, q, sh, _o in bands]
         p_oct = np.array(_octaves(relative_to_1k(total * 10 ** (eq_curve(moves) / 10))))
         d = (p_oct - t_oct) - (p_oct[OCT.index(1000)] - t_oct[OCT.index(1000)])
-        for b, f, q, sh, octs in MAIN_BANDS:
+        for b, f, q, sh, octs in bands:
             err = float(np.mean([d[OCT.index(o)] for o in octs]))
             gains[b] = max(-MAIN_MAX, min(MAIN_MAX, gains[b] - 0.6 * err))
     out = []
-    for b, f, q, sh, _o in MAIN_BANDS:
+    for b, f, q, sh, _o in bands:
         g = round(gains[b] * 2) / 2          # half-dB steps
         if abs(g) >= 0.5:
             out.append(dict(band=b, freq=f, q=q, shelf=sh, gain=g))

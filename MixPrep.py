@@ -442,7 +442,7 @@ def gui():
         auto_vars[k] = tk.BooleanVar(value=True)
         ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
     ttk.Label(mainf, text="untick to leave that insert as you have it", foreground=HINT).pack(side="left")
-    combo("Main & checks", 7, "vca", "By family: a VCA per family (Drums, Acoustics, Keys & Pads, Vocals...) at 0 dB")
+    combo("Main & checks", 7, "vca", "By family: a VCA per family (Drums, Acoustics, Banjo & Reso, Strings, Keys & Pads, Vocals...) at 0 dB")
     combo("Main & checks", 2, "vocal_check", "does the vocal float? (report; fixes move the vocal ≤1.5 dB)")
     combo("Main & checks", 3, "balance_check", "buried parts, inversions (report; fixes move faders ≤1.5 dB)")
     combo("Main & checks", 4, "translation", "what fades in a car or a noisy room (fixes raise parts ≤1.5 dB, beds ≤2)")
@@ -595,10 +595,17 @@ def gui():
              "percussion", "perc_loop", "shaker", "tambourine", "claps",
              "bass", "upright_bass", "synth_bass",
              "acoustic", "acoustic_strum", "acoustic_picked", "electric", "electric_clean", "electric_dist",
+             "rubber_bridge", "rubber_bridge_strum", "rubber_bridge_dist",
              "lead_guitar", "steel", "dobro", "mandolin", "banjo", "fiddle", "solo_strings", "harmonica",
              "piano", "electric_piano", "organ", "accordion", "pad", "synth_lead", "strings", "brass", "woodwinds",
              "sax", "fx",
              "other"]
+    from mixprep.vca import FAMILY_NAMES, NO_VCA, family_for
+    VCA_CHOICES = FAMILY_NAMES + [NO_VCA]
+
+    def vca_guess(rkey, fname):
+        """Best guess of the track's VCA group: its family by role (by name if the role says nothing)."""
+        return family_for(rkey if rkey and rkey != "other" else None, os.path.splitext(fname)[0]) or NO_VCA
     role_labels = [ROLES[k]["label"] for k in ORDER if k in ROLES] + \
                   [v["label"] for k, v in ROLES.items() if k not in ORDER]
     rows = []
@@ -647,7 +654,8 @@ def gui():
                     v = int(r[3].get())
                     r[3].set(min((-100, -50, 0, 50, 100), key=lambda c: abs(c - v)))
         entries = [dict(name=os.path.splitext(r[0])[0], role=base_role(LABEL_TO_ROLE.get(r[2].get(), "other")),
-                        stereo=m["stereo"], rms_db=m["rms_db"]) for r, m in zip(rows, metas)]
+                        stereo=m["stereo"], narrow=m.get("narrow", False), rms_db=m["rms_db"])
+                   for r, m in zip(rows, metas)]
         pans = default_pans(entries, vars_["panning"].get(), coarse=coarse.get())
         places = default_places(entries, vars_["style"].get())
         for r, m, pv, pl, last in zip(rows, metas, pans, places, lasts):
@@ -715,7 +723,7 @@ def gui():
                 song_tl = timeline_events(sp_)
             except Exception:
                 song_tl = {}
-        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Primary", "Pre-\nprocessed", "Color", "")):
+        for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Primary", "Pre-\nprocessed", "Color", "VCA", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
@@ -778,14 +786,19 @@ def gui():
             colv = tk.StringVar(value="Auto")
             ttk.Combobox(inner, textvariable=colv, values=TRACK_COLOR, state="readonly", width=14).grid(
                 row=i, column=8, padx=4)
+            vcav = tk.StringVar(value=vca_guess(rkey, name))
+            vcb = ttk.Combobox(inner, textvariable=vcav, values=VCA_CHOICES, state="readonly", width=12)
+            vcb.grid(row=i, column=9, padx=4)
+            vcb.bind("<<ComboboxSelected>>", lambda _e, idx=len(rows): metas[idx].__setitem__("vca_set", True))
             ttk.Label(inner, text=note, foreground="#b06000" if "check" in note else "#777").grid(
-                row=i, column=9, sticky="w", padx=6)
+                row=i, column=10, sticky="w", padx=6)
             idx = len(rows)
             last = {"role": role.get(), "place": place.get()}
             lasts.append(last)
-            metas.append(dict(stereo=bool(qs.get("stereo")), rms_db=float(qs.get("rms_db", -60.0)),
+            metas.append(dict(stereo=bool(qs.get("stereo")), narrow=bool(qs.get("narrow")), rms_db=float(qs.get("rms_db", -60.0)),
                               pan_set=False, place_set=False, panscale=panb, prot=prot, prot_set=False,
-                              sq=sq, sq_set=False, col=colv, song_muted=muted))
+                              sq=sq, sq_set=False, col=colv, song_muted=muted, vca=vcav, vca_set=False,
+                              fname=name))
 
             def on_role(_e=None, idx=idx, var=role, last=last):
                 follow(idx, 2, last["role"], var.get())
@@ -795,6 +808,8 @@ def gui():
                         m_["prot"].set(LABEL_TO_ROLE.get(r_[2].get()) == "lead_vocal")
                     if not m_["sq_set"]:
                         m_["sq"].set(squeeze_default(LABEL_TO_ROLE.get(r_[2].get())))
+                    if not m_["vca_set"]:              # the VCA follows the role until you pick one
+                        m_["vca"].set(vca_guess(LABEL_TO_ROLE.get(r_[2].get()), m_["fname"]))
                 apply_defaults()
 
             def on_place(_e=None, idx=idx, var=place, last=last):
@@ -862,6 +877,11 @@ def gui():
                 m["sq_set"] = True
             if t.get("color") in TRACK_COLOR:
                 m["col"].set(t["color"])
+            if t.get("vca") in VCA_CHOICES:
+                m["vca"].set(t["vca"])
+                m["vca_set"] = True
+            elif not m["vca_set"]:
+                m["vca"].set(vca_guess(LABEL_TO_ROLE.get(r[2].get()), r[0]))
     vars_["panning"].trace_add("write", apply_defaults)
     coarse.trace_add("write", apply_defaults)
     vars_["style"].trace_add("write", apply_defaults)
@@ -945,7 +965,8 @@ def gui():
         overrides = {name: dict(skip=not use.get(), role=LABEL_TO_ROLE.get(role.get()),
                                 pan=int(pan.get()), priority=depth_label(int(place.get())),
                                 depth=int(place.get()) / 2.0, protect=bool(m["prot"].get()),
-                                squeezed=bool(m["sq"].get()), color=m["col"].get())
+                                squeezed=bool(m["sq"].get()), color=m["col"].get(),
+                                **({"vca": m["vca"].get()} if m["vca_set"] else {}))
                      for (name, use, role, pan, place), m in zip(rows, metas)}
         settings["normalize"] = norm.get()
         rp = refpath.get().strip()
@@ -969,7 +990,8 @@ def gui():
                                       place=r[4].get(), pan_set=m["pan_set"], place_set=m["place_set"],
                                       **({"protect": bool(m["prot"].get())} if m["prot_set"] else {}),
                                       **({"squeezed": bool(m["sq"].get())} if m["sq_set"] else {}),
-                                      color=m["col"].get(), song_muted=bool(m.get("song_muted")))
+                                      color=m["col"].get(), song_muted=bool(m.get("song_muted")),
+                                      **({"vca": m["vca"].get()} if m["vca_set"] else {}))
                            for r, m in zip(rows, metas)})
         _save_json(song_memory_path(path), mem)
         _save_json(SETTINGS_FILE, dict(settings=mem["settings"], coarse=mem["coarse"], match=mem["match"],

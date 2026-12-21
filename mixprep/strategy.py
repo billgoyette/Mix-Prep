@@ -705,8 +705,9 @@ AIM_UP, AIM_DOWN = 6.0, 3.0      # most the Vocal setting moves the lead (dB)
 def _aim_vocal(tracks, recs, st, automation):
     """The Vocal setting aims the lead at the genre's target: measure where it sits over the band on Mix Prep's model
     and, if it's outside the range for the Style and Vocal setting (Upfront: the top of the range, Blended: the
-    bottom), move it to the middle of that range - at most +6 / -3 dB. Backing vocals follow halfway, so they stay
-    tucked under the lead. Inside the range nothing moves."""
+    bottom), move it to the middle of that range - at most +6 / -3 dB. Backing vocals follow the full move, so the
+    harmonies keep their place under the lead. Inside the range nothing moves. Runs after the balance and car-test
+    fixes, so it aims the balance that is actually written."""
     from .vocalspace import check as vs_check
     leads = [t for t in tracks if t.role == "lead_vocal"]
     if not leads:
@@ -731,8 +732,8 @@ def _aim_vocal(tracks, recs, st, automation):
         _nudge(recs, automation, t.name, d, why)
     for t in tracks:
         if t.role in ("bgv", "choir") or (t.role or "").startswith("bgv"):
-            _nudge(recs, automation, t.name, round(d / 2, 1),
-                   f"Vocal {st.get('vocal', 'Balanced')}: {d / 2:+.1f} dB, following the lead halfway")
+            _nudge(recs, automation, t.name, d,
+                   f"Vocal {st.get('vocal', 'Balanced')}: {d:+.1f} dB, following the lead")
     return dict(moved=d, before=lar, aim=aim, target=(lo, hi))
 
 
@@ -772,18 +773,8 @@ def _self_checks(tracks, recs, st, automation):
         except Exception as e:
             mono_first = dict(rows=[], trims={}, error=str(e))
     st["_mono_first"] = mono_first
-    st["_vocal_aim"] = _aim_vocal(tracks, recs, st, automation)
     vs, bc = run()
     applied_v, applied_b = {}, {}
-    if st.get("vocal_check") == "Report + gentle fixes" and vs and vs.get("metrics"):
-        lo, hi = vs["target"]
-        lar = vs["metrics"]["lar"]
-        d = (lo - lar) if lar < lo else (hi - lar) if lar > hi else 0.0
-        d = round(max(-1.5, min(1.5, d)), 1)
-        if abs(d) >= 0.3:
-            for t in tracks:
-                if t.role == "lead_vocal" and _nudge(recs, automation, t.name, d):
-                    applied_v[t.name] = d
     if st.get("balance_check") == "Report + gentle fixes" and bc and bc.get("parts"):
         by = {t.name: t for t in tracks}
         for name, d in bc_fixes(bc).items():
@@ -812,6 +803,19 @@ def _self_checks(tracks, recs, st, automation):
         except Exception as e:
             tr = dict(rows=[], summary=f"Not measured ({e})", status="note")
     st["_translation"] = tr
+    # the Vocal aim comes last, on the balance after the fixes, so the fixes can't undo what it set
+    st["_vocal_aim"] = _aim_vocal(tracks, recs, st, automation)
+    vs, bc = run()
+    if not (st["_vocal_aim"] or {}).get("moved") and st.get("vocal_check") == "Report + gentle fixes" \
+            and vs and vs.get("metrics"):
+        lo, hi = vs["target"]
+        lar = vs["metrics"]["lar"]
+        d = (lo - lar) if lar < lo else (hi - lar) if lar > hi else 0.0
+        d = round(max(-1.5, min(1.5, d)), 1)
+        if abs(d) >= 0.3:
+            for t in tracks:
+                if t.role == "lead_vocal" and _nudge(recs, automation, t.name, d):
+                    applied_v[t.name] = d
     if applied_v or applied_b:
         vs, bc = run()
         if vs and applied_v:
@@ -1252,8 +1256,12 @@ def _levels(recs, tracks, st, pairs):
             rel += 1.5
         if style == "Pop" and t.role in ("kick", "bass"):
             rel += 1.0
-        if style in ("Indie Pop", "Alt Folk") and t.role in ("pad", "piano", "organ", "strings", "electric"):
+        if style in ("Indie Pop", "Alt Folk") and t.role in ("pad", "piano", "organ", "strings"):
             rel += 1.0
+        if style == "Indie Pop" and t.role == "electric":
+            rel += 1.0
+        if style in ("Folk", "Americana") and t.role == "electric":
+            rel -= 1.0              # folk: electrics colour the acoustic bed, they don't lead it (Alt Folk: no lift)
         if t.name in pair_of:
             side, p = pair_of[t.name]
             if p["role"] == "snare":
@@ -1474,6 +1482,7 @@ def _late_layers(recs, tracks):
             recs[i]["layer"] = True
 
 
+SPREAD_LONE = ("mandolin", "banjo", "dobro", "steel", "fiddle", "harmonica")
 PAN_FAMILY = {"acoustic": "guitars", "electric": "guitars", "lead_guitar": "leads", "steel": "leads",
               "dobro": "leads", "fiddle": "leads", "harmonica": "leads", "mandolin": "strings", "banjo": "strings",
               "piano": "keys", "organ": "keys", "pad": "keys", "strings": "keys", "choir": "keys",
@@ -1484,7 +1493,8 @@ PAN_FAMILY = {"acoustic": "guitars", "electric": "guitars", "lead_guitar": "lead
 
 def _pans(recs, tracks, st, pairs):
     """Same rules as the track list: see default_pans(). Track-list choices win."""
-    entries = [dict(name=t.name, role=t.role, stereo=bool(t.is_stereo)) for t in tracks]
+    entries = [dict(name=t.name, role=t.role, stereo=bool(t.is_stereo),
+                    narrow=t.m.get("width_db", -99.0) < -12.0) for t in tracks]
     pans = default_pans(entries, st["panning"])
     secondary = {p["secondary"]: p["primary"] for p in pairs}
     by_name = {r["name"]: r for r in recs}
@@ -1724,6 +1734,10 @@ def build_plan(result, settings):
         for s_ in r["stages"]:              # late moves (gentle fixes, a learned style): the Level line shows the final fader
             if s_["stage"] == "Level":
                 s_["setting"] = f"{r['fader_db']:+.1f} dB"
+    for r, t in zip(recs, tracks):          # the VCA picked in the track list (else the family by role)
+        v_ = (getattr(t, "override", {}) or {}).get("vca")
+        if v_:
+            r["vca"] = v_
     st.pop("_bpm", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
@@ -1808,7 +1822,7 @@ def default_pans(entries, strategy, coarse=False):
             groups[("fam", fam)] = items
     for key, items in groups.items():
         fam = key[1] if key[0] == "fam" else PAN_FAMILY.get(key[1], "other")
-        amt = gtr if fam == "guitars" else wide
+        amt = gtr if fam == "guitars" or (fam == "strings" and strategy in ("Wide", "LCR")) else wide
         n = len(items)
         k2 = 0
         for i, side in items:
@@ -1818,6 +1832,18 @@ def default_pans(entries, strategy, coarse=False):
                 sign = -1 if k2 % 2 == 0 else 1
                 k2 += 1
             pans[i] = int(sign * amt)
+    if strategy in ("Wide", "LCR"):
+        # Wide: a lone featured part (mandolin, banjo, resonator...) leaves the center to the lead, bass and kick -
+        # it goes hard to the lighter side. A stereo file that is nearly mono counts as mono here.
+        for i, e in enumerate(entries):
+            if e["role"] not in SPREAD_LONE or pans[i] != 0 or i in follow or side_hint(e["name"]) == "C" \
+                    or (e.get("stereo") and not e.get("narrow")):
+                continue
+            lean = sum(pans[j] for j, f in enumerate(entries) if j != i and not f.get("stereo")
+                       and PAN_FAMILY.get(f["role"]) in ("guitars", "strings", "leads", "keys"))
+            side = side_hint(e["name"])
+            sign = -1 if side == "L" else 1 if side == "R" else (-1 if lean >= 0 else 1)
+            pans[i] = sign * gtr
     for j, i in follow.items():
         pans[j] = pans[i]
     if coarse:

@@ -285,11 +285,13 @@ table([
      "Mix Prep measures the vocal on its model of the mix (counting the lead's own exciter, doubler, plate and "
      "delay as vocal - checked against separated stems of real mixes) and, if it's outside that range, moves it to "
      "the middle "
-     "of it (at most +6 / -3 dB; backing vocals follow halfway). Inside the range nothing moves. The Vocal space "
+     "of it (at most +6 / -3 dB; backing vocals follow the same move, so the harmonies keep their place under the lead). "
+     "This runs last, after the balance and car-test fixes, so they can't undo it. Inside the range nothing moves. The Vocal space "
      "report shows what moved. Blended also skips the complementary EQ that clears space for the vocal."],
     ["Panning strategy", "Natural stage, Wide, LCR, Narrow",
      "Default pans for every slider you haven't touched. Pairs spread evenly (vocal stacks about "
-     "L50/R50, guitars L100/R100 on Natural)."],
+     "L50/R50, guitars L100/R100 on Natural). Wide and LCR also take a lone mandolin, banjo, resonator, steel, "
+     "fiddle or harmonica out of the center (hard to the lighter side), leaving it to the lead, bass and kick."],
     ["Depth / ambience", "Dry, Intimate, Room, Spacious, Big", "Reverb amount, size and pre-delay."],
     ["Delay use", "Minimal, Slapback, Rhythmic, Ambient", "Delay times and send levels."],
     ["Reverb A plays", "As in the song, Mixverb, Studio Verb",
@@ -329,7 +331,9 @@ table([
      "second compressors are left out. The Main glue compressor isn't affected."],
     ["Main bus", "Compressor (glue), Tone EQ: on/off",
      "The Limiter is set to threshold -1 dB so it only catches stray peaks. Untick to leave that Main insert as you have it. With the Compressor off and Master for streaming on, "
-     "it is set to 1:1 - no compression, only the gain into the limiter. With Tone EQ off, the tracks alone "
+     "it is set to 1:1 - no compression, only the gain into the limiter. The Tone EQ's low band is a shelf at "
+     "80 Hz, or a wide bell at 125 Hz when the build-up sits there over an already light sub, so it doesn't "
+     "thin the bottom. With Tone EQ off, the tracks alone "
      "carry the tonal match."],
     ["Reference track", "Any finished song (WAV, MP3, FLAC)", "Optional. Its measured tone replaces the Mix style "
      "target (see Reference track below)."],
@@ -359,9 +363,9 @@ table([
      "What fades with background noise (see Car & room test below). Gentle fixes raise a fading part at most "
      "1.5 dB (beds 2 dB), never into masking a more important part."],
     ["VCA groups", "By family, Keep mine, Off",
-     "By family gives the (Mix Prep) song a VCA per family - Drums, Bass, Acoustics, Electrics, Strings &amp; "
-     "Steel, Keys &amp; Pads, Vocals (lead and backing together) - for any family with two or more tracks, all at "
-     "0 dB. A VCA already in your template with a matching name (Vocal, Guitars, Keys...) is reused. Keep mine "
+     "By family gives the (Mix Prep) song a VCA per family - Drums, Percussion, Bass, Acoustics, Electrics, "
+     "Banjo &amp; Reso, Harmonica, Strings, Keys &amp; Pads, Vocals - all at 0 dB. The track list's VCA column "
+     "picks each track's group. A VCA already in your template with a matching name (Vocal, Guitars, Keys...) is reused. Keep mine "
      "leaves your VCAs and assignments as they are. See VCA groups below."],
     ["Vocal space check", "Report, Report + gentle fixes, Off",
      "Measures whether the lead vocal floats (see Vocal space below). Gentle fixes move the vocal fader at most "
@@ -420,17 +424,20 @@ P("More specific roles", h2)
 P("Besides the basic roles, the Role menu has more specific kinds of parts. Each follows its basic role's "
   "rules and changes only what differs:")
 bullets([
-    "Drums: <b>Drum kit (stereo mix)</b>, or the pieces - Kick, Snare, Toms, Hi-hat, <b>Cymbals (close mics)</b>, "
+    "Drums: <b>Drum kit (stereo)</b> (a stereo kit mix), or the pieces - Kick, Snare, Toms, Hi-hat, <b>Cymbals (close)</b> (close mics), "
     "Overheads, Drum room; Percussion, <b>Percussion loop</b>, Shaker, Tambourine, <b>Claps / snaps</b>.",
-    "Bass: Bass, <b>Upright / acoustic bass</b>, <b>Synth bass / 808</b>.",
+    "Bass: Bass, <b>Upright bass</b>, <b>Synth bass / 808</b>.",
     "Guitars: Acoustic, <b>strummed</b> or <b>fingerpicked</b>; Electric, <b>clean</b> or <b>distorted</b>; Lead guitar; "
-    "<b>Rubber bridge</b>, clean or distorted (named Rubber, Rub, RB or RBG; add Dist/Fuzz/Drive for the distorted one). "
+    "<b>Rubber bridge</b>: <b>Rubber - plucked</b> (the default), <b>Rubber - strummed</b> (a muted, percussive "
+    "strum: a little lower, more of a bed) or <b>Rubber - fuzz</b> (through a fuzz or drive). Named Rubber, Rub, RB "
+    "or RBG; add Strum/Rhythm for the strummed one and Fuzz/Dist/Drive for the fuzz one. Set about 2 dB under a "
+    "normal electric - it's a texture. "
     "A rubber bridge mutes the strings: dark, thumpy, short notes with a soft attack. Mix Prep keeps that: no air, "
     "exciter or treble lifts, a gentle low cut, only a light clean-up of the low-mid thump, no transient taming, and "
     "slow, light compression (2.5:1, 25 ms attack).",
-    "Keys and more: Piano, <b>Electric piano (Rhodes/Wurli)</b>, Organ, <b>Accordion</b>, Pad/synth, "
+    "Keys and more: Piano, <b>E. piano (Rhodes)</b> (Rhodes or Wurli), Organ, <b>Accordion</b>, Pad/synth, "
     "<b>Synth lead</b>, Strings, <b>Solo strings</b>, <b>Brass / horns</b>, <b>Woodwinds</b>, <b>Sax</b>, "
-    "<b>FX / risers / swells</b>.",
+    "<b>FX / risers</b> (risers, swells, impacts).",
     "Distorted electric, synth bass, synth lead and percussion loops are treated as pre-processed "
     "automatically - they are squeezed by nature.",
 ])
@@ -608,13 +615,19 @@ P("A VCA fader moves other faders instead of carrying audio: pull the Acoustics 
   "say - without touching the relationships inside each one.")
 bullets([
     "<b>By family</b> (the default) puts every track on a family VCA, even a family of one, so the whole mix can "
-    "be moved with VCAs: Drums (the kit), Percussion (shakers, tambourines, claps, loops), Bass, Acoustics, Electrics, Strings &amp; Steel, Keys &amp; Pads, Vocals (lead and backing together). They "
+    "be moved with VCAs: Drums (the kit), Percussion (shakers, tambourines, claps, loops), Bass, Acoustics "
+    "(acoustic guitars and mandolin), Electrics, Banjo &amp; Reso (banjo, resonator, steel), Harmonica, Strings "
+    "(strings, fiddle, brass, woodwinds), Keys &amp; Pads, Vocals (lead and backing together). They "
     "start at 0 dB, so the mix sounds exactly as Mix Prep made it until you move one. A VCA already in your "
     "template with a matching name is reused - a <b>Guitars</b> VCA takes the acoustics and electrics, a "
     "<b>Vocal</b> VCA the vocals - and set to 0 dB. A track you've put on a VCA of your own stays on it. "
     "A muted track still joins its family's VCA, so if you unmute it later it moves with its group.",
     "<b>Keep mine</b> leaves your VCAs where they are; Mix Prep sets each track's own fader so the overall level is "
     "still what it planned (Studio Pro stores a track's level as its own fader plus its VCA).",
+    "<b>VCA column</b> in the track list: each track's group, pre-set to Mix Prep's best guess from its role "
+    "(and following the role until you pick one). Pick another group to move it - the mandolin onto Banjo &amp; "
+    "Reso, say - or <i>None</i> to keep it off the VCAs. A song from an earlier version with a Strings &amp; "
+    "Steel VCA gets it renamed Banjo &amp; Reso.",
     "<b>Off</b> adds no VCAs.",
     "Write VCA moves in Touch with the FaderPort to ride a whole family through the song.",
 ], numbered=False)
