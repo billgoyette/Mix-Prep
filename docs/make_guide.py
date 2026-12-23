@@ -269,7 +269,7 @@ bullets([
 P("Mix Prep opens on the tab you used last.")
 table([
     ["Setting", "Choices", "What it changes"],
-    ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad, "
+    ["Musical style", "Country, Folk, Alt Folk, Americana, Praise &amp; Worship, Pop, Indie Pop, Rock, Ballad, Hip-Hop / Trap, "
      "plus any style you've learned (shown as \"Name (learned)\")",
      "Overall approach: compression character, which tonal target Auto picks, default pans and places. A learned "
      "style also sets the family levels, the vocal target and the tonal target (see Learned styles)."],
@@ -320,6 +320,15 @@ table([
      "touch: level, pan, sends and a subsonic low cut only - no gate, compression, EQ fixes or cuts. Auto-detect "
      "treats a stereo drum mix, and any drum track peaking near 0 dBFS with less than 12 dB between peak and "
      "average, as processed."],
+    ["Drum mix repair", "Off, Match the Style, Trap / Hip-Hop, Pop, Rock, Country, Folk, Brushes, Jazz",
+     "For a stereo drum mix that needs fixing - a loop, a generated kit (Moises and the like), a harsh printed mix. "
+     "Mix Prep measures the kit's octave balance against a finished drum bus in that drum style and writes small "
+     "moves: static EQ (at most 3 dB a band, only where it's more than 1.5 dB off), a cut on a harsh bump in "
+     "2.5-10 kHz, a dynamic Pro EQ band that dips only when hats and claps spike, glue in the Fat Channel (2:1, "
+     "slow attack), and parallel compression on the Compressor's Mix knob (Trap and Pop 30%, Rock 35%, Country "
+     "20%, Folk 10%; none for Brushes and Jazz, where the dynamics are the sound). It won't brighten a kit with "
+     "nothing above 10 kHz - that only raises hiss. Match the Style picks the drum style from the Style setting. "
+     "Off leaves a stereo drum mix as printed. The targets are starting points - adjust by ear."],
     ["Pre-processed tracks", "Raw, Played parts pre-processed, All pre-processed",
      "Sets the Pre-processed box in the track list for you. Played parts = vocals, guitars, mandolin, banjo, "
      "fiddle, harmonica, hand percussion (outboard at tracking); All = also VST instruments that come with their "

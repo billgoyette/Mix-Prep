@@ -7,7 +7,8 @@ from .mixbalance import MIX_STYLE_CHOICES, balance
 from .vibes import VIBES
 from .roles import ROLES
 
-STYLES = ["Country", "Folk", "Alt Folk", "Americana", "Praise & Worship", "Pop", "Indie Pop", "Rock", "Ballad"]
+STYLES = ["Country", "Folk", "Alt Folk", "Americana", "Praise & Worship", "Pop", "Indie Pop", "Rock", "Ballad",
+          "Hip-Hop / Trap"]
 DYNAMICS = ["Light", "Natural", "Balanced", "Controlled", "Punchy"]
 FEELS = ["Laid-back", "Steady", "Driving"]
 VOCALS = ["Upfront", "Balanced", "Blended"]
@@ -92,8 +93,9 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 throw_leads=False,
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
                 kick_duck="Pro EQ (low end only)", mask_dips="Medium",
-                translation="Report", support="Normal", vca="By family")
+                translation="Report", support="Normal", vca="By family", drum_repair="Off")
 
+from .drumrepair import REPAIR_CHOICES as DRUM_REPAIR  # noqa: E402
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
 # songs want), or the 2:1 Compressor ducks the whole bass very lightly (smoother), or none
@@ -192,9 +194,12 @@ def light(t):
 
 def _mark_processed(tracks, st):
     mode = st.get("drums", "Auto-detect")
+    from .drumrepair import drum_style
+    ds = drum_style(st)
     for t in tracks:
         t.light, t.light_why = False, ""
-        if t.role not in DRUM_ROLES or mode.startswith("Raw"):
+        t.repair = ds if (ds and t.role == "drums") else None
+        if t.repair or t.role not in DRUM_ROLES or mode.startswith("Raw"):
             continue
         if mode.startswith("Already"):
             t.light, t.light_why = True, "Drum tracks set to Already processed"
@@ -459,6 +464,15 @@ def plan_track(t, ctx):
                             why=(f"Lowest useful content starts near {fmt_hz(t.m['low_3pct_hz'])}" if t.m['low_3pct_hz'] >= 20
                                  else "Content (or rumble) right down to the bottom - the low end of this role's range")
                                 + (f"; fundamental around {fmt_hz(t.m['fundamental_hz'])}" if t.role in ("bass", "kick") else "")))
+    if getattr(t, "repair", None):
+        from . import drumrepair
+        spec = drumrepair.DRUM_STYLES[t.repair]
+        r["fat"]["hpf"] = spec["hpf"]
+        r["stages"][-1]["setting"] = f"{spec['hpf']} Hz"
+        r["_repair_comp"] = drumrepair.plan(t, r, t.repair, bpm, note_ms, clamp, fmt_hz)
+        r["notes"].append(f"Drum mix repair: {t.repair} drum-bus target - small moves toward a finished kit; "
+                          f"adjust by ear")
+        return r
     if light(t):
         r["light"] = t.light_why
         r["stages"].append(dict(stage="Comp 1", plugin="-", setting="Off",
@@ -1668,7 +1682,11 @@ def build_plan(result, settings):
         # one Compressor per channel: a duck wins over Comp 2 (Fat Channel already levels the track)
         ducks = [d for d in r["ducking"] if d.get("comp")]
         r["ducking"] = ducks[:1] + [d for d in r["ducking"] if not d.get("comp")]
-        c2 = None if ducks or light(t) else _comp2_text(t, st, bpm)
+        if "_repair_comp" in r:
+            c2 = None if ducks else r.pop("_repair_comp")
+            r.pop("_repair_comp", None)
+        else:
+            c2 = None if ducks or light(t) else _comp2_text(t, st, bpm)
         r["comp2"] = c2[2] if c2 else None
         if ducks:
             d = ducks[0]
@@ -1759,6 +1777,7 @@ KEY_ORDER = {
     "Praise & Worship": ("piano", "acoustic", "electric"), "Pop": ("piano", "electric", "acoustic"),
     "Indie Pop": ("electric", "piano", "acoustic"), "Rock": ("electric", "piano", "acoustic"),
     "Ballad": ("piano", "acoustic", "electric"),
+    "Hip-Hop / Trap": ("piano", "synth", "electric"),
 }
 
 

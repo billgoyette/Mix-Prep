@@ -28,12 +28,15 @@ MIX_STYLES = {
     "Folk": [3.5, 4.0, 3.0, 1.5, 0.0, -1.5, -3.5, -6.0, -10.0],
     # warm and roomy, low-mid body, rolled-off intimate top
     "Modern Alt Folk": [4.5, 4.5, 3.5, 2.0, 0.0, -1.5, -4.0, -7.0, -11.5],
+    # sub-heavy: 808 and kick well over the mids, lean low-mids, crisp top
+    "Hip-Hop / Trap": [10.0, 7.0, 3.0, 1.0, 0.0, -1.5, -3.0, -4.5, -8.5],
 }
 from .vibes import VIBES
 MIX_STYLES.update({name: v["curve"] for name, v in VIBES.items()})
 AUTO = {"Country": "Modern Nashville", "Folk": "Folk", "Americana": "Natural / Americana",
         "Praise & Worship": "Worship", "Pop": "Modern Pop", "Rock": "Classic (70s/80s)", "Ballad": "Natural / Americana",
-        "Indie Pop": "Indie Pop", "Alt Folk": "Modern Alt Folk"}
+        "Indie Pop": "Indie Pop", "Alt Folk": "Modern Alt Folk",
+        "Hip-Hop / Trap": "Hip-Hop / Trap"}
 MIX_STYLE_CHOICES = ["Auto (from style)"] + list(MIX_STYLES)
 
 # Third-octave bands 25 Hz..16 kHz; each third-octave band is ~1/3 of an octave's power (-4.8 dB)
@@ -155,7 +158,7 @@ def _octave_diff(tracks, recs, tgt):
 def _guarded(t):
     """Protected parts (other than the lead vocal, which keeps its own rules) are never cut or turned down here."""
     from .strategy import light, protected
-    return (protected(t) or light(t)) and t.role not in NEVER_CUT
+    return (protected(t) or light(t) or bool(getattr(t, "repair", None))) and t.role not in NEVER_CUT
 
 
 def balance(tracks, recs, st, prio, pairs=()):
@@ -254,8 +257,8 @@ def balance(tracks, recs, st, prio, pairs=()):
                             c["gain"] >= 1.0 and not c.get("shelf") and abs(math.log2(c["freq"] / f)) < 0.5
                             for c in recs[j]["eq_candidates"]) for j in range(len(tracks))):
                     continue   # ...and a less important sustained part doesn't boost where it does (masking)
-                if _light(tracks[i]):
-                    continue   # already-processed drums keep their printed tone
+                if _light(tracks[i]) or getattr(tracks[i], "repair", None):
+                    continue   # already-processed drums keep their printed tone; repaired ones get their own target
                 if tracks[i].role == "bass" and f <= 125:
                     continue   # the bass keeps its dip for the kick; extra lows come from the Main EQ shelf
                 if f >= 4000 and _depth(tracks[i]) <= -0.5:

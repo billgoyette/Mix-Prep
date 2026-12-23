@@ -27,7 +27,7 @@ from .analysis import BAND_CENTERS, FFT, _band_matrix
 # separated reference tracks with measure_separated().
 LAR_TARGET = {"Country": (3.0, 6.0), "Folk": (4.0, 8.0), "Alt Folk": (3.5, 7.5), "Americana": (3.0, 7.0),
               "Praise & Worship": (3.0, 6.0), "Pop": (2.0, 5.0), "Indie Pop": (1.5, 4.5), "Rock": (0.0, 3.0),
-              "Ballad": (4.0, 8.0)}
+              "Ballad": (4.0, 8.0), "Hip-Hop / Trap": (2.5, 5.5)}
 VOCAL_SHIFT = {"Upfront": 1.0, "Balanced": 0.0, "Blended": -1.5}
 GLIMPSE_DB = 3.0
 BAND = (BAND_CENTERS >= 500) & (BAND_CENTERS <= 4000)

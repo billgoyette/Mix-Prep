@@ -16,7 +16,7 @@ from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
 from mixprep.vca import VCA_MODES
-from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, DRUM_REPAIR, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -35,6 +35,7 @@ FIELDS = [
     ("send_auto", "Send automation", SEND_AUTO),
     ("master", "Master for streaming", MASTER),
     ("drums", "Drum tracks", DRUM_SOURCES),
+    ("drum_repair", "Drum mix repair", DRUM_REPAIR),
     ("tracked_comp", "Pre-processed tracks", TRACKED),
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
@@ -380,6 +381,7 @@ def gui():
     ttk.Checkbutton(slot("Balance", 3, ""), text="Coarse pans (L100 · L50 · C · R50 · R100)",
                     variable=coarse).pack(side="left")
     combo("Balance", 4, "drums")
+    combo("Balance", 8, "drum_repair", "a stereo drum mix (loop, generated kit): EQ and compression toward a finished drum bus")
     combo("Balance", 5, "tracked_comp", "recorded through a compressor? set per track in the list too")
     amounts = {}
 
