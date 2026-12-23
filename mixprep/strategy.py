@@ -864,6 +864,12 @@ def _mask_dip_strength(recs, mode):
 def _assign_fat_eq(r):
     """Place EQ candidates onto Fat Channel's 4 bands; overflow goes to Pro EQ notes."""
     merged = []
+    if r.get("protected"):
+        # a primary part keeps its body: its own fixes are capped at -3 dB a band
+        for c in r["eq_candidates"]:
+            if c["gain"] < -3.0:
+                c["gain"] = -3.0
+                c["locked_cap"] = True
     for c in sorted(r["eq_candidates"], key=lambda c: -c["prio"]):
         hit = next((m for m in merged if abs(math.log2(m["freq"] / c["freq"])) < 1 / 3
                     and bool(m.get("shelf")) == bool(c.get("shelf"))), None)
@@ -871,7 +877,7 @@ def _assign_fat_eq(r):
             merged.append(dict(c))
         elif (hit["gain"] < 0) == (c["gain"] < 0):
             share = 1.0 if c.get("locked") or hit.get("locked") else 0.5
-            hit["gain"] = round(clamp(hit["gain"] + c["gain"] * share, -6, 4.5), 1)
+            hit["gain"] = round(clamp(hit["gain"] + c["gain"] * share, -3 if r.get("protected") else -6, 4.5), 1)
             hit["q"] = min(hit.get("q", 0.8), c.get("q", 0.8))
             if c["why"] not in hit["why"]:
                 hit["why"] += "; " + c["why"]
@@ -915,9 +921,49 @@ def _assign_fat_eq(r):
     r["stages"].sort(key=lambda s: order.get(s["stage"], 9))
 
 
+# making room: at most this much cut on a part from clashes, in any octave and in all
+ROOM_OCTAVE_DB, ROOM_TOTAL_DB = -4.0, -6.0
+
+
+def _home_bands(tracks):
+    """Each part's home: the third-octave band (80 Hz-8 kHz) where it holds the biggest share of the whole band,
+    at its role's usual level. Supporting parts keep their home and give way elsewhere, so the carving spreads
+    across the spectrum instead of every part being cut in the same low-mids."""
+    from .analysis import BAND_CENTERS
+    sel = (BAND_CENTERS >= 80) & (BAND_CENTERS <= 8000)
+    pw = []
+    for t in tracks:
+        b = np.asarray(t.band_avg_db, float)
+        pw.append(10 ** ((b + t.info.get("level", -10.0)) / 10))
+    pw = np.array(pw)
+    tot = pw.sum(axis=0) + 1e-30
+    # smooth over neighbouring bands so a home is a region, not a single third
+    share = pw / tot
+    share = (np.roll(share, 1, axis=1) + share + np.roll(share, -1, axis=1)) / 3
+    share[:, ~sel] = -1
+    return {t.name: float(BAND_CENTERS[int(np.argmax(share[i]))]) for i, t in enumerate(tracks)}
+
+
+def _near(f1, f2, oct_=0.5):
+    return abs(math.log2(max(f1, 1) / max(f2, 1))) < oct_
+
+
 def apply_conflicts(recs, tracks, conflicts, st, pair_names):
     by_name = {r["name"]: r for r in recs}
     shown = []
+    home = _home_bands(tracks)
+    room = {}                      # part -> [(freq, dB)] cut so far to make room
+
+    def budget(name, f):
+        cuts = room.get(name, [])
+        octv = sum(g for f_, g in cuts if _near(f_, f))
+        tot = sum(g for _f, g in cuts)
+        return max(ROOM_OCTAVE_DB - octv, ROOM_TOTAL_DB - tot)     # <= 0: how much more cut is allowed
+
+    def take(name, f, g):
+        room.setdefault(name, []).append((f, g))
+    for r_ in recs:
+        r_["home_hz"] = home.get(r_["name"])
     kicks = [t for t in tracks if t.role in ("kick", "drums")]
     duck_kick = max(kicks, key=lambda t: t.m["low_hit_db"]).name if kicks else None
     for c in conflicts:
@@ -1000,11 +1046,43 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                                              why=f"Primary, so only a light dip while {win.name} sings"))
                 shown.append(dict(c, action=f"{lose.name} is a primary part: light dynamic dip keyed from {win.name} "
                                             f"@ {fmt_hz(c['center'])}, no static cut"))
+            elif protected(win) and c["score"] >= 0.45 and lose.role != "lead_vocal":
+                # two primaries: small give-and-take - each steps back a little where the other lives
+                g1 = max(-1.5, budget(lose.name, c["center"]))
+                if g1 <= -0.5:
+                    rl["eq_candidates"].append(dict(freq=c["center"], gain=round(g1, 1), q=1.4, prio=58,
+                                                    why=f"Give and take with {win.name} (both primary) at "
+                                                        f"{fmt_hz(c['center'])}"))
+                    take(lose.name, c["center"], g1)
+                hl = home.get(lose.name)
+                msg = f"Both primary: {lose.name} {g1:+.1f} dB @ {fmt_hz(c['center'])}"
+                if hl and not _near(hl, c["center"]) and win.band_avg_db is not None:
+                    from .analysis import BAND_CENTERS
+                    k = int(np.argmin(np.abs(np.log2(BAND_CENTERS / hl))))
+                    if win.band_avg_db[k] > np.max(win.band_avg_db) - 15:
+                        g2 = max(-1.0, budget(win.name, hl))
+                        if g2 <= -0.5:
+                            rw["eq_candidates"].append(dict(freq=hl, gain=round(g2, 1), q=1.4, prio=56,
+                                                            why=f"Give and take with {lose.name} (both primary): "
+                                                                f"room at its home, {fmt_hz(hl)}"))
+                            take(win.name, hl, g2)
+                            msg += f", {win.name} {g2:+.1f} dB @ {fmt_hz(hl)} (its home)"
+                shown.append(dict(c, action=msg + " - small give-and-take"))
             else:
                 shown.append(dict(c, action=f"{lose.name} is a primary part - no cut; separate them by pan or arrangement"))
             continue
         persistent = c["overlap"] > 0.5 and c["score"] > 0.5
         amt = -round(clamp(1.5 + (c["score"] - 0.35) * 6, 1.5, 4.0), 1)
+        important_win = win.role in ("lead_vocal", "lead_guitar") or protected(win)
+        in_home_l, in_home_w = _near(home.get(lose.name, 0), c["center"]), _near(home.get(win.name, 0), c["center"])
+        core_roles = ("kick", "snare", "bass", "drums", "lead_vocal", "toms")
+        if lose.role != win.role and not important_win and in_home_l and not in_home_w \
+                and not protected(lose) and not light(win) and win.role not in core_roles \
+                and prio_label(win) != "Front":
+            # the clash is in the lower part's home and not the other's: the other one gives way here
+            win, lose, rw, rl = lose, win, rl, rw
+        elif lose.role != win.role and in_home_l and not important_win:
+            amt = max(amt, -1.5)            # both at home: only a small cut
         if lose.role == win.role:
             if win.is_stereo or lose.is_stereo or win.info["pan"] == "center":
                 shown.append(dict(c, action="Same part type - level and EQ already set; no extra move"))
@@ -1012,7 +1090,24 @@ def apply_conflicts(recs, tracks, conflicts, st, pair_names):
                 shown.append(dict(c, action=f"Same part type - kept on opposite sides ({win.name} / {lose.name})"))
                 rl["pan_away_from"] = win.name
             continue
-        if persistent:
+        if persistent or (c["score"] >= 0.6 and not important_win):
+            # supporting parts that clash only some of the time still get a small cut, so neither is forgotten
+            if not persistent:
+                amt = max(amt, -2.0 if c["overlap"] >= 0.3 else -1.5)
+            left = budget(lose.name, c["center"])
+            if left > -0.5 or (amt < left and important_win and c["score"] >= 0.45):
+                if important_win and c["score"] >= 0.45:
+                    # cut budget used up here: dip only while the important part plays
+                    rl["dynamic_eq"].append(dict(freq=c["center"], range_db=amt, q=1.4, key=win.name,
+                                                 why=f"Make room for {win.name} at {fmt_hz(c['center'])}, only while it "
+                                                     f"plays ({lose.name} has had its share of fixed cuts)"))
+                    shown.append(dict(c, action=f"Dynamic EQ on {lose.name} keyed from {win.name} @ "
+                                                f"{fmt_hz(c['center'])} (fixed-cut budget used)"))
+                else:
+                    shown.append(dict(c, action=f"Left alone: {lose.name} already gave up its share of cuts here"))
+                continue
+            amt = round(max(amt, left), 1)
+            take(lose.name, c["center"], amt)
             rl["eq_candidates"].append(dict(freq=c["center"], gain=amt, q=1.4, prio=60,
                                             why=f"Make room for {win.name} at {fmt_hz(c['center'])} (complementary)"))
             if (win.role in ("lead_vocal", "lead_guitar", "bass", "kick") or protected(win)) and st["vocal"] != "Blended" \

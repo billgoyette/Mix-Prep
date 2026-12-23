@@ -799,6 +799,25 @@ table([
 P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
 
+P("Making room for every part", h2)
+P("Where two parts fight over the same frequencies at the same time, Mix Prep makes room - the primary parts "
+  "first, without forgetting the rest:")
+bullets([
+    "<b>Primaries win.</b> A supporting part that clashes with a primary takes a cut, or a dip only while the "
+    "primary plays when they overlap now and then. The lead vocal comes first even over other primaries (a light "
+    "dip, never a fixed cut).",
+    "<b>Two primaries:</b> a small give-and-take - the lower-priority one -1.5 dB at the clash, the other -1 dB at "
+    "the first one's home band.",
+    "<b>Every part has a home</b> - the region where it holds the biggest share of the band. A supporting part keeps "
+    "its home and gives way elsewhere; when a clash sits in one part's home and not the other's, the other one "
+    "gives way there (the kick, snare, bass, lead vocal and Front parts never give way to a supporting part this "
+    "way). That spreads the carving across the spectrum instead of hollowing out everyone's low-mids.",
+    "<b>Supporting against supporting</b> still gets a small cut (-1.5 to -2 dB) on the lower-priority part, even "
+    "when they only clash some of the time.",
+    "<b>A limit on cuts:</b> making room takes at most 4 dB from a part in any octave and 6 dB in all. Past that, "
+    "a clash with an important part becomes a dip that happens only while that part plays; a clash between "
+    "supporting parts is left alone. A primary's own clean-up fixes are capped at -3 dB a band.",
+], numbered=False)
 P("Arranging on the timeline", h2)
 P("Mix Prep reads the song's timeline, so you can arrange before you mix without touching the audio files: trim "
   "a clip's start or end, cut a section out of the middle, move a clip, add fades, or mute a whole track. Each "
