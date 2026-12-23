@@ -104,17 +104,21 @@ def arranger_sections(song_path):
         if not ln:
             continue
         b0 = float(st.group(1)) if st else 0.0
-        b1 = b0 + float(ln.group(1))
         name = nm.group(1) if nm else "Section"
-        out.append((name, section_kind(name), beats_to_sec(b0, segs), beats_to_sec(b1, segs)))
+        tf = re.search(r'\btimeFormat="(\d+)"', tag)
+        if tf and tf.group(1) == "0":        # timeFormat 0: start and length in seconds
+            out.append((name, section_kind(name), b0, b0 + float(ln.group(1))))
+        else:                                # timeFormat 2 (the usual): in beats
+            b1 = b0 + float(ln.group(1))
+            out.append((name, section_kind(name), beats_to_sec(b0, segs), beats_to_sec(b1, segs)))
     return sorted(out, key=lambda x: x[2])
 
 
 def timeline_events(song_path):
     """How each audio file is used on the song's timeline: {file name (lower case): dict(track, muted, clips)}.
     clips = [dict(start, length, offset, fade_in, fade_out, muted)] in seconds - start = where it sits in the song,
-    offset = where in the file it starts. Event positions are stored in beats, lengths/offsets/fades in seconds
-    (timeFormat 0) or beats (timeFormat 2)."""
+    offset = where in the file it starts. An event's start, length, offset and fades are all in seconds with
+    timeFormat 0 (a clip on a track that follows seconds) and all in beats with timeFormat 2 (the usual)."""
     import os
     import zipfile
     from urllib.parse import unquote
@@ -150,7 +154,10 @@ def timeline_events(song_path):
                 continue
             fmt = int(num(tag, "timeFormat", 0))
             b0 = num(tag, "start")
-            s0 = beats_to_sec(b0, segs)
+            if fmt == 2:
+                s0 = beats_to_sec(b0, segs)
+            else:                       # seconds already - reading it as beats put moved clips in the wrong place
+                s0 = b0
 
             def dur(v):
                 return v if fmt != 2 else beats_to_sec(b0 + v, segs) - s0

@@ -574,9 +574,16 @@ def phase_check(a, b, max_ms=10.0, seconds=30.0):
                 low_gain_db=round(float(10 * np.log10((after + 1e-20) / (before + 1e-20))), 1), sr=sr)
 
 
+def _nm(n):
+    return re.sub(r"[\s_]+", " ", re.sub(r"\(\d+\)$", "", str(n).strip())).strip().lower()
+
+
 def analyse_folder(folder, files, progress=None, overrides=None, arranger=None, timeline=None):
     overrides = overrides or {}
     tracks, skipped = [], []
+    if timeline and not any(os.path.basename(p).lower() in timeline
+                            or os.path.basename(p).lower().replace("_", " ") in timeline for p in files):
+        timeline = None          # these files aren't the song's media (a separate stem export): use them as they are
     for k, p in enumerate(files):
         if progress:
             progress(f"Analyzing {os.path.basename(p)} ({k + 1}/{len(files)})", (k + 0.5) / (len(files) + 2))
@@ -587,11 +594,23 @@ def analyse_folder(folder, files, progress=None, overrides=None, arranger=None, 
                 continue
             bn = os.path.basename(p).lower()
             tl = (timeline or {}).get(bn) or (timeline or {}).get(bn.replace("_", " "))
+            if timeline and not tl:
+                # with a song: a file no clip uses (an old take, a stem split's leftovers) isn't part of the mix
+                skipped.append(dict(file=os.path.basename(p), reason="not on the song's timeline (no clip uses it)"))
+                continue
             if tl and (tl["muted"] or not any(not c["muted"] for c in tl["clips"])):
                 skipped.append(dict(file=os.path.basename(p), reason="muted in the song"))
                 continue
             t = analyse_track(p, ov.get("role"), tl)
             t.override = ov
+            if tl and tl.get("track") and _nm(tl["track"]) != _nm(t.name) \
+                    and sum(1 for e in timeline.values() if e.get("track") == tl["track"]) == 1:
+                # the file plays on a track with another name (Bass1.wav on the Bass2 track): the settings belong
+                # to that track's channel
+                t.file_name = t.name
+                t.name = tl["track"]
+                if not ov.get("role"):
+                    t.set_role(guess_role(t.name) if guess_role(t.name) != "other" else t.role)
             tracks.append(t)
         except SilentTrack:
             skipped.append(dict(file=os.path.basename(p), reason="silent or under 1 second"))

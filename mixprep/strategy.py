@@ -1735,6 +1735,8 @@ def build_plan(result, settings):
             if s_["stage"] == "Level":
                 s_["setting"] = f"{r['fader_db']:+.1f} dB"
     for r, t in zip(recs, tracks):          # the VCA picked in the track list (else the family by role)
+        if getattr(t, "file_name", None):
+            r.setdefault("notes", []).insert(0, f"Plays the file {t.file_name} - that's the clip on this track in the song")
         v_ = (getattr(t, "override", {}) or {}).get("vca")
         if v_:
             r["vca"] = v_

@@ -799,6 +799,10 @@ bullets([
     "Tracks muted in the song are unticked in the track list and left out (\"muted in the song - left out\"). "
     "Unmute one in Studio Pro and it comes back ticked the next time you pick the song.",
     "Edited tracks are marked in the track list (\"edited in the song (2 clips)\") and on their card in the report.",
+    "Files in the Media folder that no clip uses - an old take, the leftovers of a stem split - are left out "
+    "(\"not on the song's timeline\"), so they don't sway the balance or the tone.",
+    "A file that plays on a track with another name (Bass1.wav on the Bass2 track) is analyzed as that track, "
+    "and its card says which file it plays.",
     "Pick the song with <b>Studio Pro song</b> for this; a plain stems folder has no timeline, so the whole files "
     "are used.",
 ], numbered=False)
