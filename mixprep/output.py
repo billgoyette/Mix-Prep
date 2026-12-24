@@ -138,6 +138,11 @@ def _text(plan):
         L.append(f"NORMALIZED TRACKS ({nz['mode']}; originals kept in Mix Prep/Originals)")
         for f in nz["files"]:
             L.append(f"  {f['file']}: {f.get('gain_db', 0):+.1f} dB" + (f"  ({f['note']})" if f.get("note") else ""))
+    pl_ = plan.get("phrase_level")
+    if pl_ and pl_.get("files"):
+        from .phraselevel import text_lines as _pl_lines
+        L.append("")
+        L += _pl_lines(pl_["files"], pl_["strength"], pl_["tracks"])
     prot = [r["name"] for r in plan["tracks"] if r.get("protected")]
     if prot:
         L.append("")
@@ -362,6 +367,25 @@ def _normalize_html(plan):
             f"<th class=n>RMS before (playing)</th><th>Note</th></tr>{rows}</table>")
 
 
+def _phrase_html(plan):
+    pl_ = plan.get("phrase_level")
+    if not pl_ or not pl_.get("files"):
+        return ""
+    rows = "".join(
+        f"<tr><td>{_e(f['file'])}</td><td class=n>{f.get('leveled', 0)} of {f.get('phrases', 0)}</td>"
+        f"<td class=n>{(str(f.get('max_down', 0)) + ' to +' + str(f.get('max_up', 0))) if f.get('changed') else '-'}</td>"
+        f"<td class=n>{f.get('held_change', '-')}</td><td class=n>{f.get('held_big', '-')}</td>"
+        f"<td class=why>{_e(f.get('note', ''))}</td></tr>" for f in pl_["files"])
+    return (f"<h2>Phrase leveling</h2><p class=meta>{_e(pl_['strength'])}, {_e(pl_['tracks'])}: inside steady "
+            "passages, a phrase that sticks out moved part of the way toward its neighbours (Gentle half, up to 3 dB; "
+            "Medium three quarters, up to 4.5 dB), ramping in the gaps. Where the level is moving - a build, a drop, "
+            "a quiet verse into a loud chorus - and for lines more than 7 dB off (a shout, a whisper) nothing was "
+            "touched. Rewritten in place; originals in <code>Mix Prep/Originals</code>.</p>"
+            "<table><tr><th>File</th><th class=n>Phrases leveled</th><th class=n>Range (dB)</th>"
+            "<th class=n>Left: level moving</th><th class=n>Left: deliberate</th><th>Note</th></tr>"
+            f"{rows}</table>")
+
+
 def _mono_master_html(plan):
     from .vocalspace import html as _vs_html
     from .balancecheck import html as _bc_html
@@ -493,7 +517,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {_timefit_html(plan)}
 {_automation_html(plan)}
 {_sendauto_html(plan)}
-{_normalize_html(plan)}
+{_normalize_html(plan)}{_phrase_html(plan)}
 {_mono_master_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}

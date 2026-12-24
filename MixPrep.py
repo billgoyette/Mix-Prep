@@ -14,6 +14,7 @@ from mixprep import __version__
 from mixprep.engine import run
 from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
+from mixprep.phraselevel import STRENGTHS as PHRASE_LEVEL, TRACKS as PHRASE_TRACKS
 from mixprep.color import TRACK_COLOR
 from mixprep.vca import VCA_MODES
 from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, DRUM_REPAIR, MULTIBAND, VOCAL_CHAINS, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
@@ -38,6 +39,8 @@ FIELDS = [
     ("drum_repair", "Drum mix repair", DRUM_REPAIR),
     ("main_multiband", "Main multiband", MULTIBAND),
     ("vocal_chain", "Vocal chain", VOCAL_CHAINS),
+    ("phrase_level", "Phrase leveling", PHRASE_LEVEL),
+    ("phrase_tracks", "Phrase leveling on", PHRASE_TRACKS),
     ("tracked_comp", "Pre-processed tracks", TRACKED),
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
@@ -456,6 +459,8 @@ def gui():
     norm = tk.StringVar(value="Off")
     nf = slot("Main & checks", 6, "Normalize tracks")
     ttk.Combobox(nf, textvariable=norm, values=NORMALIZE, state="readonly", width=16).pack(side="left")
+    combo("Main & checks", 9, "phrase_level", "even out phrase-to-phrase level in steady passages (rewrites the WAVs, originals kept)")
+    combo("Main & checks", 10, "phrase_tracks", "which tracks Phrase leveling works on")
 
     def restore():
         from mixprep.normalize import restore_originals
@@ -987,6 +992,13 @@ def gui():
                                 "The originals are copied to Mix Prep\\Originals first, and files already at level "
                                 "are left alone. Your original song will play the new levels too.\n\n"
                                 "Close the song in Studio Pro first. Go ahead?"):
+                return
+        if vars_["phrase_level"].get() != "Off" and not os.environ.get("MIXPREP_SELFTEST"):
+            if not messagebox.askyesno(
+                    "Mix Prep", f"Phrase leveling ({vars_['phrase_level'].get()}, {vars_['phrase_tracks'].get()}) "
+                                f"rewrites those WAV files in\n{path}\n\nThe originals are copied to Mix Prep\\Originals "
+                                "first ('Restore originals' puts them back). Your original song will play the leveled "
+                                "files too.\n\nClose the song in Studio Pro first. Go ahead?"):
                 return
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
                    match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},

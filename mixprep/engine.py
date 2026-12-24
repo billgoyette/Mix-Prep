@@ -21,6 +21,18 @@ def run(folder, settings, progress=None, overrides=None, song=None):
         from .normalize import normalize_folder
         skip = {k for k, v in (overrides or {}).items() if v.get("skip")}
         norm = normalize_folder(folder, [f for f in files if os.path.basename(f) not in skip], mode, progress)
+    plv = None
+    pstr = (settings or {}).get("phrase_level", "Off")
+    if pstr and pstr != "Off":
+        from .phraselevel import level_folder
+        from .roles import guess_role
+        skip = {k for k, v in (overrides or {}).items() if v.get("skip")}
+        roles = {os.path.basename(f): ((overrides or {}).get(os.path.basename(f), {}).get("role")
+                                       or guess_role(os.path.splitext(os.path.basename(f))[0])) for f in files}
+        ptr = (settings or {}).get("phrase_tracks", "Vocals")
+        plv = dict(strength=pstr, tracks=ptr,
+                   files=level_folder(folder, [f for f in files if os.path.basename(f) not in skip], pstr, ptr,
+                                      roles, progress))
     rp = (settings or {}).get("reference_path")
     if rp:
         from .reference import measure_reference
@@ -37,6 +49,7 @@ def run(folder, settings, progress=None, overrides=None, song=None):
         progress("Building the mix strategy", 0.95)
     plan = build_plan(result, settings)
     plan["normalize"] = dict(mode=mode, files=norm) if norm is not None else None
+    plan["phrase_level"] = plv
     if song:
         from .songwriter import apply_to_song
         if progress:

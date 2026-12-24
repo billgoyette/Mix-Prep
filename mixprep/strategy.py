@@ -94,7 +94,8 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
                 kick_duck="Pro EQ (low end only)", mask_dips="Medium",
                 translation="Report", support="Normal", vca="By family", drum_repair="Off",
-                main_multiband="Smooth", vocal_chain="Both (Vocal Strip bypassed)")
+                main_multiband="Smooth", vocal_chain="Both (Vocal Strip bypassed)",
+                phrase_level="Off", phrase_tracks="Vocals")
 
 from .drumrepair import REPAIR_CHOICES as DRUM_REPAIR  # noqa: E402
 from .multiband import STRENGTHS as MULTIBAND  # noqa: E402

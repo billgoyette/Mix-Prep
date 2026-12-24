@@ -320,6 +320,15 @@ table([
      "touch: level, pan, sends and a subsonic low cut only - no gate, compression, EQ fixes or cuts. Auto-detect "
      "treats a stereo drum mix, and any drum track peaking near 0 dBFS with less than 12 dB between peak and "
      "average, as processed."],
+    ["Phrase leveling", "Off, Gentle, Medium; on Vocals, Vocals and bass, or All but drums and percussion",
+     "Evens out phrase-to-phrase level the way riding the fader would, but only where the intent is clear. Each "
+     "phrase (a vocal line between breaths; for instruments a stretch of at least 1.5 s between rests, so the "
+     "groove's accents stay) is compared with the phrases in the 7 s before and after it. Only where those two "
+     "sides agree - a steady passage - does a phrase that sticks out move part of the way back (Gentle half, up to "
+     "3 dB; Medium three quarters, up to 4.5 dB). Where the level is moving (a build, a drop, a quiet verse into a "
+     "loud chorus) nothing is touched, and a line more than 7 dB off its neighbours (a shout, a whisper) is taken "
+     "as meant. Gain changes ramp in the gaps, never mid-note. Like Normalize it rewrites the WAVs in place "
+     "(after normalizing), keeps the originals in Mix Prep/Originals, and running it again changes very little."],
     ["Main multiband", "Off, Smooth (default), Medium, Firm",
      "Sets the Multiband Dynamics on Main, if your template has one (after the Pro EQ, before the Limiter). Five "
      "bands split at 120 Hz / 500 Hz / 2.5 kHz / 7 kHz. Each band's threshold comes from that band's own level in "
