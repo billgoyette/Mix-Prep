@@ -320,6 +320,15 @@ table([
      "touch: level, pan, sends and a subsonic low cut only - no gate, compression, EQ fixes or cuts. Auto-detect "
      "treats a stereo drum mix, and any drum track peaking near 0 dBFS with less than 12 dB between peak and "
      "average, as processed."],
+    ["Main multiband", "Off, Smooth (default), Medium, Firm",
+     "Sets the Multiband Dynamics on Main, if your template has one (after the Pro EQ, before the Limiter). Five "
+     "bands split at 120 Hz / 500 Hz / 2.5 kHz / 7 kHz. Each band's threshold comes from that band's own level in "
+     "Mix Prep's model of the mix, so it only catches the band's loud moments: about 1 dB of gain reduction there "
+     "on Smooth (1.3:1), 2 dB on Medium (1.8:1), 3 dB on Firm (2.5:1). Bands that swing more (an 808 low end, a "
+     "flaring 2-5 kHz) get a little more ratio, steady ones less. Attack and release are slower in the lows and "
+     "faster in the highs, timed to the song. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
+     "the two don't stack. Off leaves the plug-in as you have it. The thresholds are estimates from the stems - "
+     "watch each band's meter and nudge by ear."],
     ["Drum mix repair", "Off, Match the Style, Trap / Hip-Hop, Pop, Rock, Country, Folk, Brushes, Jazz",
      "For a stereo drum mix that needs fixing - a loop, a generated kit (Moises and the like), a harsh printed mix. "
      "Mix Prep measures the kit's octave balance against a finished drum bus in that drum style and writes small "

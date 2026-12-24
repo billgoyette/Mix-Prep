@@ -93,9 +93,11 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 throw_leads=False,
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
                 kick_duck="Pro EQ (low end only)", mask_dips="Medium",
-                translation="Report", support="Normal", vca="By family", drum_repair="Off")
+                translation="Report", support="Normal", vca="By family", drum_repair="Off",
+                main_multiband="Smooth")
 
 from .drumrepair import REPAIR_CHOICES as DRUM_REPAIR  # noqa: E402
+from .multiband import STRENGTHS as MULTIBAND  # noqa: E402
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
 # songs want), or the 2:1 Compressor ducks the whole bass very lightly (smoother), or none
@@ -1710,6 +1712,15 @@ def master_bus(recs, tracks, st, bpm):
         if out["master"]["short"]:
             out["limiter"] += (f" The makeup stops at +12 dB, {short:.1f} dB short of the target: the mix is very "
                                f"quiet - raise the track levels (or normalize the tracks) first.")
+    from . import multiband
+    mb = multiband.plan(tracks, recs, st, bpm, raw, note_ms)
+    out["multiband"] = mb
+    if mb and out.get("comp") and out["comp"]["ratio"] > 1 and mb["strength"] in ("Medium", "Firm"):
+        # the multiband does part of the smoothing: the glue Compressor eases off so the two don't stack
+        lift = 2.0 if mb["strength"] == "Medium" else 3.0
+        out["comp"]["threshold"] = round(min(-6.0, out["comp"]["threshold"] + lift), 1)
+        out["text"] += (f" With the Multiband Dynamics at {mb['strength']}, the glue threshold sits {lift:.0f} dB "
+                        f"higher ({out['comp']['threshold']} dB) so the two don't stack.")
     return out
 
 

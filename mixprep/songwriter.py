@@ -665,8 +665,33 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             slots = _inserts(block)          # offsets moved with the edit
             report["fx"].append("Main: glue Compressor set" if ms["comp"]["ratio"] > 1 else
                                 "Main: Compressor at 1:1 (gain stage only, no compression)")
-        else:
+        elif not any(s_["cls"] == "Multiband Dynamics" for s_ in slots):
             report["missing"].append("Main has no Compressor insert - add one and rerun to get the glue compressor set")
+        mbs = [s_ for s_ in slots if s_["cls"] == "Multiband Dynamics"]
+        mbp = ms.get("multiband")
+        if mbs and not mbp:
+            report["fx"].append("Main: Multiband Dynamics left as you have it (Main multiband Off in Mix Prep)")
+        elif mbs and mbs[0]["preset_path"] in files:
+            from . import multiband
+            s_ = mbs[0]
+            old = files[s_["preset_path"]].decode("utf-8-sig")
+            files[s_["preset_path"]] = b"\xef\xbb\xbf" + _set_xml_attrs(old, multiband.preset_attrs(mbp)).encode("utf-8")
+            block = xml[start:end]
+            block = _bypass(block, s_, False)
+            slots = _inserts(block)
+            s_ = [x for x in slots if x["cls"] == "Multiband Dynamics"][0]
+            body = block[s_["start"]:s_["end"]]
+            body = re.sub(r'<Attributes x:id="Presets" pname="[^"]*" dirty="\d"(?:/>|>\s*<Attributes x:id="url"[^>]*/>\s*</Attributes>)',
+                          '<Attributes x:id="Presets" pname="MP Main multiband" dirty="1"/>', body, count=1)
+            block = block[:s_["start"]] + body + block[s_["end"]:]
+            xml = xml[:start] + block + xml[end:]
+            end = start + len(block)
+            slots = _inserts(block)
+            report["fx"].append(f"Main: Multiband Dynamics set ({mbp['strength']}, about {mbp['gr']:g} dB on each "
+                                f"band's loud moments) and switched on")
+        elif mbp:
+            report["missing"].append("Main has no Multiband Dynamics: add one after the Pro EQ (before the Limiter) "
+                                     "and rerun to get the band-by-band smoothing")
         mb = plan.get("mix_balance") or {}
         meq = mb.get("main_eq") or []
         eqs = [s_ for s_ in slots if s_["cls"] == "Pro EQ"]

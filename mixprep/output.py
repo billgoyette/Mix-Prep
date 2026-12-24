@@ -167,6 +167,9 @@ def _text(plan):
         L.append("MASTER BUS (Main)")
         L.append(f"  {ms['text']}")
         L.append(f"  {ms['limiter']}")
+        if ms.get("multiband"):
+            from .multiband import text as _mbt
+            L.append(f"  {_mbt(ms['multiband'])}")
     sr = plan.get("song_result")
     if sr:
         L.append("")
@@ -378,7 +381,9 @@ def _mono_master_html(plan):
                 + (f"<ul>{items}</ul>" if items else ""))
     ms = plan.get("master")
     if ms:
-        out += (f"<h2>Master bus (Main)</h2><ul><li>{_e(ms['text'])}</li><li>{_e(ms['limiter'])}</li></ul>")
+        from .multiband import text as _mbt
+        _mb = f"<li>{_e(_mbt(ms['multiband']))}</li>" if ms.get("multiband") else ""
+        out += (f"<h2>Master bus (Main)</h2><ul><li>{_e(ms['text'])}</li>{_mb}<li>{_e(ms['limiter'])}</li></ul>")
     return out
 
 

@@ -16,7 +16,7 @@ from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
 from mixprep.vca import VCA_MODES
-from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, DRUM_REPAIR, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, DRUM_REPAIR, MULTIBAND, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -36,6 +36,7 @@ FIELDS = [
     ("master", "Master for streaming", MASTER),
     ("drums", "Drum tracks", DRUM_SOURCES),
     ("drum_repair", "Drum mix repair", DRUM_REPAIR),
+    ("main_multiband", "Main multiband", MULTIBAND),
     ("tracked_comp", "Pre-processed tracks", TRACKED),
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
@@ -444,6 +445,7 @@ def gui():
         auto_vars[k] = tk.BooleanVar(value=True)
         ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
     ttk.Label(mainf, text="untick to leave that insert as you have it", foreground=HINT).pack(side="left")
+    combo("Main & checks", 8, "main_multiband", "Multiband Dynamics on Main, band by band: Smooth ~1 dB, Medium ~2 dB, Firm ~3 dB")
     combo("Main & checks", 7, "vca", "By family: a VCA per family (Drums, Acoustics, Banjo & Reso, Strings, Keys & Pads, Vocals...) at 0 dB")
     combo("Main & checks", 2, "vocal_check", "does the vocal float? (report; fixes move the vocal ≤1.5 dB)")
     combo("Main & checks", 3, "balance_check", "buried parts, inversions (report; fixes move faders ≤1.5 dB)")
