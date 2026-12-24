@@ -1731,6 +1731,7 @@ def build_plan(result, settings):
     bpm = st.get("bpm") or result.get("bpm_estimate")
     bpm_source = "entered" if st.get("bpm") else ("estimated" if bpm else "unknown")
     st["_bpm"] = bpm
+    st["_sections"] = result.get("sections") or []
     ctx = dict(settings=st, bpm=bpm)
     pairs = result.get("pairs", [])
     pair_names = {frozenset((p["primary"], p["secondary"])) for p in pairs}
@@ -1865,6 +1866,7 @@ def build_plan(result, settings):
         if v_:
             r["vca"] = v_
     st.pop("_bpm", None)
+    st.pop("_sections", None)
     fader_shift = st.pop("_fader_shift", 0.0)
     st["_color_picked"] = any(((getattr(t, "override", {}) or {}).get("color") or "Auto") not in ("Auto", "None")
                               for t in tracks)

@@ -323,10 +323,13 @@ table([
     ["Main multiband", "Off, Smooth (default), Medium, Firm",
      "Sets the Multiband Dynamics on Main, if your template has one (after the Pro EQ, before the Limiter). Five "
      "bands split at 120 Hz / 500 Hz / 2.5 kHz / 7 kHz. Each band's threshold comes from that band's own level in "
-     "Mix Prep's model of the mix, so it only catches the band's loud moments: about 1 dB of gain reduction there "
+     "the loudest section of the song (the choruses, from the song map) in Mix Prep's model of the mix, so it "
+     "works on the loud moments there and the quieter sections pass mostly untouched: about 1 dB of gain reduction "
      "on Smooth (1.3:1), 2 dB on Medium (1.8:1), 3 dB on Firm (2.5:1). Bands that swing more (an 808 low end, a "
-     "flaring 2-5 kHz) get a little more ratio, steady ones less. Attack and release are slower in the lows and "
-     "faster in the highs, timed to the song. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
+     "flaring 2-5 kHz) get a little more ratio, steady ones less. Attack: 50 ms low, 35 low-mid, 20 mid, 5 "
+     "high-mid, 2 high - slow in the lows so the kick's punch and the waveform survive, very fast in the highs to "
+     "catch short spikes. Release: from a 1/2 note in the lows to a 1/16 note in the highs, so a high-band dip "
+     "doesn't duck the next hit. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
      "the two don't stack. Off leaves the plug-in as you have it. The thresholds are estimates from the stems - "
      "watch each band's meter and nudge by ear."],
     ["Drum mix repair", "Off, Match the Style, Trap / Hip-Hop, Pop, Rock, Country, Folk, Brushes, Jazz",

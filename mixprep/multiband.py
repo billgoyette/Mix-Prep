@@ -18,10 +18,12 @@ STRENGTHS = ["Off", "Smooth", "Medium", "Firm"]
 AMOUNT = {"Smooth": (1.3, 1.0), "Medium": (1.8, 2.0), "Firm": (2.5, 3.0)}
 CROSS = (120.0, 500.0, 2500.0, 7000.0)
 NAMES = ("Low", "Low-mid", "Mid", "High-mid", "High")
-ATTACK_MS = (30.0, 25.0, 15.0, 8.0, 5.0)
-REL_NOTE = (0.5, 0.5, 0.25, 0.25, 0.125)            # in whole notes: 1/2, 1/2, 1/4, 1/4, 1/8
-REL_RANGE = ((150, 400), (120, 350), (80, 250), (60, 200), (40, 150))
-REL_DEFAULT = (250, 200, 150, 100, 80)
+# slow in the lows (a fast attack there distorts the waveform and eats the kick's punch - Mike Senior happily uses
+# 50 ms+ on a low band), very fast in the highs (spikes are short; a fast release keeps the next hit from ducking)
+ATTACK_MS = (50.0, 35.0, 20.0, 5.0, 2.0)
+REL_NOTE = (0.5, 0.5, 0.25, 0.125, 0.0625)          # in whole notes: 1/2, 1/2, 1/4, 1/8, 1/16
+REL_RANGE = ((150, 400), (120, 350), (80, 250), (50, 150), (30, 100))
+REL_DEFAULT = (250, 200, 150, 90, 60)
 DETECTOR_DB = 3.0       # the plug-in's detector reads a little over the model's ~46 ms RMS
 
 
@@ -40,16 +42,38 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
     act = allp > np.percentile(allp, 20) if allp.any() else np.zeros(n, bool)
     if act.sum() < 20:
         return None
+    # thresholds come from the loudest section (the choruses): there the multiband does its ~1-3 dB, the quieter
+    # sections pass mostly untouched. Sections within 1 dB of the loudest count too (repeated choruses).
+    loud = np.zeros(n, bool)
+    secs = [x for x in (st.get("_sections") or []) if x.get("end", 0) - x.get("start", 0) >= 4]
+    if secs:
+        lv = []
+        for x in secs:
+            a, b = int(x["start"] / dt), min(n, int(x["end"] / dt))
+            m = act[a:b]
+            lv.append(10 * math.log10(allp[a:b][m].mean() + 1e-30) if b > a and m.any() else -999)
+        top = max(lv)
+        for x, l in zip(secs, lv):
+            if l >= top - 1.0:
+                loud[int(x["start"] / dt):min(n, int(x["end"] / dt))] = True
+        loud &= act
+        names = sorted({x["label"] for x, l in zip(secs, lv) if l >= top - 1.0})
+    if loud.sum() < 20:
+        # no section map: the loudest quarter of the song, smoothed over ~2 s
+        w = max(1, int(2.0 / dt))
+        sm = np.convolve(allp, np.ones(w) / w, mode="same")
+        loud = act & (sm >= np.percentile(sm[act], 75))
+        names = []
     # the model's power -> the mix's level at the Main inserts (LUFS-like), from the stems' summed loudness
     k = est_lufs - 10 * math.log10(allp[act].mean() + 1e-30)
     edges = (0.0,) + CROSS + (1e9,)
     lev = []
     for b in range(5):
         sel = (BAND_CENTERS >= edges[b]) & (BAND_CENTERS < edges[b + 1])
-        e = 10 * np.log10(tot[sel].sum(axis=0)[act] + 1e-30) + k
+        e = 10 * np.log10(tot[sel].sum(axis=0) + 1e-30) + k
         lev.append(e)
-    p95 = [float(np.percentile(e, 95)) for e in lev]
-    p50 = [float(np.percentile(e, 50)) for e in lev]
+    p95 = [float(np.percentile(e[loud], 90)) for e in lev]          # the loud moments of the loudest section
+    p50 = [float(np.percentile(e[act], 50)) for e in lev]           # swing: against the song's typical level
     swing = [a - b for a, b in zip(p95, p50)]
     mid_sw = float(np.median(swing)) or 1.0
     base_ratio, gr = AMOUNT[strength]
@@ -63,7 +87,7 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         rel = max(lo, min(hi, note_ms(bpm, REL_NOTE[b]))) if bpm else REL_DEFAULT[b]
         bands.append(dict(name=NAMES[b], threshold=thr, ratio=ratio, attack_ms=ATTACK_MS[b], release_ms=round(rel),
                           swing=round(swing[b], 1), level=round(p95[b], 1)))
-    return dict(strength=strength, gr=gr, cross=list(CROSS), bands=bands)
+    return dict(strength=strength, gr=gr, cross=list(CROSS), bands=bands, from_sections=names)
 
 
 def preset_attrs(mb):
@@ -87,5 +111,7 @@ def text(mb):
     bs = "; ".join(f"{b['name']} {b['threshold']:g} dB {b['ratio']:g}:1, {b['attack_ms']:g}/{b['release_ms']:g} ms"
                    for b in mb["bands"])
     return (f"Multiband Dynamics on Main ({mb['strength']}): crossovers 120 Hz / 500 Hz / 2.5 kHz / 7 kHz; about "
-            f"{mb['gr']:g} dB of gain reduction on each band's loud moments. {bs}. Bands that swing more get a little "
+            f"{mb['gr']:g} dB of gain reduction on each band's loud moments in the loudest section"
+            f"{' (' + ', '.join(mb['from_sections']) + ')' if mb.get('from_sections') else ''}; quieter sections pass "
+            f"mostly untouched. {bs}. Bands that swing more get a little "
             f"more ratio. Watch each band's meter and nudge its threshold by ear.")
