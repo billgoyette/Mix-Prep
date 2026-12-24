@@ -13,10 +13,11 @@ import json
 import math
 import os
 import re
+import struct
 import uuid
 import zipfile
 
-from . import compressor, fatchannel, proeq
+from . import vocalstrip, compressor, fatchannel, proeq
 
 MIXER = "Devices/audiomixer.xml"
 
@@ -567,7 +568,56 @@ def apply_to_song(song_path, plan, out_path=None, progress=None):
             block = re.sub(r'(<Attributes x:id="InputFX"[^>]*?)invertPhaseR="\d"', r'\1invertPhaseR="1"', block, count=1)
         # inserts
         slots = _inserts(block)
-        jobs, missing = _plan_slots(r, slots)
+        strips = [x for x in slots if x["name"] == vocalstrip.NAME or x["cls"] == vocalstrip.NAME]
+        chain = plan.get("settings", {}).get("vocal_chain", vocalstrip.CHAINS[0])
+        r_ins, bypass_stock = r, False
+        is_vocal = "vocal" in (r.get("role") or "") + (r.get("bus") or "").lower()
+        if strips and is_vocal and chain == "Stock plug-ins only":
+            block = _bypass(block, strips[0], True)
+            slots = _inserts(block)
+            report["fx"].append(f"{label}: Vocal Strip bypassed - the stock plug-ins do the work")
+        if strips and chain != "Stock plug-ins only" and is_vocal \
+                and strips[0]["preset_path"] in files:
+            active = chain == "Vocal Strip"
+            vp, left, vnotes = vocalstrip.plan_params(r, active=active)
+            try:
+                edits_presets[strips[0]["preset_path"]] = vocalstrip.write(files[strips[0]["preset_path"]], vp)
+            except (ValueError, KeyError, AttributeError, struct.error) as e:
+                report["missing"].append(f"{label}: couldn't read its Vocal Strip state ({e}) - left as it was")
+            else:
+                block = _bypass(block, strips[0], not active)
+                sb = _inserts(block)
+                st_ = [x for x in sb if x["dev_uid"] == strips[0]["dev_uid"]][0]
+                body = block[st_["start"]:st_["end"]]
+                body = re.sub(r'<Attributes x:id="Presets" pname="[^"]*" dirty="\d"(?:/>|>\s*<Attributes x:id="url"[^>]*/>\s*</Attributes>)',
+                              f'<Attributes x:id="Presets" pname="MP {r["name"]}" dirty="1"/>', body, count=1)
+                block = block[:st_["start"]] + body + block[st_["end"]:]
+                slots = _inserts(block)
+                if active:
+                    # the strip does the work: the Fat Channel and Compressor are set as usual but bypassed (switch
+                    # back to compare); the Pro EQ keeps only what the strip can't do; no Exciter or Double sends
+                    r["sends"] = [x for x in r.get("sends", []) if x["fx"] not in ("Exciter", "Double")]
+                    r_ins = dict(r, proeq=left)
+                    bypass_stock = True
+                    report["fx"].append(f"{label}: Vocal Strip on - {vocalstrip.describe(vp)}; Fat Channel and "
+                                        f"Compressor set the same and bypassed"
+                                        + (f" ({'; '.join(vnotes)})" if vnotes else ""))
+                else:
+                    report["fx"].append(f"{label}: Vocal Strip set to the same starting point, bypassed - "
+                                        f"{vocalstrip.describe(vp)}" + (f" ({'; '.join(vnotes)})" if vnotes else ""))
+        jobs, missing = _plan_slots(r_ins, slots)
+        if strips and is_vocal:
+            # one chain on at a time: in Vocal Strip mode the Fat Channel and Compressor are set but bypassed and the
+            # Pro EQ plays only if it has something left (keyed dips, extra bands); otherwise the stock chain is on
+            for s_ in sorted([x for x in slots if x["cls"] in ("Fat Channel", "Compressor", "Pro EQ")],
+                             key=lambda x: -x["start"]):
+                if s_["cls"] == "Pro EQ":
+                    off = bypass_stock and not r_ins.get("proeq")
+                else:
+                    off = bypass_stock
+                block = _bypass(block, s_, off)
+            slots = _inserts(block)
+            jobs = [(next(x for x in slots if x["dev_uid"] == j[0]["dev_uid"]),) + tuple(j[1:]) for j in jobs]
         if missing:
             report["missing"].append(f"{label}: needs {', '.join(missing)} more")
         for s, data, plabel, src in sorted(jobs, key=lambda j: -j[0]["start"]):

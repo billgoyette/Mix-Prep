@@ -16,7 +16,7 @@ from mixprep.mixbalance import MIX_STYLE_CHOICES
 from mixprep.normalize import NORMALIZE
 from mixprep.color import TRACK_COLOR
 from mixprep.vca import VCA_MODES
-from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, DRUM_REPAIR, MULTIBAND, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
+from mixprep.strategy import (APPROACHES, CHECKS, KICK_DUCK, MASK_DIPS, SUPPORT, COLOR, COLOR_WHEN, AUTOMATION, SEND_AUTO, DEFAULTS, DELAYS, REVERB_A, REVERB_B, REVERB_BLEND, DRUM_SOURCES, DRUM_REPAIR, MULTIBAND, VOCAL_CHAINS, LIVE_ROLES, TRACKED, DYNAMICS, FEELS, MASTER, PANNING, SPACES,
                               STYLES, VOCALS, is_premaster, master_target)
 
 FIELDS = [
@@ -37,6 +37,7 @@ FIELDS = [
     ("drums", "Drum tracks", DRUM_SOURCES),
     ("drum_repair", "Drum mix repair", DRUM_REPAIR),
     ("main_multiband", "Main multiband", MULTIBAND),
+    ("vocal_chain", "Vocal chain", VOCAL_CHAINS),
     ("tracked_comp", "Pre-processed tracks", TRACKED),
     ("color", "Color (exciter, bass grit, double)", COLOR),
     ("color_when", "Color comes in", COLOR_WHEN),
@@ -408,6 +409,7 @@ def gui():
                                                                                  sticky="w", pady=(6, 0))
     combo("Space & color", 5, "reverb_a", "vocal plate: Mix Prep sets either one")
     combo("Space & color", 6, "reverb_b", "band room: Mixverb set by Mix Prep; Room Reverb as you set it, or picked by vibe")
+    combo("Space & color", 8, "vocal_chain", "vocals with Vocal Strip in their inserts: set it beside the stock chain, or let it do the work")
     combo("Space & color", 7, "reverb_blend", "short glue room: same choice")
 
     # Automation

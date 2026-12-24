@@ -94,10 +94,11 @@ DEFAULTS = dict(style="Country", dynamics="Balanced", feel="Steady", vocal="Upfr
                 send_swells=True, balance_check="Report", vocal_check="Report", approach="Standard",
                 kick_duck="Pro EQ (low end only)", mask_dips="Medium",
                 translation="Report", support="Normal", vca="By family", drum_repair="Off",
-                main_multiband="Smooth")
+                main_multiband="Smooth", vocal_chain="Both (Vocal Strip bypassed)")
 
 from .drumrepair import REPAIR_CHOICES as DRUM_REPAIR  # noqa: E402
 from .multiband import STRENGTHS as MULTIBAND  # noqa: E402
+from .vocalstrip import CHAINS as VOCAL_CHAINS  # noqa: E402
 APPROACHES = ["Standard", "Mono first"]
 # the kick-to-bass duck: a Pro EQ band dips only the bass's low end on each kick (a rhythmic, pumping feel some
 # songs want), or the 2:1 Compressor ducks the whole bass very lightly (smoother), or none

@@ -811,6 +811,23 @@ table([
 P("Gentle is about 60% of these amounts, Strong about 140%. The report's Volume automation section lists every "
   "track's range and the time of each change. Edit, redraw or delete any of it in Studio Pro.")
 
+P("Vocal Strip", h2)
+P("If a vocal channel has Vocal Strip in its inserts, the Space &amp; color tab's <b>Vocal chain</b> decides "
+  "what plays:")
+bullets([
+    "<b>Both (Vocal Strip bypassed)</b> (default): the stock plug-ins are set and on, and the strip gets the same "
+    "starting point, bypassed, named \"MP\" plus the track. Switch between them to compare, then tweak by ear or "
+    "press LEARN. The strip's exciter and doubler start off - colour stays on the Exciter and Double sends.",
+    "<b>Vocal Strip</b>: the strip is on and does the work, with its own exciter and doubler set from the Color "
+    "setting, so the track gets no Exciter or Double sends. The Fat Channel and Compressor are set the same but "
+    "bypassed (switch back to compare); the Pro EQ stays on only for what the strip can't do - keyed dips, or an "
+    "EQ move that doesn't fit its five bands.",
+    "<b>Stock plug-ins only</b>: the strip is bypassed and left as you set it.",
+], numbered=False)
+P("The strip gets: HPF, Comp 1 (the Fat Channel compressor's numbers), the EQ moves in its five bands (Body and "
+  "Air shelves, Low-Mid, Mid and Presence bells), the de-esser frequency, threshold and range, and Comp 2. Its "
+  "Delay, Slapback and Reverb start off - the shared Reverb and Delay channels do the space. Mic, mic correction, "
+  "gate, voice and style are left as you set them; input and output go to 0 dB so the two chains match in level.")
 P("Making room for every part", h2)
 P("Where two parts fight over the same frequencies at the same time, Mix Prep makes room - the primary parts "
   "first, without forgetting the rest:")
