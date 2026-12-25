@@ -14,8 +14,8 @@ import math
 import numpy as np
 
 STRENGTHS = ["Off", "Smooth", "Medium", "Firm"]
-# base ratio, gain reduction aimed for on each band's loud moments (dB)
-AMOUNT = {"Smooth": (1.3, 1.0), "Medium": (1.8, 2.0), "Firm": (2.5, 3.0)}
+# base ratio, gain reduction on each band's nominal peaks in the loudest section (dB)
+AMOUNT = {"Smooth": (1.3, 2.0), "Medium": (1.8, 4.0), "Firm": (2.5, 6.0)}
 CROSS = (120.0, 500.0, 2500.0, 7000.0)
 NAMES = ("Low", "Low-mid", "Mid", "High-mid", "High")
 # slow in the lows (a fast attack there distorts the waveform and eats the kick's punch - Mike Senior happily uses
@@ -72,7 +72,9 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         sel = (BAND_CENTERS >= edges[b]) & (BAND_CENTERS < edges[b + 1])
         e = 10 * np.log10(tot[sel].sum(axis=0) + 1e-30) + k
         lev.append(e)
-    p95 = [float(np.percentile(e[loud], 90)) for e in lev]          # the loud moments of the loudest section
+    # nominal peak: near the top of the band's level in the loudest section (98th percentile of ~46 ms frames,
+    # plus what the plug-in's detector reads over that) - the band compresses by the chosen amount there
+    p95 = [float(np.percentile(e[loud], 98)) for e in lev]
     p50 = [float(np.percentile(e[act], 50)) for e in lev]           # swing: against the song's typical level
     swing = [a - b for a, b in zip(p95, p50)]
     mid_sw = float(np.median(swing)) or 1.0
@@ -111,7 +113,7 @@ def text(mb):
     bs = "; ".join(f"{b['name']} {b['threshold']:g} dB {b['ratio']:g}:1, {b['attack_ms']:g}/{b['release_ms']:g} ms"
                    for b in mb["bands"])
     return (f"Multiband Dynamics on Main ({mb['strength']}): crossovers 120 Hz / 500 Hz / 2.5 kHz / 7 kHz; about "
-            f"{mb['gr']:g} dB of gain reduction on each band's loud moments in the loudest section"
+            f"{mb['gr']:g} dB of gain reduction on each band's peaks in the loudest section"
             f"{' (' + ', '.join(mb['from_sections']) + ')' if mb.get('from_sections') else ''}; quieter sections pass "
             f"mostly untouched. {bs}. Bands that swing more get a little "
             f"more ratio. Watch each band's meter and nudge its threshold by ear.")

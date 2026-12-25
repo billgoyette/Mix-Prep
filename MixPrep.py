@@ -450,7 +450,7 @@ def gui():
         auto_vars[k] = tk.BooleanVar(value=True)
         ttk.Checkbutton(mainf, text=lab, variable=auto_vars[k]).pack(side="left", padx=(0, 12))
     ttk.Label(mainf, text="untick to leave that insert as you have it", foreground=HINT).pack(side="left")
-    combo("Main & checks", 8, "main_multiband", "Multiband Dynamics on Main, band by band: Smooth ~1 dB, Medium ~2 dB, Firm ~3 dB")
+    combo("Main & checks", 8, "main_multiband", "Multiband Dynamics on Main, on each band's peaks: Smooth 2 dB, Medium 4 dB, Firm 6 dB")
     combo("Main & checks", 7, "vca", "By family: a VCA per family (Drums, Acoustics, Banjo & Reso, Strings, Keys & Pads, Vocals...) at 0 dB")
     combo("Main & checks", 2, "vocal_check", "does the vocal float? (report; fixes move the vocal ≤1.5 dB)")
     combo("Main & checks", 3, "balance_check", "buried parts, inversions (report; fixes move faders ≤1.5 dB)")
