@@ -736,6 +736,8 @@ def gui():
                 song_tl = {}
         for j, h in enumerate(("Use", "", "File", "Role", "Pan  L ◂ ▸ R", "Depth  Back ◂ ▸ Front", "Primary", "Pre-\nprocessed", "Color", "VCA", "")):
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
+        from mixprep.processlog import on_timeline
+        files, not_used = on_timeline(files, sp_) if song_tl else (files, [])
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
             status.set(f"Listening to {name} ({i}/{len(files)})…")
@@ -850,7 +852,9 @@ def gui():
         n_sound = sum(1 for w in inner.winfo_children() if isinstance(w, ttk.Label) and "by sound" in str(w.cget("text")))
         status.set((f"{len(files)} audio files found. " +
                     (f"{n_sound} role(s) guessed from the sound - check those (▶ to listen). " if n_sound else "") +
-                    "Pan and place are filled in from the roles; change any you like, then analyze.")
+                    "Pan and place are filled in from the roles; change any you like, then analyze." +
+                    (f" {len(not_used)} file(s) in the folder aren't used in the song and are ignored: "
+                     f"{', '.join(not_used[:6])}{'...' if len(not_used) > 6 else ''}." if not_used else ""))
                    if files else "No audio files in that folder.")
     remembered = {}
 
@@ -985,6 +989,27 @@ def gui():
             messagebox.showerror("Mix Prep", f"Can't find the reference track:\n{rp}")
             return
         settings["reference_path"] = rp or None
+        # already done before? say so, and offer to skip those files
+        from mixprep import processlog
+        used = [os.path.join(path, r[0]) for r in rows if r[1].get()]
+        for step, var, key, label in (("normalize", norm, "normalize_redo", "normalized"),
+                                      ("phrase_level", vars_["phrase_level"], "phrase_redo", "phrase-leveled")):
+            settings[key] = False
+            if var.get() == "Off":
+                continue
+            before = processlog.done_before(path, used, step)
+            if not before or os.environ.get("MIXPREP_SELFTEST"):
+                continue
+            lst = "\n".join(f"  {n}  ({i['setting']}, {i['date']})" for n, i in before[:12])
+            more = f"\n  ...and {len(before) - 12} more" if len(before) > 12 else ""
+            ans = messagebox.askyesnocancel(
+                "Mix Prep", f"{len(before)} of these files were already {label} by Mix Prep and haven't changed "
+                            f"since:\n\n{lst}{more}\n\nSkip them?\n\nYes = skip those files (the others are "
+                            f"{label} as usual)\nNo = {label.replace('-leveled', '-level').replace('normalized', 'normalize')} "
+                            f"them again\nCancel = stop")
+            if ans is None:
+                return
+            settings[key] = not ans
         if norm.get() != "Off" and not os.environ.get("MIXPREP_SELFTEST"):
             n_wav = sum(1 for r in rows if r[1].get() and r[0].lower().endswith((".wav", ".wave")))
             if not messagebox.askyesno(

@@ -138,6 +138,9 @@ def _text(plan):
         L.append(f"NORMALIZED TRACKS ({nz['mode']}; originals kept in Mix Prep/Originals)")
         for f in nz["files"]:
             L.append(f"  {f['file']}: {f.get('gain_db', 0):+.1f} dB" + (f"  ({f['note']})" if f.get("note") else ""))
+    if plan.get("not_on_timeline"):
+        L.append(f"  Not used in the song (ignored - not normalized, leveled or analyzed): "
+                 f"{', '.join(plan['not_on_timeline'])}")
     if plan.get("cache_cleared"):
         L.append(f"  Waveform cache: {plan['cache_cleared']} cleared - Studio Pro redraws the waveforms when the song opens"
                  if not str(plan["cache_cleared"]).startswith("couldn't") else f"  Waveform cache: {plan['cache_cleared']}")
@@ -354,6 +357,14 @@ def _sendauto_html(plan):
             + f"<table><tr><th>Track</th><th>Send</th><th>Changes (time, offset)</th></tr>{rows}</table>")
 
 
+def _ignored_html(plan):
+    ig = plan.get("not_on_timeline")
+    if not ig:
+        return ""
+    return (f"<p class=meta><b>Not used in the song:</b> {_e(', '.join(ig))} - in the Media folder but no clip on "
+            "the timeline uses them, so they were ignored (not normalized, leveled or analyzed).</p>")
+
+
 def _normalize_html(plan):
     nz = plan.get("normalize")
     if not nz or not nz.get("files"):
@@ -523,7 +534,7 @@ Transient/Sibilance/Harshness → Mod FX → Delay → Reverb → Pan. HPF, gate
 {_timefit_html(plan)}
 {_automation_html(plan)}
 {_sendauto_html(plan)}
-{_normalize_html(plan)}{_phrase_html(plan)}
+{_ignored_html(plan)}{_normalize_html(plan)}{_phrase_html(plan)}
 {_mono_master_html(plan)}
 {_song_html(plan)}
 {_pairs_html(plan)}

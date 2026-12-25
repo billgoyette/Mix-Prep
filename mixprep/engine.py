@@ -15,12 +15,28 @@ def run(folder, settings, progress=None, overrides=None, song=None):
     files = list_audio_files(folder)
     if not files:
         raise RuntimeError("No audio files found in that folder (WAV works best).")
+    from . import processlog
+    # a file in the Media folder that no clip in the song uses is ignored altogether - not normalized, leveled or
+    # analyzed
+    files, not_used = processlog.on_timeline(files, song)
+    redone = {}
     norm = None
     mode = (settings or {}).get("normalize", "Off")
     if mode and mode != "Off":
         from .normalize import normalize_folder
         skip = {k for k, v in (overrides or {}).items() if v.get("skip")}
-        norm = normalize_folder(folder, [f for f in files if os.path.basename(f) not in skip], mode, progress)
+        todo = [f for f in files if os.path.basename(f) not in skip]
+        before = dict(processlog.done_before(folder, todo, "normalize"))
+        if before and not (settings or {}).get("normalize_redo"):
+            todo = [f for f in todo if os.path.basename(f) not in before]
+        norm = normalize_folder(folder, todo, mode, progress)
+        for f in norm:
+            if f.get("changed") or "peak_before" in f:          # rewritten, or measured and already at level
+                processlog.record(folder, os.path.join(folder, f["file"]), "normalize", mode)
+        if before and not (settings or {}).get("normalize_redo"):
+            norm += [dict(file=n, gain_db=0.0, changed=False,
+                          note=f"already normalized ({i['setting']}, {i['date']}) - skipped") for n, i in before.items()]
+        redone["normalize"] = before
     plv = None
     pstr = (settings or {}).get("phrase_level", "Off")
     if pstr and pstr != "Off":
@@ -30,9 +46,19 @@ def run(folder, settings, progress=None, overrides=None, song=None):
         roles = {os.path.basename(f): ((overrides or {}).get(os.path.basename(f), {}).get("role")
                                        or guess_role(os.path.splitext(os.path.basename(f))[0])) for f in files}
         ptr = (settings or {}).get("phrase_tracks", "Vocals")
-        plv = dict(strength=pstr, tracks=ptr,
-                   files=level_folder(folder, [f for f in files if os.path.basename(f) not in skip], pstr, ptr,
-                                      roles, progress))
+        todo = [f for f in files if os.path.basename(f) not in skip]
+        before = dict(processlog.done_before(folder, todo, "phrase_level"))
+        if before and not (settings or {}).get("phrase_redo"):
+            todo = [f for f in todo if os.path.basename(f) not in before]
+        lv = level_folder(folder, todo, pstr, ptr, roles, progress)
+        for f in lv:
+            if f.get("changed") or "even already" in f.get("note", ""):
+                processlog.record(folder, os.path.join(folder, f["file"]), "phrase_level", pstr)
+        if before and not (settings or {}).get("phrase_redo"):
+            lv += [dict(file=n, changed=False, note=f"already phrase-leveled ({i['setting']}, {i['date']}) - skipped")
+                   for n, i in before.items()]
+        plv = dict(strength=pstr, tracks=ptr, files=lv)
+        redone["phrase_level"] = before
     cache_cleared = None
     rewrote = any(f.get("changed") for f in (norm or [])) or any(f.get("changed") for f in ((plv or {}).get("files") or []))
     if rewrote:
@@ -66,6 +92,7 @@ def run(folder, settings, progress=None, overrides=None, song=None):
     plan["normalize"] = dict(mode=mode, files=norm) if norm is not None else None
     plan["phrase_level"] = plv
     plan["cache_cleared"] = cache_cleared
+    plan["not_on_timeline"] = not_used
     if song:
         from .songwriter import apply_to_song
         if progress:

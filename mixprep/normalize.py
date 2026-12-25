@@ -196,4 +196,6 @@ def restore_originals(folder):
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(folder, name))
             done.append(name)
+    from . import processlog
+    processlog.forget(folder, done)
     return done

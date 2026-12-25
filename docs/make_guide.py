@@ -330,7 +330,11 @@ table([
      "as meant. Gain changes ramp in the gaps, never mid-note. Like Normalize it rewrites the WAVs in place "
      "(after normalizing), keeps the originals in Mix Prep/Originals, and running it again changes very little. "
      "When Normalize or Phrase leveling rewrites any file, Mix Prep clears the song's Cache folder so Studio Pro "
-     "redraws the waveforms the next time the song opens."],
+     "redraws the waveforms the next time the song opens. Mix Prep remembers what it has done to each file (in "
+     "Mix Prep/Originals/processed.json, with a fingerprint of the file as it left it): if some files were already "
+     "normalized or phrase-leveled and haven't changed since, it lists them with the setting and date and asks - "
+     "Yes skips those files, No does them again, Cancel stops. A re-recorded or re-exported file counts as new; "
+     "Restore originals clears the record."],
     ["Main multiband", "Off, Smooth (default), Medium, Firm",
      "Sets the Multiband Dynamics on Main, if your template has one (after the Pro EQ, before the Limiter). Five "
      "bands, split by four crossovers into the five zones that matter in a mainstream country mix: <b>Low</b> "
@@ -883,8 +887,9 @@ bullets([
     "Tracks muted in the song are unticked in the track list and left out (\"muted in the song - left out\"). "
     "Unmute one in Studio Pro and it comes back ticked the next time you pick the song.",
     "Edited tracks are marked in the track list (\"edited in the song (2 clips)\") and on their card in the report.",
-    "Files in the Media folder that no clip uses - an old take, the leftovers of a stem split - are left out "
-    "(\"not on the song's timeline\"), so they don't sway the balance or the tone.",
+    "Files in the Media folder that no clip uses - an old take, the leftovers of a stem split - are ignored "
+    "altogether: they don't appear in the track list and aren't normalized, phrase-leveled or analyzed. The status "
+    "line and the report name them.",
     "A file that plays on a track with another name (Bass1.wav on the Bass2 track) is analyzed as that track, "
     "and its card says which file it plays.",
     "Pick the song with <b>Studio Pro song</b> for this; a plain stems folder has no timeline, so the whole files "
