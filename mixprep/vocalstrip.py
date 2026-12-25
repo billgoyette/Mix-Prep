@@ -10,8 +10,13 @@ can switch between the two and tweak: HPF, Comp 1 (the Fat Channel compressor's 
 low shelf, Low-Mid, Mid and Presence bells, Air high shelf), the de-esser, Comp 2. Its Exciter, Doubler, Delay,
 Slapback and Reverb start off - colour stays on the Exciter and Double sends and the space on the shared Reverb
 and Delay channels, which play whichever chain is on. Mic, mic correction,
-gate, voice and style are left as you set them; input and output go to 0 dB (the fader sets the level).
+gate, voice and style are left as you set them. Level matching: the strip's compressors add their own makeup
+(the reduction a -12 dBFS signal would get) and listen to peaks (Comp 1) or a 10 ms RMS (Comp 2), where Mix
+Prep's numbers are for the stock plug-ins on a 300 ms level - so the thresholds are raised by how far this
+track's peaks / fast RMS sit over that level, and the Gain knobs take back the automatic makeup (anything past
+their +/-12 dB goes on Output), so both chains come out at about the same level.
 """
+import math
 import re
 import struct
 
@@ -25,6 +30,27 @@ def _clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+KNEE = 6.0      # Vocal Strip's compressors: 6 dB soft knee, automatic makeup for a signal at -12 dBFS
+
+
+def _static(in_db, thr, ratio):
+    over, slope = in_db - thr, 1.0 - 1.0 / max(1.0, ratio)
+    if over <= -KNEE / 2:
+        return 0.0
+    if over >= KNEE / 2:
+        return over * slope
+    return slope * (over + KNEE / 2) ** 2 / (2 * KNEE)
+
+
+def _match_gain(stock_makeup, thr, ratio, mix, gr):
+    """The strip's Gain so its level matches the stock compressor's: the strip adds its own makeup (the reduction
+    a -12 dBFS signal would get), the stock one only the makeup it's given. Worked out at the planned reduction."""
+    auto = _static(-12.0, thr, ratio)
+    stock = mix * 10 ** ((stock_makeup - gr) / 20) + (1 - mix)
+    strip = mix * 10 ** ((auto - gr) / 20) + (1 - mix)
+    return 20 * math.log10(max(stock, 1e-6) / max(strip, 1e-6))
+
+
 def plan_params(r, active=False):
     """(params, leftover Pro EQ plans, notes) for a vocal's plan r. active: the strip does the work (its own
     exciter and doubler, from the Color setting, in place of the Exciter and Double sends)."""
@@ -32,11 +58,18 @@ def plan_params(r, active=False):
     f = r.get("fat", {})
     if f.get("hpf"):
         p["hpf"] = _clamp(float(f["hpf"]), 20, 300)
+    crest = r.get("crest") or {}
+    spill = 0.0                           # gain the strip's Gain knobs can't reach goes on its Output
     c = f.get("comp")
     if c:
-        p.update(c1thr=_clamp(c["threshold"], -50, 0), c1ratio=_clamp(c["ratio"], 1, 20),
-                 c1att=_clamp(c["attack"] * 1000, 0.1, 50), c1rel=_clamp(c["release"] * 1000, 10, 1000),
-                 c1gain=_clamp(c.get("gain", 0), -12, 12), c1mix=1.0)
+        # Comp 1 in the strip listens to peaks; Mix Prep's threshold is set on a 300 ms level. Raise it by how far
+        # this track's peaks sit over that level (60% - the attack lets the shortest peaks through)
+        thr = _clamp(c["threshold"] + 0.6 * crest.get("peak", 0.0), -50, 0)
+        ratio = _clamp(c["ratio"], 1, 20)
+        g = _match_gain(c.get("gain", 0.0), thr, ratio, 1.0, c.get("gr", 3.0))
+        p.update(c1thr=round(thr, 1), c1ratio=ratio, c1att=_clamp(c["attack"] * 1000, 0.1, 50),
+                 c1rel=_clamp(c["release"] * 1000, 10, 1000), c1gain=round(_clamp(g, -12, 12), 1), c1mix=1.0)
+        spill += g - p["c1gain"]
     else:
         p.update(c1ratio=1.0, c1gain=0.0)
     # EQ: the Fat Channel bands plus the static bands of the Pro EQ 'Fix'
@@ -78,9 +111,13 @@ def plan_params(r, active=False):
                             bands=[dict(b, dynamic=False) for b in extra]))
     c2 = r.get("comp2")
     if c2:
-        p.update(c2thr=_clamp(c2["threshold"], -50, 0), c2ratio=_clamp(c2["ratio"], 1, 20),
-                 c2att=_clamp(c2["attack_ms"], 0.1, 100), c2rel=_clamp(c2["release_ms"], 10, 2000),
-                 c2gain=_clamp(c2.get("makeup", 0), -12, 12), c2mix=_clamp(c2.get("mix", 1.0), 0, 1))
+        # Comp 2 in the strip is a 10 ms RMS: raise the threshold by how far that sits over the 300 ms level
+        thr = _clamp(c2["threshold"] + crest.get("rms10", 0.0), -50, 0)
+        ratio, mix = _clamp(c2["ratio"], 1, 20), _clamp(c2.get("mix", 1.0), 0, 1)
+        g = _match_gain(c2.get("makeup", 0.0), thr, ratio, mix, 2.0)
+        p.update(c2thr=round(thr, 1), c2ratio=ratio, c2att=_clamp(c2["attack_ms"], 0.1, 100),
+                 c2rel=_clamp(c2["release_ms"], 10, 2000), c2gain=round(_clamp(g, -12, 12), 1), c2mix=mix)
+        spill += g - p["c2gain"]
     else:
         p.update(c2ratio=1.0, c2gain=0.0)
     # colour stays on the Exciter and Double sends (they play whichever chain is on), so the strip's own exciter
@@ -92,7 +129,7 @@ def plan_params(r, active=False):
             p.update(excon=1.0, excamt=round(_clamp(0.2 + (sends["Exciter"]["level_db"] + 23) * 0.0125, 0.1, 0.5), 2))
         if "Double" in sends:
             p.update(dblon=1.0, dblmix=round(_clamp(0.25 + (sends["Double"]["level_db"] + 26) * 0.012, 0.15, 0.6), 2))
-    p.update(dlyon=0.0, slapon=0.0, revon=0.0, input=0.0, output=0.0)
+    p.update(dlyon=0.0, slapon=0.0, revon=0.0, input=0.0, output=round(_clamp(spill, -18, 18), 1))
     return p, left, notes
 
 

@@ -160,6 +160,25 @@ def analyse_track(path, role=None, timeline=None):
         t.m["level_p90"] = float(np.percentile(act_lv, 90))
         t.m["level_p98"] = float(np.percentile(act_lv, 98))
         t.m["spread"] = t.m["level_p90"] - t.m["level_p10"]
+        # how far the sample peaks and a 10 ms RMS sit over the 300 ms level in the loud moments - for plug-ins
+        # whose compressors listen to peaks or a fast RMS (Vocal Strip), so their thresholds can match
+        try:
+            loud_i = np.where(active & (st >= t.m["level_p90"] - 0.01))[0]
+            if loud_i.size:
+                a_ = np.abs(mono)
+                h10 = max(1, int(sr * 0.01))
+                n10 = len(mono) // h10
+                r10 = db((mono[:n10 * h10].astype(np.float64) ** 2).reshape(n10, h10).mean(axis=1) + 1e-20)
+                cp, cr = [], []
+                for i_ in loud_i:
+                    s0, s1 = st_starts[i_], min(len(mono), st_starts[i_] + win)
+                    cp.append(db(float(a_[s0:s1].max()) ** 2 + 1e-20) - st[i_])
+                    r_ = r10[s0 // h10:max(s0 // h10 + 1, s1 // h10)]
+                    cr.append(float(r_.max()) - st[i_])
+                t.m["crest_peak"] = float(np.median(cp))
+                t.m["crest_rms10"] = float(np.median(cr))
+        except Exception:
+            pass
     else:
         for k in ("level_p10", "level_p50", "level_p90", "level_p98", "spread"):
             t.m[k] = -90.0

@@ -1864,6 +1864,8 @@ def build_plan(result, settings):
     for r, t in zip(recs, tracks):          # the VCA picked in the track list (else the family by role)
         if getattr(t, "file_name", None):
             r.setdefault("notes", []).insert(0, f"Plays the file {t.file_name} - that's the clip on this track in the song")
+        if "crest_peak" in t.m:
+            r["crest"] = dict(peak=round(t.m["crest_peak"], 1), rms10=round(t.m.get("crest_rms10", 0.0), 1))
         v_ = (getattr(t, "override", {}) or {}).get("vca")
         if v_:
             r["vca"] = v_

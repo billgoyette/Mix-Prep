@@ -836,7 +836,13 @@ bullets([
 P("The strip gets: HPF, Comp 1 (the Fat Channel compressor's numbers), the EQ moves in its five bands (Body and "
   "Air shelves, Low-Mid, Mid and Presence bells), the de-esser frequency, threshold and range, and Comp 2. Its "
   "Delay, Slapback and Reverb start off - the shared Reverb and Delay channels do the space. Mic, mic correction, "
-  "gate, voice and style are left as you set them; input and output go to 0 dB so the two chains match in level.")
+  "gate, voice and style are left as you set them.")
+P("<b>Level matching.</b> The strip's compressors work differently from the stock ones: they add their own makeup "
+  "(the reduction a -12 dBFS signal would get), Comp 1 listens to peaks and Comp 2 to a 10 ms RMS, where Mix "
+  "Prep's numbers are set on a 300 ms level. So the strip's thresholds are raised by how far that track's peaks "
+  "(60%) and fast RMS sit over its level in the loud moments, and its Gain knobs take back the automatic makeup "
+  "(anything past their 12 dB goes on Output). Both chains then compress about the same and come out within "
+  "about a dB of each other.")
 P("Making room for every part", h2)
 P("Where two parts fight over the same frequencies at the same time, Mix Prep makes room - the primary parts "
   "first, without forgetting the rest:")
