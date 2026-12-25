@@ -328,10 +328,17 @@ table([
      "3 dB; Medium three quarters, up to 4.5 dB). Where the level is moving (a build, a drop, a quiet verse into a "
      "loud chorus) nothing is touched, and a line more than 7 dB off its neighbours (a shout, a whisper) is taken "
      "as meant. Gain changes ramp in the gaps, never mid-note. Like Normalize it rewrites the WAVs in place "
-     "(after normalizing), keeps the originals in Mix Prep/Originals, and running it again changes very little."],
+     "(after normalizing), keeps the originals in Mix Prep/Originals, and running it again changes very little. "
+     "When Normalize or Phrase leveling rewrites any file, Mix Prep clears the song's Cache folder so Studio Pro "
+     "redraws the waveforms the next time the song opens."],
     ["Main multiband", "Off, Smooth (default), Medium, Firm",
      "Sets the Multiband Dynamics on Main, if your template has one (after the Pro EQ, before the Limiter). Five "
-     "bands split at 120 Hz / 500 Hz / 2.5 kHz / 7 kHz. Each band's threshold comes from that band's own level in "
+     "bands, split by four crossovers into the five zones that matter in a mainstream country mix: <b>Low</b> "
+     "(kick, bass, a programmed 808) below about 100 Hz - moved to just above the song's measured bass and kick "
+     "fundamentals, 80-120 Hz; <b>Body</b> (warmth, boom, mud) to 400 Hz; <b>Core</b> (lead vocal, acoustic and "
+     "piano body, snare) to 2 kHz; <b>Presence &amp; twang</b> (vocal intelligibility, pick attack, Telecaster, "
+     "banjo, steel - and harshness) to 6 kHz; <b>Air &amp; sparkle</b> (acoustic shimmer, cymbals, fiddle and "
+     "steel sheen, sibilance) above. Hip-Hop / Trap splits at 70 / 300 / 2k / 6k so the 808 has its own band. Each band's threshold comes from that band's own level in "
      "the loudest section of the song (the choruses, from the song map) in Mix Prep's model of the mix, so it "
      "compresses by the chosen amount on that band's peaks there (the 98th percentile of its level in the loudest "
      "section): 2 dB on Smooth (1.3:1), 4 dB on Medium (1.8:1), 6 dB on Firm (2.5:1); the rest of the chorus gets "

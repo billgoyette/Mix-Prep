@@ -33,6 +33,21 @@ def run(folder, settings, progress=None, overrides=None, song=None):
         plv = dict(strength=pstr, tracks=ptr,
                    files=level_folder(folder, [f for f in files if os.path.basename(f) not in skip], pstr, ptr,
                                       roles, progress))
+    cache_cleared = None
+    rewrote = any(f.get("changed") for f in (norm or [])) or any(f.get("changed") for f in ((plv or {}).get("files") or []))
+    if rewrote:
+        # Studio Pro draws waveforms from the song's Cache folder: clear it so the rewritten files show as they are
+        import shutil
+        nf = os.path.normpath(folder)
+        sf = os.path.dirname(os.path.abspath(song)) if song else (
+            os.path.dirname(os.path.abspath(nf)) if os.path.basename(nf).lower() == "media" else None)
+        cdir = os.path.join(sf, "Cache") if sf else None
+        if cdir and os.path.isdir(cdir):
+            try:
+                shutil.rmtree(cdir)
+                cache_cleared = cdir
+            except OSError as e:
+                cache_cleared = f"couldn't clear {cdir} ({e}) - close the song and delete that Cache folder"
     rp = (settings or {}).get("reference_path")
     if rp:
         from .reference import measure_reference
@@ -50,6 +65,7 @@ def run(folder, settings, progress=None, overrides=None, song=None):
     plan = build_plan(result, settings)
     plan["normalize"] = dict(mode=mode, files=norm) if norm is not None else None
     plan["phrase_level"] = plv
+    plan["cache_cleared"] = cache_cleared
     if song:
         from .songwriter import apply_to_song
         if progress:

@@ -1,6 +1,8 @@
 """Multiband Dynamics on Main: smooth the whole mix band by band.
 
-Five bands (crossovers 120 Hz / 500 Hz / 2.5 kHz / 7 kHz). Each band's threshold comes from that band's own level
+Five bands, split by four crossovers into the zones that matter in a mainstream country mix: Low (below ~100 Hz,
+moved to just above the song's bass and kick fundamentals, 80-120 Hz), Body (to 400 Hz), Core (to 2 kHz),
+Presence & twang (to 6 kHz), Air & sparkle. Hip-Hop / Trap: 70 / 300 / 2k / 6k, the 808 on its own. Each band's threshold comes from that band's own level
 in Mix Prep's model of the mix, so it only catches the band's louder moments; bands that swing a lot (an 808 low
 end, a 2-5 kHz region that flares) get a little more ratio, steady bands less. Attack and release are slower in
 the lows and faster in the highs, the releases timed to the song.
@@ -18,8 +20,16 @@ STRENGTHS = ["Off", "Smooth", "Medium", "Firm"]
 AMOUNT = {"Smooth": (1.3, 2.0), "Medium": (1.8, 4.0), "Firm": (2.5, 6.0)}
 # soft knee, dB: 3 dB at Medium, a little softer for Smooth, a little harder for Firm
 KNEE_DB = {"Smooth": 4.0, "Medium": 3.0, "Firm": 2.0}
-CROSS = (120.0, 500.0, 2500.0, 7000.0)
-NAMES = ("Low", "Low-mid", "Mid", "High-mid", "High")
+# Four crossovers make the five bands - the five zones that matter in a mainstream country mix:
+#   Low (kick, bass, a programmed 808) | Body (warmth, boom, mud) | Core (lead vocal, acoustic and piano body,
+#   snare) | Presence & twang (vocal intelligibility, pick attack, Telecaster, banjo, steel, harshness) |
+#   Air & sparkle (acoustic shimmer, cymbals, fiddle and steel sheen, sibilance)
+# The low crossover follows the song (just above its bass/kick fundamentals). Hip-Hop / Trap gives the 808 its
+# own sub band instead.
+CROSS = (100.0, 400.0, 2000.0, 6000.0)
+LOW_RANGE = (80.0, 120.0)
+STYLE_CROSS = {"Hip-Hop / Trap": ((70.0, 300.0, 2000.0, 6000.0), (60.0, 90.0))}
+NAMES = ("Low", "Body", "Core", "Presence", "Air")
 # slow in the lows (a fast attack there distorts the waveform and eats the kick's punch - Mike Senior happily uses
 # 50 ms+ on a low band), very fast in the highs (spikes are short; a fast release keeps the next hit from ducking)
 ATTACK_MS = (50.0, 35.0, 20.0, 5.0, 2.0)
@@ -36,6 +46,7 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         return None
     from .vocalspace import mix_model
     from .analysis import BAND_CENTERS
+    cross, why_x = crossovers(tracks, st.get("style"))
     parts, n, dt = mix_model(tracks, recs)
     if not parts or n < 20:
         return None
@@ -68,7 +79,7 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         names = []
     # the model's power -> the mix's level at the Main inserts (LUFS-like), from the stems' summed loudness
     k = est_lufs - 10 * math.log10(allp[act].mean() + 1e-30)
-    edges = (0.0,) + CROSS + (1e9,)
+    edges = (0.0,) + tuple(cross) + (1e9,)
     lev = []
     for b in range(5):
         sel = (BAND_CENTERS >= edges[b]) & (BAND_CENTERS < edges[b + 1])
@@ -91,8 +102,22 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         rel = max(lo, min(hi, note_ms(bpm, REL_NOTE[b]))) if bpm else REL_DEFAULT[b]
         bands.append(dict(name=NAMES[b], threshold=thr, ratio=ratio, attack_ms=ATTACK_MS[b], release_ms=round(rel),
                           swing=round(swing[b], 1), level=round(p95[b], 1)))
-    return dict(strength=strength, gr=gr, cross=list(CROSS), bands=bands, from_sections=names,
+    return dict(strength=strength, gr=gr, cross=list(cross), cross_why=why_x, bands=bands, from_sections=names,
                 knee=KNEE_DB[strength])
+
+
+def crossovers(tracks, style=None):
+    """The four crossovers for this song: the zone split for the style, with the low one moved just above the
+    measured bass / kick fundamentals."""
+    (lo, mid1, mid2, hi), (lmin, lmax) = STYLE_CROSS.get(style, (CROSS, LOW_RANGE))
+    why = []
+    funds = [t.m.get("fundamental_hz") for t in tracks if t.role in ("bass", "kick")
+             and 30 < (t.m.get("fundamental_hz") or 0) < 200]
+    if funds:
+        f = max(funds)
+        lo = float(max(lmin, min(lmax, round(f * 1.3 / 5) * 5)))
+        why.append(f"low crossover {lo:g} Hz, just above the bass/kick fundamentals (up to {f:.0f} Hz)")
+    return (lo, mid1, mid2, hi), why
 
 
 def preset_attrs(mb):
@@ -116,8 +141,10 @@ def preset_attrs(mb):
 def text(mb):
     bs = "; ".join(f"{b['name']} {b['threshold']:g} dB {b['ratio']:g}:1, {b['attack_ms']:g}/{b['release_ms']:g} ms"
                    for b in mb["bands"])
-    return (f"Multiband Dynamics on Main ({mb['strength']}, knee {mb.get('knee', 3.0):g} dB): crossovers 120 Hz / "
-            f"500 Hz / 2.5 kHz / 7 kHz; about "
+    xs = " / ".join(f"{c / 1000:g} kHz" if c >= 1000 else f"{c:g} Hz" for c in mb["cross"])
+    xw = f" ({'; '.join(mb['cross_why'])})" if mb.get("cross_why") else ""
+    return (f"Multiband Dynamics on Main ({mb['strength']}, knee {mb.get('knee', 3.0):g} dB): crossovers {xs}{xw}; "
+            f"about "
             f"{mb['gr']:g} dB of gain reduction on each band's peaks in the loudest section"
             f"{' (' + ', '.join(mb['from_sections']) + ')' if mb.get('from_sections') else ''}; quieter sections pass "
             f"mostly untouched. {bs}. Bands that swing more get a little "

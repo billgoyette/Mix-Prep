@@ -138,6 +138,9 @@ def _text(plan):
         L.append(f"NORMALIZED TRACKS ({nz['mode']}; originals kept in Mix Prep/Originals)")
         for f in nz["files"]:
             L.append(f"  {f['file']}: {f.get('gain_db', 0):+.1f} dB" + (f"  ({f['note']})" if f.get("note") else ""))
+    if plan.get("cache_cleared"):
+        L.append(f"  Waveform cache: {plan['cache_cleared']} cleared - Studio Pro redraws the waveforms when the song opens"
+                 if not str(plan["cache_cleared"]).startswith("couldn't") else f"  Waveform cache: {plan['cache_cleared']}")
     pl_ = plan.get("phrase_level")
     if pl_ and pl_.get("files"):
         from .phraselevel import text_lines as _pl_lines
@@ -359,10 +362,13 @@ def _normalize_html(plan):
     rows = "".join(f"<tr><td>{_e(f['file'])}</td><td class=n>{f.get('gain_db', 0):+.1f}</td>"
                    f"<td class=n>{f.get('peak_before', '')}</td><td class=n>{f.get('rms_before', '')}</td>"
                    f"<td class=why>{_e(f.get('note', ''))}</td></tr>" for f in nz["files"])
+    cc = plan.get("cache_cleared")
+    cc_txt = "" if not cc else (f" Studio Pro's waveform cache (<code>{_e(cc)}</code>) was cleared, so the song shows "
+                                "the new waveforms when it opens." if not str(cc).startswith("couldn't") else f" {_e(cc)}.")
     return (f"<h2>Normalized tracks</h2><p class=meta>{_e(nz['mode'])}: {len(ch)} of {len(nz['files'])} files rewritten "
             "in place (same bit depth, sample rate and metadata). The originals are in "
             "<code>Mix Prep/Originals</code> - 'Restore originals' puts them back. Files already at level were left "
-            "alone, so running it again changes nothing. Your original song now plays these levels too.</p>"
+            "alone, so running it again changes nothing. Your original song now plays these levels too." + cc_txt + "</p>"
             "<table><tr><th>File</th><th class=n>Gain (dB)</th><th class=n>Peak before</th>"
             f"<th class=n>RMS before (playing)</th><th>Note</th></tr>{rows}</table>")
 
