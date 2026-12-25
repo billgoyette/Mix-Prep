@@ -738,6 +738,12 @@ def gui():
             ttk.Label(inner, text=h, font=("Segoe UI", 9, "bold")).grid(row=0, column=j, sticky="w", padx=4)
         from mixprep.processlog import on_timeline
         files, not_used = on_timeline(files, sp_) if song_tl else (files, [])
+        # what Mix Prep already did to these files (still unchanged since)
+        from mixprep import processlog as _plog
+        prior = {}
+        for step_, word_ in (("normalize", "normalized"), ("phrase_level", "phrase-leveled")):
+            for n_, i_ in _plog.done_before(path, files, step_):
+                prior.setdefault(n_, []).append(f"{word_} {i_['date']} ({i_['setting']})")
         for i, fp in enumerate(files, start=1):
             name = os.path.basename(fp)
             status.set(f"Listening to {name} ({i}/{len(files)})…")
@@ -761,6 +767,8 @@ def gui():
                 live = [c for c in tl["clips"] if not c["muted"]]
                 note = (f"edited in the song ({len(live)} clip{'s' if len(live) != 1 else ''})"
                         + ("; " + note if note else ""))
+            if name in prior:
+                note = "; ".join(prior[name]) + ("; " + note if note else "")
             use = tk.BooleanVar(value=not muted)
             role = tk.StringVar(value=ROLES[rkey]["label"])
             pan = tk.IntVar(value=0)
@@ -853,6 +861,9 @@ def gui():
         status.set((f"{len(files)} audio files found. " +
                     (f"{n_sound} role(s) guessed from the sound - check those (▶ to listen). " if n_sound else "") +
                     "Pan and place are filled in from the roles; change any you like, then analyze." +
+                    (f" Already done by Mix Prep: {sum(1 for v in prior.values() if any('normalized' in x for x in v))} "
+                     f"normalized, {sum(1 for v in prior.values() if any('phrase-leveled' in x for x in v))} "
+                     f"phrase-leveled (see the notes) - you'll be asked before they're done again." if prior else "") +
                     (f" {len(not_used)} file(s) in the folder aren't used in the song and are ignored: "
                      f"{', '.join(not_used[:6])}{'...' if len(not_used) > 6 else ''}." if not_used else ""))
                    if files else "No audio files in that folder.")
@@ -989,15 +1000,21 @@ def gui():
             messagebox.showerror("Mix Prep", f"Can't find the reference track:\n{rp}")
             return
         settings["reference_path"] = rp or None
-        # already done before? say so, and offer to skip those files
+        # already done before? say so, and offer to skip those files; then confirm only what will really be rewritten
         from mixprep import processlog
-        used = [os.path.join(path, r[0]) for r in rows if r[1].get()]
-        for step, var, key, label in (("normalize", norm, "normalize_redo", "normalized"),
-                                      ("phrase_level", vars_["phrase_level"], "phrase_redo", "phrase-leveled")):
+        from mixprep.phraselevel import wanted as _pl_wanted
+        used = [os.path.join(path, r[0]) for r in rows if r[1].get() and r[0].lower().endswith((".wav", ".wave"))]
+        pl_used = [os.path.join(path, r[0]) for r in rows if r[1].get() and r[0].lower().endswith((".wav", ".wave"))
+                   and _pl_wanted(LABEL_TO_ROLE.get(r[2].get()), vars_["phrase_tracks"].get())]
+        todo_n = {}
+        for step, var, key, label, cand in (("normalize", norm, "normalize_redo", "normalized", used),
+                                            ("phrase_level", vars_["phrase_level"], "phrase_redo", "phrase-leveled",
+                                             pl_used)):
             settings[key] = False
             if var.get() == "Off":
                 continue
-            before = processlog.done_before(path, used, step)
+            todo_n[step] = len(cand)
+            before = processlog.done_before(path, cand, step)
             if not before or os.environ.get("MIXPREP_SELFTEST"):
                 continue
             lst = "\n".join(f"  {n}  ({i['setting']}, {i['date']})" for n, i in before[:12])
@@ -1010,20 +1027,22 @@ def gui():
             if ans is None:
                 return
             settings[key] = not ans
-        if norm.get() != "Off" and not os.environ.get("MIXPREP_SELFTEST"):
-            n_wav = sum(1 for r in rows if r[1].get() and r[0].lower().endswith((".wav", ".wave")))
+            if ans:
+                todo_n[step] = len(cand) - len(before)
+        if norm.get() != "Off" and todo_n.get("normalize") and not os.environ.get("MIXPREP_SELFTEST"):
             if not messagebox.askyesno(
-                    "Mix Prep", f"Normalize to {norm.get()} rewrites up to {n_wav} WAV files in\n{path}\n\n"
+                    "Mix Prep", f"Normalize to {norm.get()} rewrites up to {todo_n['normalize']} WAV file(s) in\n{path}\n\n"
                                 "The originals are copied to Mix Prep\\Originals first, and files already at level "
                                 "are left alone. Your original song will play the new levels too.\n\n"
                                 "Close the song in Studio Pro first. Go ahead?"):
                 return
-        if vars_["phrase_level"].get() != "Off" and not os.environ.get("MIXPREP_SELFTEST"):
+        if vars_["phrase_level"].get() != "Off" and todo_n.get("phrase_level") \
+                and not os.environ.get("MIXPREP_SELFTEST"):
             if not messagebox.askyesno(
                     "Mix Prep", f"Phrase leveling ({vars_['phrase_level'].get()}, {vars_['phrase_tracks'].get()}) "
-                                f"rewrites those WAV files in\n{path}\n\nThe originals are copied to Mix Prep\\Originals "
-                                "first ('Restore originals' puts them back). Your original song will play the leveled "
-                                "files too.\n\nClose the song in Studio Pro first. Go ahead?"):
+                                f"rewrites up to {todo_n['phrase_level']} WAV file(s) in\n{path}\n\nThe originals are "
+                                "copied to Mix Prep\\Originals first ('Restore originals' puts them back). Your original "
+                                "song will play the leveled files too.\n\nClose the song in Studio Pro first. Go ahead?"):
                 return
         mem = dict(settings={k: v.get() for k, v in vars_.items()}, bpm=bpm.get().strip(), coarse=bool(coarse.get()),
                    match=int(match.get()), auto={k: bool(v.get()) for k, v in auto_vars.items()},

@@ -80,8 +80,11 @@ def _json_plan(plan):
 def _text(plan):
     st = plan["settings"]
     L = []
-    L.append("MIX PREP - REFERENCE MIX SCRIPT")
+    L.append("MIX PREP - REFERENCE MIX SCRIPT" + (f" - {plan['song_name']}" if plan.get("song_name") else ""))
     L.append("=" * 60)
+    if plan.get("song_file"):
+        L.append(f"Song: {plan['song_file']}")
+    L.append(f"Stems: {plan.get('folder', '')}  |  Mix Prep {plan.get('version', '')}, {plan.get('date', '')}")
     L.append(f"Style {st['style']}{(' + learned ' + st['custom_name']) if st.get('custom_name') else ''} | Dynamics {st['dynamics']} | Feel {st['feel']} | Vocal {st['vocal']} | "
              f"Panning {st['panning']} | Space {st['space']} | Delay {st['delay']}")
     L.append(f"Tempo: {plan['bpm'] or 'unknown'} BPM ({plan['bpm_source']})")
@@ -498,7 +501,7 @@ def _html(plan):
                  for f in plan["fx_channels"])
     secs = " → ".join(f"{s['label']} ({int(s['start'] // 60)}:{int(s['start'] % 60):02d})" for s in plan["sections"])
     return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8>
-<title>Mix Script</title><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Mix Script{(' - ' + _e(plan['song_name'])) if plan.get('song_name') else ''}</title><meta name=viewport content="width=device-width,initial-scale=1">
 <style>
 :root{{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1d1f;--mut:#6b6b70;--line:#e3e1dc;--card:#fff;--acc:#2f6f9f}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#17181a;--fg:#ececec;--mut:#9a9aa0;--line:#2c2e31;--card:#1f2124;--acc:#7fb3dd}}}}
@@ -512,7 +515,8 @@ th{{font-weight:600;white-space:nowrap}} .n{{text-align:right;font-variant-numer
 .chain th{{width:210px;color:var(--acc)}} .chain td:nth-child(2){{width:190px;color:var(--mut)}}
 a{{color:var(--acc)}} code{{font-size:12px}} .inserts{{font-size:13px;margin:4px 0 10px}} .settings span{{display:inline-block;margin-right:16px}}
 </style></head><body>
-<h1>Mix Script</h1>
+<h1>Mix Script{(' - ' + _e(plan['song_name'])) if plan.get('song_name') else ''}</h1>
+<p class=meta>{('Song <code>' + _e(plan['song_file']) + '</code> &middot; ') if plan.get('song_file') else ''}Stems <code>{_e(plan.get('folder', ''))}</code> &middot; Mix Prep {_e(plan.get('version', ''))}, {_e(plan.get('date', ''))}</p>
 <p class="meta settings"><span>Style <b>{_e(st['style'])}{(' + learned ' + _e(st['custom_name'])) if st.get('custom_name') else ''}</b></span><span>Dynamics <b>{_e(st['dynamics'])}</b></span>
 <span>Feel <b>{_e(st['feel'])}</b></span><span>Vocal <b>{_e(st['vocal'])}</b></span><span>Panning <b>{_e(st['panning'])}</b></span>
 <span>Space <b>{_e(st['space'])}</b></span><span>Delay <b>{_e(st['delay'])}</b></span>

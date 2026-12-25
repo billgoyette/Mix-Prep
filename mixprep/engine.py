@@ -93,6 +93,16 @@ def run(folder, settings, progress=None, overrides=None, song=None):
     plan["phrase_level"] = plv
     plan["cache_cleared"] = cache_cleared
     plan["not_on_timeline"] = not_used
+    import datetime
+    from . import __version__
+    nf_ = os.path.normpath(os.path.abspath(folder))
+    plan["song_file"] = os.path.abspath(song) if song else None
+    plan["song_name"] = (os.path.splitext(os.path.basename(song))[0] if song else
+                         os.path.basename(os.path.dirname(nf_)) if os.path.basename(nf_).lower() == "media"
+                         else os.path.basename(nf_))
+    plan["folder"] = nf_
+    plan["version"] = __version__
+    plan["date"] = datetime.date.today().isoformat()
     if song:
         from .songwriter import apply_to_song
         if progress:

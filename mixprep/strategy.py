@@ -717,6 +717,30 @@ def _nudge(recs, automation, name, db, note=None):
     return False
 
 
+def _bgv_place(tracks, recs, automation):
+    """Primary backing vocals: clear, but placed under the lead - about 3 dB under it at the nominal place, 6 dB
+    when placed Back (1.5 dB at Front); a little more when there are many parts. Set last, on the balance as it
+    finally stands, so no earlier rule (Primary never being turned down, the car-test lifts) leaves them too hot."""
+    leads = [(r, t) for r, t in zip(recs, tracks) if t.role == "lead_vocal" and not r.get("skip")]
+    if not leads:
+        return
+
+    def level(r, t):
+        c = (r.get("fat") or {}).get("comp") or {}
+        return t.m["lufs"] + r["fader_db"] + 0.5 * c.get("gain", 0.0)
+    lead = max(level(r, t) for r, t in leads)
+    bg = [(r, t) for r, t in zip(recs, tracks) if t.role in ("bgv", "choir") and protected(t) and not r.get("skip")]
+    extra = 10 * math.log10(len(bg) / 4) if len(bg) > 4 else 0.0
+    for r, t in bg:
+        d = depth(t)
+        gap = 3.0 + 3.0 * max(0.0, -d) - 1.5 * max(0.0, d) + extra
+        move = round((lead - gap) - level(r, t), 1)
+        if abs(move) >= 0.3:
+            _nudge(recs, automation, t.name, move,
+                   f"Primary backing vocal: {move:+.1f} dB to sit {gap:.1f} dB under the lead "
+                   f"({prio_label(t)}) - clear, but under it")
+
+
 AIM_UP, AIM_DOWN = 6.0, 3.0      # most the Vocal setting moves the lead (dB)
 
 
@@ -823,6 +847,7 @@ def _self_checks(tracks, recs, st, automation):
     st["_translation"] = tr
     # the Vocal aim comes last, on the balance after the fixes, so the fixes can't undo what it set
     st["_vocal_aim"] = _aim_vocal(tracks, recs, st, automation)
+    _bgv_place(tracks, recs, automation)
     vs, bc = run()
     if not (st["_vocal_aim"] or {}).get("moved") and st.get("vocal_check") == "Report + gentle fixes" \
             and vs and vs.get("metrics"):

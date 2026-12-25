@@ -333,8 +333,10 @@ table([
      "redraws the waveforms the next time the song opens. Mix Prep remembers what it has done to each file (in "
      "Mix Prep/Originals/processed.json, with a fingerprint of the file as it left it): if some files were already "
      "normalized or phrase-leveled and haven't changed since, it lists them with the setting and date and asks - "
-     "Yes skips those files, No does them again, Cancel stops. A re-recorded or re-exported file counts as new; "
-     "Restore originals clears the record."],
+     "Yes skips those files, No does them again, Cancel stops. The \"go ahead\" question that follows counts only "
+     "the files that will really be rewritten, and doesn't appear at all when every file is skipped. The track "
+     "list's notes show what was already done to each file (\"normalized 2026-12-25 (-18 dBFS RMS)\"). A "
+     "re-recorded or re-exported file counts as new; Restore originals clears the record."],
     ["Main multiband", "Off, Smooth (default), Medium, Firm",
      "Sets the Multiband Dynamics on Main, if your template has one (after the Pro EQ, before the Limiter). Five "
      "bands, split by four crossovers into the five zones that matter in a mainstream country mix: <b>Low</b> "
@@ -794,6 +796,9 @@ bullets([
     "Volume automation never rides it down. While it plays, the other parts that crowd its own range "
     "(about an octave either side of where it is strongest) ease back about 1.5 dB, phrase by phrase - the same "
     "room the lead vocal gets. The drums, bass and lead vocal don't move for it.",
+    "<b>Backing vocals marked Primary</b> are kept clear but under the lead: each part about 3 dB under it at "
+    "the nominal place, 6 dB when placed Back, 1.5 dB at Front (a little more with more than four parts). This "
+    "is set last, on the finished balance.",
 ])
 P("Mark only a few parts Primary (lead vocal, the signature guitar or piano line). If everything is primary, "
   "nothing gives way.", note)
