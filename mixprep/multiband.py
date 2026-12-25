@@ -1,6 +1,7 @@
 """Multiband Dynamics on Main: smooth the whole mix band by band.
 
-Five bands, split by four crossovers into the zones that matter in a mainstream country mix: Low (below ~100 Hz,
+Band settings follow iZotope's mastering starting points: 2:1, 100 ms attack, 100 ms release, soft knee, the
+Core band a little gentler and the Air band lower and faster. Five bands, split by four crossovers into the zones that matter in a mainstream country mix: Low (below ~100 Hz,
 moved to just above the song's bass and kick fundamentals, 80-120 Hz), Body (to 400 Hz), Core (to 2 kHz),
 Presence & twang (to 6 kHz), Air & sparkle. Hip-Hop / Trap: 70 / 300 / 2k / 6k, the 808 on its own. Each band's threshold comes from that band's own level
 in Mix Prep's model of the mix, so it only catches the band's louder moments; bands that swing a lot (an 808 low
@@ -30,12 +31,13 @@ CROSS = (100.0, 400.0, 2000.0, 6000.0)
 LOW_RANGE = (80.0, 120.0)
 STYLE_CROSS = {"Hip-Hop / Trap": ((70.0, 300.0, 2000.0, 6000.0), (60.0, 90.0))}
 NAMES = ("Low", "Body", "Core", "Presence", "Air")
-# slow in the lows (a fast attack there distorts the waveform and eats the kick's punch - Mike Senior happily uses
-# 50 ms+ on a low band), very fast in the highs (spikes are short; a fast release keeps the next hit from ducking)
-ATTACK_MS = (50.0, 35.0, 20.0, 5.0, 2.0)
-REL_NOTE = (0.5, 0.5, 0.25, 0.125, 0.0625)          # in whole notes: 1/2, 1/2, 1/4, 1/8, 1/16
-REL_RANGE = ((150, 400), (120, 350), (80, 250), (50, 150), (30, 100))
-REL_DEFAULT = (250, 200, 150, 90, 60)
+# iZotope's mastering starting points (Multiband Compression Basics): 2:1, 100 ms attack, 100 ms release, soft
+# knee, every band the same - then a slightly lower ratio on the mid band (Core) and a lower threshold with faster
+# attack and release on the high band (Air).
+RATIO = (2.0, 2.0, 1.8, 2.0, 2.0)
+ATTACK_MS = (100.0, 100.0, 100.0, 100.0, 30.0)
+RELEASE_MS = (100.0, 100.0, 100.0, 100.0, 50.0)
+GR_SCALE = (1.0, 1.0, 1.0, 1.0, 1.25)      # Air: a lower threshold - a quarter more on its peaks
 DETECTOR_DB = 3.0       # the plug-in's detector reads a little over the model's ~46 ms RMS
 
 
@@ -90,17 +92,13 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
     p95 = [float(np.percentile(e[loud], 98)) for e in lev]
     p50 = [float(np.percentile(e[act], 50)) for e in lev]           # swing: against the song's typical level
     swing = [a - b for a, b in zip(p95, p50)]
-    mid_sw = float(np.median(swing)) or 1.0
-    base_ratio, gr = AMOUNT[strength]
+    _ratio, gr = AMOUNT[strength]
     bands = []
     for b in range(5):
-        f = max(0.6, min(1.4, swing[b] / mid_sw))
-        ratio = round(1 + (base_ratio - 1) * f, 2)
-        thr = p95[b] + DETECTOR_DB - gr / (1 - 1 / ratio)
+        ratio = RATIO[b]
+        thr = p95[b] + DETECTOR_DB - gr * GR_SCALE[b] / (1 - 1 / ratio)
         thr = round(max(-48.0, min(0.0, thr)), 1)
-        lo, hi = REL_RANGE[b]
-        rel = max(lo, min(hi, note_ms(bpm, REL_NOTE[b]))) if bpm else REL_DEFAULT[b]
-        bands.append(dict(name=NAMES[b], threshold=thr, ratio=ratio, attack_ms=ATTACK_MS[b], release_ms=round(rel),
+        bands.append(dict(name=NAMES[b], threshold=thr, ratio=ratio, attack_ms=ATTACK_MS[b], release_ms=RELEASE_MS[b],
                           swing=round(swing[b], 1), level=round(p95[b], 1)))
     return dict(strength=strength, gr=gr, cross=list(cross), cross_why=why_x, bands=bands, from_sections=names,
                 knee=KNEE_DB[strength])
@@ -147,5 +145,5 @@ def text(mb):
             f"about "
             f"{mb['gr']:g} dB of gain reduction on each band's peaks in the loudest section"
             f"{' (' + ', '.join(mb['from_sections']) + ')' if mb.get('from_sections') else ''}; quieter sections pass "
-            f"mostly untouched. {bs}. Bands that swing more get a little "
-            f"more ratio. Watch each band's meter and nudge its threshold by ear.")
+            f"mostly untouched. {bs}. iZotope's starting points: 2:1, 100 ms attack and release, soft knee; Core a "
+            f"little gentler (1.8:1), Air a lower threshold and faster. Watch each band's meter and nudge by ear.")

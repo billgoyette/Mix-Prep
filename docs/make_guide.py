@@ -341,13 +341,11 @@ table([
      "steel sheen, sibilance) above. Hip-Hop / Trap splits at 70 / 300 / 2k / 6k so the 808 has its own band. Each band's threshold comes from that band's own level in "
      "the loudest section of the song (the choruses, from the song map) in Mix Prep's model of the mix, so it "
      "compresses by the chosen amount on that band's peaks there (the 98th percentile of its level in the loudest "
-     "section): 2 dB on Smooth (1.3:1), 4 dB on Medium (1.8:1), 6 dB on Firm (2.5:1); the rest of the chorus gets "
-     "less and the quieter sections little or none. Bands that swing more (an 808 low end, a "
-     "flaring 2-5 kHz) get a little more ratio, steady ones less. Attack: 50 ms low, 35 low-mid, 20 mid, 5 "
-     "high-mid, 2 high - slow in the lows so the kick's punch and the waveform survive, very fast in the highs to "
-     "catch short spikes. Release: from a 1/2 note in the lows to a 1/16 note in the highs, so a high-band dip "
-     "doesn't duck the next hit. Soft knee: 3 dB on Medium, 4 dB on Smooth, 2 dB on Firm, so the compression eases "
-     "in around the threshold. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
+     "section): 2 dB on Smooth, 4 dB on Medium, 6 dB on Firm; the rest of the chorus gets less and the quieter "
+     "sections little or none. The band settings follow iZotope's mastering starting points: 2:1, 100 ms attack, "
+     "100 ms release, soft knee (3 dB on Medium, 4 on Smooth, 2 on Firm) - with the Core band a little gentler "
+     "(1.8:1) and the Air band a lower threshold (a quarter more on its peaks) with a faster 30 ms attack and 50 ms "
+     "release for cymbal and \"s\" spikes. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
      "the two don't stack. Off leaves the plug-in as you have it. The thresholds are estimates from the stems - "
      "watch each band's meter and nudge by ear."],
     ["Drum mix repair", "Off, Match the Style, Trap / Hip-Hop, Pop, Rock, Country, Folk, Brushes, Jazz",
