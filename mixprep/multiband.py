@@ -16,6 +16,8 @@ import numpy as np
 STRENGTHS = ["Off", "Smooth", "Medium", "Firm"]
 # base ratio, gain reduction on each band's nominal peaks in the loudest section (dB)
 AMOUNT = {"Smooth": (1.3, 2.0), "Medium": (1.8, 4.0), "Firm": (2.5, 6.0)}
+# soft knee, dB: 3 dB at Medium, a little softer for Smooth, a little harder for Firm
+KNEE_DB = {"Smooth": 4.0, "Medium": 3.0, "Firm": 2.0}
 CROSS = (120.0, 500.0, 2500.0, 7000.0)
 NAMES = ("Low", "Low-mid", "Mid", "High-mid", "High")
 # slow in the lows (a fast attack there distorts the waveform and eats the kick's punch - Mike Senior happily uses
@@ -89,12 +91,14 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         rel = max(lo, min(hi, note_ms(bpm, REL_NOTE[b]))) if bpm else REL_DEFAULT[b]
         bands.append(dict(name=NAMES[b], threshold=thr, ratio=ratio, attack_ms=ATTACK_MS[b], release_ms=round(rel),
                           swing=round(swing[b], 1), level=round(p95[b], 1)))
-    return dict(strength=strength, gr=gr, cross=list(CROSS), bands=bands, from_sections=names)
+    return dict(strength=strength, gr=gr, cross=list(CROSS), bands=bands, from_sections=names,
+                knee=KNEE_DB[strength])
 
 
 def preset_attrs(mb):
     """Attribute values for the plug-in's ParameterData."""
-    a = dict(firstactive="0", lastactive="4", gain="1", mix="1", autospeed="0", gang="0")
+    a = dict(firstactive="0", lastactive="4", gain="1", mix="1", autospeed="0", gang="0",
+             knee=f"{mb.get('knee', 3.0):g}")
     for i, c in enumerate(mb["cross"], 1):
         a[f"corner{i}"] = f"{c:g}"
     for i, b in enumerate(mb["bands"], 1):
@@ -112,7 +116,8 @@ def preset_attrs(mb):
 def text(mb):
     bs = "; ".join(f"{b['name']} {b['threshold']:g} dB {b['ratio']:g}:1, {b['attack_ms']:g}/{b['release_ms']:g} ms"
                    for b in mb["bands"])
-    return (f"Multiband Dynamics on Main ({mb['strength']}): crossovers 120 Hz / 500 Hz / 2.5 kHz / 7 kHz; about "
+    return (f"Multiband Dynamics on Main ({mb['strength']}, knee {mb.get('knee', 3.0):g} dB): crossovers 120 Hz / "
+            f"500 Hz / 2.5 kHz / 7 kHz; about "
             f"{mb['gr']:g} dB of gain reduction on each band's peaks in the loudest section"
             f"{' (' + ', '.join(mb['from_sections']) + ')' if mb.get('from_sections') else ''}; quieter sections pass "
             f"mostly untouched. {bs}. Bands that swing more get a little "

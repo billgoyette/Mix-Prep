@@ -339,7 +339,8 @@ table([
      "flaring 2-5 kHz) get a little more ratio, steady ones less. Attack: 50 ms low, 35 low-mid, 20 mid, 5 "
      "high-mid, 2 high - slow in the lows so the kick's punch and the waveform survive, very fast in the highs to "
      "catch short spikes. Release: from a 1/2 note in the lows to a 1/16 note in the highs, so a high-band dip "
-     "doesn't duck the next hit. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
+     "doesn't duck the next hit. Soft knee: 3 dB on Medium, 4 dB on Smooth, 2 dB on Firm, so the compression eases "
+     "in around the threshold. On Medium and Firm the glue Compressor's threshold rises 2-3 dB so "
      "the two don't stack. Off leaves the plug-in as you have it. The thresholds are estimates from the stems - "
      "watch each band's meter and nudge by ear."],
     ["Drum mix repair", "Off, Match the Style, Trap / Hip-Hop, Pop, Rock, Country, Folk, Brushes, Jazz",
