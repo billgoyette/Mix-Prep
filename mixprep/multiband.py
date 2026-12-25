@@ -3,7 +3,9 @@
 Band settings follow iZotope's mastering starting points: 2:1, 100 ms attack, 100 ms release, soft knee, the
 Core band a little gentler and the Air band lower and faster. Five bands, split by four crossovers into the zones that matter in a mainstream country mix: Low (below ~100 Hz,
 moved to just above the song's bass and kick fundamentals, 80-120 Hz), Body (to 400 Hz), Core (to 2 kHz),
-Presence & twang (to 6 kHz), Air & sparkle. Hip-Hop / Trap: 70 / 300 / 2k / 6k, the 808 on its own. Each band's threshold comes from that band's own level
+Presence & twang (to 6 kHz), Air & sparkle. Hip-Hop / Trap: 70 / 300 / 2k / 6k, the 808 on its own. Then each
+crossover learns from the mix (like Ozone's Crossover Learn): it moves within its zone's window to where the
+spectrum dips and the bands either side move most independently. Each band's threshold comes from that band's own level
 in Mix Prep's model of the mix, so it only catches the band's louder moments; bands that swing a lot (an 808 low
 end, a 2-5 kHz region that flares) get a little more ratio, steady bands less. Attack and release are slower in
 the lows and faster in the highs, the releases timed to the song.
@@ -48,7 +50,6 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         return None
     from .vocalspace import mix_model
     from .analysis import BAND_CENTERS
-    cross, why_x = crossovers(tracks, st.get("style"))
     parts, n, dt = mix_model(tracks, recs)
     if not parts or n < 20:
         return None
@@ -80,6 +81,7 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
         loud = act & (sm >= np.percentile(sm[act], 75))
         names = []
     # the model's power -> the mix's level at the Main inserts (LUFS-like), from the stems' summed loudness
+    cross, why_x = crossovers(tracks, st.get("style"), tot, loud)
     k = est_lufs - 10 * math.log10(allp[act].mean() + 1e-30)
     edges = (0.0,) + tuple(cross) + (1e9,)
     lev = []
@@ -104,18 +106,63 @@ def plan(tracks, recs, st, bpm, est_lufs, note_ms):
                 knee=KNEE_DB[strength])
 
 
-def crossovers(tracks, style=None):
-    """The four crossovers for this song: the zone split for the style, with the low one moved just above the
-    measured bass / kick fundamentals."""
-    (lo, mid1, mid2, hi), (lmin, lmax) = STYLE_CROSS.get(style, (CROSS, LOW_RANGE))
+# where each crossover may move when it learns from the mix (Hz)
+WINDOWS = ((70.0, 130.0), (300.0, 600.0), (1600.0, 2800.0), (4500.0, 8000.0))
+STYLE_WINDOWS = {"Hip-Hop / Trap": ((55.0, 100.0), (220.0, 400.0), (1600.0, 2800.0), (4500.0, 8000.0))}
+
+
+def _nice(f):
+    step = 5 if f < 200 else 10 if f < 1000 else 50
+    return float(round(f / step) * step)
+
+
+def crossovers(tracks, style=None, tot=None, frames=None):
+    """Learn the four crossovers from the mix, like Ozone's Crossover Learn: each one looks inside its zone's
+    window for the most natural split - a dip in the spectrum, where the bands on either side also move most
+    independently over time (so one band's peaks don't drag the other). A gentle pull toward the zone's usual
+    point keeps it from wandering on flat material. The low one also stays above the bass/kick fundamentals."""
+    from .analysis import BAND_CENTERS
+    base, _lr = STYLE_CROSS.get(style, (CROSS, LOW_RANGE))
+    wins = list(STYLE_WINDOWS.get(style, WINDOWS))
     why = []
     funds = [t.m.get("fundamental_hz") for t in tracks if t.role in ("bass", "kick")
              and 30 < (t.m.get("fundamental_hz") or 0) < 200]
     if funds:
-        f = max(funds)
-        lo = float(max(lmin, min(lmax, round(f * 1.3 / 5) * 5)))
-        why.append(f"low crossover {lo:g} Hz, just above the bass/kick fundamentals (up to {f:.0f} Hz)")
-    return (lo, mid1, mid2, hi), why
+        lo_min = max(wins[0][0], max(funds) * 1.2)
+        wins[0] = (lo_min, max(wins[0][1], lo_min * 1.35))
+    if tot is None or frames is None or frames.sum() < 20:
+        out = [_nice(min(max(c, w[0]), w[1])) for c, w in zip(base, wins)]
+        return tuple(out), ["the usual zone points (not enough of the mix to learn from)"]
+    P = tot[:, frames] + 1e-30
+    lev = 10 * np.log10(P.mean(axis=1))
+    env = 10 * np.log10(P)
+    out, prev = [], 0.0
+    for k, (w0, w1) in enumerate(wins):
+        best = None
+        for i in range(len(BAND_CENTERS) - 1):
+            e = math.sqrt(BAND_CENTERS[i] * BAND_CENTERS[i + 1])
+            if not (w0 <= e <= w1) or e <= prev * 1.5:
+                continue
+            nb = [j for j in range(len(BAND_CENTERS)) if w0 / 1.6 <= BAND_CENTERS[j] <= w1 * 1.6]
+            valley = (lev[i] + lev[i + 1]) / 2 - float(np.mean(lev[nb]))
+            lo_ = env[max(0, i - 1):i + 1].mean(axis=0)
+            hi_ = env[i + 1:i + 3].mean(axis=0)
+            c = float(np.corrcoef(lo_, hi_)[0, 1]) if lo_.std() > 0 and hi_.std() > 0 else 1.0
+            score = valley / 3.0 + 2.0 * c + 0.5 * abs(math.log2(e / base[k]))
+            if best is None or score < best[0]:
+                best = (score, e, valley, c)
+        if best is None:
+            f = _nice(min(max(base[k], w0), w1))
+            out.append(f)
+            prev = f
+            continue
+        f = _nice(best[1])
+        out.append(f)
+        prev = f
+        why.append(f"{NAMES[k]}/{NAMES[k + 1]} at {f / 1000:g} kHz" if f >= 1000 else
+                   f"{NAMES[k]}/{NAMES[k + 1]} at {f:g} Hz")
+    return tuple(out), ["learned from the loudest section: " + ", ".join(why) +
+                        " - each where the spectrum dips and the bands either side move most independently"]
 
 
 def preset_attrs(mb):
