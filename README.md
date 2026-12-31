@@ -8,7 +8,8 @@ the Main bus, all with Studio Pro's stock plug-ins. You then finish the mix by e
 **[Report a problem or send feedback](https://github.com/billgoyette/Mix-Prep/issues/new/choose)** ·
 [Also on Google Drive](https://drive.google.com/drive/folders/1Fi4tDZ3SKTFxt5HuidXv2tyxun7fEHaR?usp=drive_link)
 
-Mix Prep is free during the beta. It runs offline and sends nothing anywhere.
+Mix Prep is free during the beta. Any beta version you download is yours to keep using for your own mixes, free
+of charge, even after the beta ends. It runs offline and sends nothing anywhere.
 
 ## Why Mix Prep
 
@@ -106,7 +107,7 @@ link instead.
 
 ## License
 
-Free to use for your own mixes during the beta. This page is for downloads and feedback; the source code
+Any beta version you download is free to keep using for your own mixes, even after the beta ends. This page is for downloads and feedback; the source code
 isn't published. See [LICENSE](LICENSE). It comes with no warranty, so keep backups of your songs. Mix Prep is an independent
 tool and isn't affiliated with or endorsed by Fender or PreSonus. The open-source parts it includes are listed
 in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
