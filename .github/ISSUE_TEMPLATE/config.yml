@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and chat
+    url: https://github.com/billgoyette/Mix-Prep/discussions
+    about: Ask how to do something, share tips and mixes, talk with other testers.
+  - name: Download the latest Mix Prep
+    url: https://github.com/billgoyette/Mix-Prep/releases/latest
+    about: MixPrep.exe and the User Guide PDF.

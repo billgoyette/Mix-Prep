@@ -1,0 +1,47 @@
+name: Problem report
+description: Something broke, showed an error, or came out clearly wrong.
+title: "[Problem] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Mix Prep. The more of this you fill in, the faster it gets fixed.
+        Files over 25 MB (songs, stems) won't attach here: share a Google Drive or Dropbox link instead.
+  - type: input
+    id: version
+    attributes:
+      label: Mix Prep version
+      description: Shown in the window's title bar.
+      placeholder: "0.63.3"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got. Give times for anything you heard ("the vocal disappears at 1:45").
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings
+      description: Paste or drag in a screenshot of the Mix Prep window (the style and settings you used).
+  - type: textarea
+    id: files
+    attributes:
+      label: Report and error details
+      description: |
+        Drag in **Mix Script.html** from the "Mix Prep" folder next to your song.
+        If Mix Prep showed an error, add a screenshot and **MixPrep-error.log** from your user folder (C:\Users\<you>).
+  - type: input
+    id: share
+    attributes:
+      label: Song and stems (optional)
+      description: A link to the song and stems if you're willing to share them. They're used only to find the problem.
+  - type: input
+    id: system
+    attributes:
+      label: Windows and Studio Pro version
+      placeholder: "Windows 11, Fender Studio Pro 8.0"

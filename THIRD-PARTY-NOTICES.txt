@@ -1,0 +1,26 @@
+Mix Prep - third-party notices
+
+Mix Prep for Windows bundles the following open-source components. Each remains
+under its own license; this file and the full license texts accompany every copy.
+
+Python (CPython)          Python Software Foundation License 2.0
+                          https://docs.python.org/3/license.html
+NumPy                     BSD 3-Clause (with bundled parts under 0BSD, MIT, Zlib, CC0)
+                          https://numpy.org/doc/stable/license.html
+SciPy                     BSD 3-Clause
+                          https://github.com/scipy/scipy/blob/main/LICENSE.txt
+python-soundfile          BSD 3-Clause
+                          https://github.com/bastibe/python-soundfile/blob/master/LICENSE
+libsndfile                GNU Lesser General Public License 2.1
+                          https://github.com/libsndfile/libsndfile/blob/master/COPYING
+                          Mix Prep uses libsndfile as a separate, replaceable library
+                          (libsndfile DLL) without modification. Its source code is
+                          available at https://github.com/libsndfile/libsndfile
+Tcl/Tk (tkinter)          Tcl/Tk License (BSD-style)
+                          https://www.tcl.tk/software/tcltk/license.html
+PyInstaller bootloader    GPL 2.0 with the PyInstaller bootloader exception, which allows
+                          bundled applications under any license
+                          https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt
+
+The user guide is generated with ReportLab (BSD license); ReportLab is not part of
+the app.

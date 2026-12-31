@@ -1,0 +1,31 @@
+name: Mix feedback or idea
+description: How a mix came out, what you changed by ear, or what you'd like Mix Prep to do.
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ear reports are gold: what sounded right, what you changed straight away, and what you wish it did.
+  - type: input
+    id: version
+    attributes:
+      label: Mix Prep version
+      placeholder: "0.63.3"
+  - type: input
+    id: song
+    attributes:
+      label: The song
+      description: Genre, number of tracks, anything unusual (big vocal stacks, a stereo drum loop...).
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+      description: Lead vocal level, backing vocals, drums and bass, low end, harshness, effects, master loudness... with times where it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings (optional)
+      description: A screenshot of the Mix Prep window, and the Mix Script.html if it helps explain.
