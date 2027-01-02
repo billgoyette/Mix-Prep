@@ -1,10 +1,10 @@
 # Mix Prep (free beta)
 
-Mix Prep is a Windows app for **Fender Studio Pro** that listens to every track of a finished recording and
+Mix Prep is an app for **Fender Studio Pro** on Windows (and, new and experimental, on the Mac) that listens to every track of a finished recording and
 sets up the mix and the master for you: levels, pans, EQ, compression, reverb and delay, automation, VCAs and
 the Main bus, all with Studio Pro's stock plug-ins. You then finish the mix by ear, usually on the VCA faders.
 
-**[Download the latest MixPrep.exe and User Guide](https://github.com/billgoyette/Mix-Prep/releases/latest)** ·
+**[Download the latest Mix Prep and User Guide](https://github.com/billgoyette/Mix-Prep/releases/latest)** ·
 **[Report a problem or send feedback](https://github.com/billgoyette/Mix-Prep/issues/new/choose)** ·
 [Also on Google Drive](https://drive.google.com/drive/folders/1Fi4tDZ3SKTFxt5HuidXv2tyxun7fEHaR?usp=drive_link)
 
@@ -61,9 +61,12 @@ save. Then export it and use **Set master from an export** or **Fine Tune review
    [latest release](https://github.com/billgoyette/Mix-Prep/releases/latest). No installer: it runs as it is.
    The app isn't code-signed yet, so Windows may say "Windows protected your PC": click **More info**, then
    **Run anyway**.
+   **On a Mac (experimental):** download **MixPrep-Mac.zip** instead, unzip it and move **MixPrep.app** to
+   Applications. The first time, macOS blocks it because it isn't signed by Apple: open **System Settings >
+   Privacy & Security**, scroll down and click **Open Anyway**.
 2. Install the ready-made template: download **Mix-Prep-Template.zip** from the release, unzip it, and copy
    **MixPrep.songtemplate** and **MixPrep.data** into the **Templates** folder of your Studio Pro User Data
-   folder (Studio Pro > Options > Locations > User Data shows where it is). Restart Studio Pro: **MixPrep** is
+   folder (Studio Pro > Options > Locations > User Data shows where it is; on a Mac it's Settings, not Options). Restart Studio Pro: **MixPrep** is
    now in the New Song window's templates. It has every FX channel and the Main chain Mix Prep fills in, and one
    **SampleTrack** with Fat Channel, Compressor, Pro EQ and a Volume lane. (Prefer your own? Chapter 2 of the
    guide lists what a template needs.)
@@ -73,7 +76,8 @@ save. Then export it and use **Set master from an export** or **Fine Tune review
    **Analyze and write script**. Then open "<your song> (Mix Prep).song" in Studio Pro. Your original song is
    never changed.
 
-You need Windows 10 or 11 and Fender Studio Pro.
+You need Fender Studio Pro and Windows 10 or 11, or a Mac with Apple silicon (M1 or newer). The Mac version is
+new: everything works the same, but it has had less testing, so please report anything odd.
 
 ## Feedback and problem reports
 
@@ -103,7 +107,8 @@ link instead.
 - **Help menu:** in the app, it opens the User Guide, this page's problem and feedback forms, the latest
   download, and the license and notices.
 - **PDFs for easy reading:** every release has the User Guide, the welcome page
-  (Welcome-to-the-Mix-Prep-Beta.pdf), the license and the third-party notices as PDFs.
+  (Welcome-to-the-Mix-Prep-Beta.pdf), the license and the third-party notices as PDFs. The current ones are
+  also in the [docs](docs) folder here, to read online.
 
 ## License
 

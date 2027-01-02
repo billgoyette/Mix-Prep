@@ -13,7 +13,7 @@ body:
     attributes:
       label: Mix Prep version
       description: Shown in the window's title bar.
-      placeholder: "0.63.3"
+      placeholder: "0.64.0"
     validations:
       required: true
   - type: textarea
@@ -44,4 +44,4 @@ body:
     id: system
     attributes:
       label: Windows and Studio Pro version
-      placeholder: "Windows 11, Fender Studio Pro 8.0"
+      placeholder: "Windows 11 or macOS 15, Fender Studio Pro 8.0"
